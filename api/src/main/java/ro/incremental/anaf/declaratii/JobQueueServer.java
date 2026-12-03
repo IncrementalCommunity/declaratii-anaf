@@ -24,7 +24,12 @@ public class JobQueueServer {
         ServletContextHandler context = new ServletContextHandler(ServletContextHandler.NO_SESSIONS);
         context.setContextPath("/");
 
-        Server jettyServer = new Server(portNumber);
+        // Listen on this machine only unless HOST says otherwise (the container sets HOST=0.0.0.0).
+        String host = System.getenv("HOST");
+        if (host == null || host.isEmpty()) {
+            host = "127.0.0.1";
+        }
+        Server jettyServer = new Server(new java.net.InetSocketAddress(host, portNumber));
         jettyServer.setHandler(context);
 
         // Create ResourceConfig

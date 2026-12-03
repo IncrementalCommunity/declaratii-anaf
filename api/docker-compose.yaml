@@ -7,5 +7,6 @@ services:
     image: declaratii-anaf
     environment:
       - PORT=8080
+      - HOST=0.0.0.0
     ports:
       - '5001:8080'
