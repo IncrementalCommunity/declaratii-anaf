@@ -24,4 +24,6 @@ ENV JAVA_HOME=/opt/java \
     PORT=8080
 EXPOSE 8080
 USER 10001
-CMD ["/app/bin/api"]
+# docker run <image>                     the service
+# docker run <image> batch /date ...     a folder, without the service
+ENTRYPOINT ["/app/bin/api"]

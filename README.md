@@ -53,7 +53,7 @@ Fișierul se trimite ca `multipart/form-data` (câmpul `file`) sau, la `/forms/�
 
 ## În lot: un folder întreg, de exemplu din cron
 
-`bin/batch` (lângă `bin/api` în distribuție și în imaginea Docker) validează toate declarațiile dintr-un folder, fără server, și lasă lângă fiecare:
+Același program, pornit cu `batch` în loc de modul server (`bin/api batch`, și în imaginea Docker), validează toate declarațiile dintr-un folder, fără server și fără HTTP, și lasă lângă fiecare:
 
 | Fișier | Când |
 | --- | --- |
@@ -63,23 +63,23 @@ Fișierul se trimite ca `multipart/form-data` (câmpul `file`) sau, la `/forms/�
 | `nume.ok.txt` | cu `--validate-only`, fără erori (nu se creează PDF) |
 
 ```bash
-bin/batch /date/declaratii --recursive                        # PDF sau .err.txt pentru fiecare XML (sau ZIP cu un XML)
-bin/batch /date/declaratii --out /date/rezultate --validate-only
-ANAF_PIN_FILE=/etc/anaf/pin bin/batch /date/declaratii --sign gemalto   # PDF semnat cu cardul
+bin/api batch /date/declaratii --recursive                        # PDF sau .err.txt pentru fiecare XML (sau ZIP cu un XML)
+bin/api batch /date/declaratii --out /date/rezultate --validate-only
+ANAF_PIN_FILE=/etc/anaf/pin bin/api batch /date/declaratii --sign gemalto   # PDF semnat cu cardul
 ```
 
-O declarație al cărei rezultat e mai nou decât ea este sărită, deci rularea repetată nu refaceți nimic (`--force` reface tot). Codul de ieșire: `0` toate au trecut, `1` cel puțin una respinsă, `2` eroare de folosire sau de semnare. La prima semnare eșuată lotul se oprește, ca un PIN greșit să nu blocheze cardul încercat pe fiecare fișier. PIN-ul vine din `ANAF_PIN` sau din fișierul din `ANAF_PIN_FILE`, niciodată din linia de comandă. Alte opțiuni: `--form D300` și `--version D300_27` forțează declarația și versiunea, `--certificate` alege certificatul de pe card.
+O declarație al cărei rezultat e mai nou decât ea este sărită, deci rularea repetată nu reface nimic (`--force` reface tot). Codul de ieșire: `0` toate au trecut, `1` cel puțin una respinsă, `2` eroare de folosire sau de semnare. La prima semnare eșuată lotul se oprește, ca un PIN greșit să nu blocheze cardul încercat pe fiecare fișier. PIN-ul vine din `ANAF_PIN` sau din fișierul din `ANAF_PIN_FILE`, niciodată din linia de comandă. Alte opțiuni: `--form D300` și `--version D300_27` forțează declarația și versiunea, `--certificate` alege certificatul de pe card.
 
 Exemplu de cron, în fiecare oră:
 
 ```
-0 * * * *  cd /opt/declaratii-anaf && ANAF_PIN_FILE=/etc/anaf/pin bin/batch /date/declaratii --sign gemalto >> /var/log/anaf-batch.log 2>&1
+0 * * * *  cd /opt/declaratii-anaf && ANAF_PIN_FILE=/etc/anaf/pin bin/api batch /date/declaratii --sign gemalto >> /var/log/anaf-batch.log 2>&1
 ```
 
 Cu Docker (fără semnare, cardul fiind pe calculatorul gazdă):
 
 ```bash
-docker run --rm -v /date/declaratii:/date ghcr.io/incrementalcommunity/declaratii-anaf /app/bin/batch /date --recursive
+docker run --rm -v /date/declaratii:/date ghcr.io/incrementalcommunity/declaratii-anaf batch /date --recursive
 ```
 
 Cu un serviciu deja pornit, același lucru se poate face și prin HTTP, de exemplu `for f in *.xml; do curl -sf -F file=@"$f" localhost:8080/forms/pdf -o "${f%.xml}.pdf" || curl -s -F file=@"$f" localhost:8080/forms/validate > "${f%.xml}.err.txt"; done`.

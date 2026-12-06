@@ -184,7 +184,7 @@
   <g>
     <rect class="cli" x="452" y="490" width="190" height="56" rx="8"/>
     <text class="t" x="464" y="512">curl, cron, în lot</text>
-    <text class="s" x="464" y="530">bin/batch pe un folder</text>
+    <text class="s" x="464" y="530">bin/api batch pe un folder</text>
   </g>
   <g>
     <rect class="cli" x="658" y="490" width="190" height="56" rx="8"/>

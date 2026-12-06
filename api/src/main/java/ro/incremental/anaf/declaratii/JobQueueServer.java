@@ -21,7 +21,8 @@ import java.util.List;
 import java.util.concurrent.Executors;
 
 /**
- * The validator service on the JDK's own HTTP server (com.sun.net.httpserver), one virtual thread per request.
+ * The validator service on the JDK's own HTTP server (com.sun.net.httpserver), one virtual thread per request,
+ * or, with "batch", a run over a folder of declarations without any server (Batch).
  *
  *   PORT (5000), HOST (127.0.0.1), ANAF_TOKEN / ANAF_TOKEN_SCOPE (AccessFilter), ANAF_ALLOWED_ORIGINS (CORSFilter),
  *   ANAF_TLS_KEYSTORE / ANAF_TLS_PASSWORD (HTTPS), ANAF_MAX_UPLOAD_MB (64)
@@ -84,7 +85,24 @@ public class JobQueueServer {
         route("POST", "/pdf/check", r -> sign.check(r.q("form"), Uploads.pdf(r.file("file"))));
     }
 
+    /**
+     * bin/api                     the service (default)
+     * bin/api serve               the same
+     * bin/api batch <folder> ...  no server: validate a folder and leave PDFs or .err.txt files (see Batch)
+     */
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].equals("batch")) {
+            Batch.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
+        if (args.length > 0 && !args[0].equals("serve")) {
+            System.err.println("Folosire: api [serve] | api batch <folder> [optiuni] (api batch --help)");
+            System.exit(2);
+        }
+        serve();
+    }
+
+    static void serve() throws Exception {
         int port = System.getenv("PORT") != null ? Integer.parseInt(System.getenv("PORT")) : 5000;
         String host = System.getenv("HOST");
         if (host == null || host.isEmpty()) host = "127.0.0.1";   // this machine only, unless HOST says otherwise

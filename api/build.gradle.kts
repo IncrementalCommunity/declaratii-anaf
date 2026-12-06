@@ -35,22 +35,6 @@ application {
     )
 }
 
-// bin/batch: validate (and make or sign the PDF of) every declaration in a folder, for cron jobs
-val batchScripts = tasks.register<CreateStartScripts>("batchStartScripts") {
-    applicationName = "batch"
-    mainClass.set("ro.incremental.anaf.declaratii.Batch")
-    outputDir = layout.buildDirectory.dir("batch-scripts").get().asFile
-    classpath = tasks.named<CreateStartScripts>("startScripts").get().classpath
-    defaultJvmOpts = application.applicationDefaultJvmArgs
-}
-distributions {
-    main {
-        contents {
-            from(batchScripts) { into("bin") }
-        }
-    }
-}
-
 tasks.register("stage") {
     dependsOn("installDist")
 }

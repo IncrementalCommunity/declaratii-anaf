@@ -24,7 +24,7 @@ import java.util.stream.Stream;
  * redoes everything. The exit code is 0 when every declaration passed, 1 when at least one was refused, 2 for a usage
  * or setup error, or when signing fails: the run stops there, since a wrong PIN tried on every file would lock the card.
  *
- *   bin/batch <folder> [--recursive] [--out <folder>] [--form D300] [--version D300_27]
+ *   bin/api batch <folder> [--recursive] [--out <folder>] [--form D300] [--version D300_27]
  *                      [--sign <card>] [--certificate <alias|serial|subject>] [--force] [--validate-only]
  *
  * The card's PIN comes from ANAF_PIN or from the file named by ANAF_PIN_FILE, never from the command line (where
@@ -198,8 +198,8 @@ public final class Batch {
 
     private static void usage() {
         System.err.println("""
-                bin/batch <folder> [--recursive] [--out <folder>] [--form D300] [--version D300_27]
-                                   [--sign <card>] [--certificate <alias|serie|subiect>] [--force] [--validate-only]
+                bin/api batch <folder> [--recursive] [--out <folder>] [--form D300] [--version D300_27]
+                                       [--sign <card>] [--certificate <alias|serie|subiect>] [--force] [--validate-only]
                 Lasa langa fiecare declaratie: nume.pdf (nume-semnat.pdf cu --sign), nume.wrn.txt (atentionari)
                 sau nume.err.txt (erori). PIN-ul cardului: ANAF_PIN sau ANAF_PIN_FILE.""");
     }
