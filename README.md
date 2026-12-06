@@ -179,6 +179,8 @@ La rulare nu există alte biblioteci în afara celor ANAF (iText 5.0.4, BouncyCa
 
 ## Dezvoltare
 
+Oglinda (`lib/static`, ~3,3 GB) nu este în git: după clonare, `./gradlew updateFromANAF` o aduce de pe static.anaf.ro, înainte de primul build. În git rămân doar `lib/catalog.xml` și `lib/history` (copiile fișierelor suprascrise de ANAF, care nu se mai pot descărca; versiunile istorice complete sunt în imaginea oglinzii).
+
 ```bash
 ./gradlew build                    # compilare și teste
 ./gradlew updateFromANAF           # sincronizare cu static.anaf.ro (prima dată ~3,3 GB)

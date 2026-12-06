@@ -27,12 +27,16 @@ nbdist/
 *.log
 hs_err_pid*
 
-# Java archives: only the Gradle wrapper and the ANAF mirror (lib/) are kept
+# Java archives: only the Gradle wrapper and the ANAF files kept in git (below)
 *.jar
 *.war
 *.zip
 !gradle/wrapper/gradle-wrapper.jar
-!lib/**
+
+# The ANAF mirror stays out of git (./gradlew updateFromANAF brings it, the mirror image carries it):
+# git keeps only the catalog and the copies of files ANAF has since overwritten (lib/history)
+lib/static/
+!lib/history/**
 lib/*.part
 lib/**/.DS_Store
 lib/catalog.xml.tmp
