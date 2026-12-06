@@ -14,7 +14,7 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
 base=scratch
-if [[ -n "$previous" ]] && docker pull -q "$previous" >/dev/null 2>&1; then
+if [[ -n "$previous" ]] && { docker pull -q "$previous" >/dev/null 2>&1 || docker image inspect "$previous" >/dev/null 2>&1; }; then
   layers=$(docker image inspect -f '{{len .RootFS.Layers}}' "$previous")
   if (( layers < 100 )); then
     base=$previous

@@ -1,0 +1,3 @@
+# The service image needs only the installDist output; the mirror comes from the mirror image.
+*
+!api/build/install/api

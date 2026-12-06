@@ -98,18 +98,23 @@ git commit -m "Oglinda ANAF actualizată"
 
 `updateFromANAF` rescrie și `api/config/versiuniCurente.txt` și `api/src/main/resources/packages.txt` din manifestul curent `update5`. Modulele `api` și `gui` compilează cu jar-urile manifestului curent, citite din oglindă.
 
-# Start with docker
- 
-```bash
-# Build and run in one command
-./gradlew :api:dockerRun
+# Docker
 
-# Or build steps separately
-./gradlew :api:dockerBuild
-docker compose up -d
+Imaginile publice sunt pe GitHub Container Registry, sub IncrementalCommunity:
+
+* `ghcr.io/incrementalcommunity/declaratii-anaf` – serviciul, cu oglinda ANAF inclusă: `docker run -p 8080:8080 --tmpfs /tmp/anaf ghcr.io/incrementalcommunity/declaratii-anaf`
+* `ghcr.io/incrementalcommunity/declaratii-anaf-mirror` – doar oglinda (`/anaf`, ca `lib/`), pentru cine o vrea fără serviciu.
+
+Fiecare are eticheta `latest` și una cu data (de ex. `2026-12-07`). Workflow-ul `.github/workflows/anaf-mirror.yml` le reconstruiește săptămânal: sincronizează cu static.anaf.ro, verifică față de `lib/catalog.xml`, rulează testele și publică; imaginea oglinzii primește doar un strat nou cu fișierele schimbate (`docker/build-mirror-image.sh`).
+
+Local:
+
+```bash
+./gradlew :api:installDist
+docker/build-mirror-image.sh declaratii-anaf-mirror:local
+docker build -f docker/service.Dockerfile --build-arg MIRROR=declaratii-anaf-mirror:local -t declaratii-anaf .
+DECLARATII_ANAF_IMAGE=declaratii-anaf docker compose -f api/docker-compose.yaml up -d
 ```
- 
-Click: http://localhost:8080
 
 ## Requirements
 
