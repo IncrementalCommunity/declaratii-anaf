@@ -42,7 +42,6 @@ public class JobQueueServer {
         config.register(SignWebService.class);
         config.register(AccessFilter.class);
         config.register(CORSFilter.class);
-        config.register(JSONUnmarshaller.class);
         config.register(MultiPartFeature.class);
 
         // Create ServletContainer with ResourceConfig and cast to Servlet

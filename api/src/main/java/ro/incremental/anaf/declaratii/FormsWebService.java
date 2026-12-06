@@ -370,7 +370,7 @@ public class FormsWebService {
 
     static java.io.File saveTemp(InputStream in, String suffix) throws IOException {
         if (in == null) return null;
-        java.io.File f = java.io.File.createTempFile("anaf", suffix);
+        java.io.File f = java.nio.file.Files.createTempFile(Result.workDir(), "anaf", suffix).toFile();
         java.nio.file.Files.copy(in, f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         if (f.length() == 0) {
             f.delete();

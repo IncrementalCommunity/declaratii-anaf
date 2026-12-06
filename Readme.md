@@ -166,12 +166,14 @@ curl -H "Content-Type: application/xml" --data-binary @examples/D390.xml http://
 curl -O http://localhost:8080/anaf/static/10/Anaf/Declaratii_R/AplicatiiDec/d300_v12_11022026.xml
 curl http://localhost:8080/health
 
-# Rutele vechi (versiunea curentă) rămân neschimbate
-curl -X POST -H "Content-Type: application/json" -d @examples/D106.json http://localhost:8080/validate
-curl -X POST -H "Content-Type: multipart/form-data" -F "file=@examples/D106.xml" -F "decName=d106" http://localhost:8080/upload
-# {"resultCode":0,"message":"Validare fara erori \n","decName":"d106","fileId":"f1a355c1"}
-curl http://localhost:8080/download/f1a355c1
+# /upload: versiunea curentă, declarația dată de decName
+curl -F "file=@examples/D106.xml" -F "decName=d106" http://localhost:8080/upload -o d106.pdf
+# fără erori: PDF-ul (X-Result-Code, X-Validation-Message URL-encoded); cu erori: 422 și {"resultCode","message","decName"}
+curl -F "file=@examples/D106.xml" -F "decName=d106" "http://localhost:8080/upload?validateOnly=true"
+# numai validare, fără PDF: {"resultCode":0,"message":"Validare fara erori \n","decName":"d106"}
 ```
+
+Serviciul nu păstrează nimic: fișierele fiecărei cereri (XML, erori, PDF) stau într-un folder privat sub `ANAF_WORKDIR` (implicit folderul temporar al sistemului) și se șterg înainte de răspuns. Validatoarele și generatoarele ANAF lucrează numai cu căi de fișiere, așa că pentru ca nimic să nu ajungă pe disc `ANAF_WORKDIR` poate fi un disc în memorie: `tmpfs` pe Linux și în Docker (`docker-compose.yaml` montează unul), un RAM disk pe Mac.
 
 Fiecare versiune se încarcă într-un class loader propriu (toate versiunile unei declarații folosesc aceleași pachete Java, de ex. `d300validator`); interfețele comune `dec.Validation` și `pdf.PdfCreation`, iText și BouncyCastle vin din aplicație. Răspunsul spune declarația și versiunea folosite (`form`, `version`, `validatorVersion`), cum a fost recunoscută declarația (`detected`) și versiunile încercate (`autodetect`). Cel mult `ANAF_AUTODETECT_MAX` versiuni (implicit 60) sunt încercate.
 

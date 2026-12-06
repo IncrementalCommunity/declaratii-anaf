@@ -1,35 +1,37 @@
 package ro.incremental.anaf.declaratii;
 
-/**
- * Created by Alex Proca <alex.proca@gmail.com> on 18/03/16.
- */
-
-import org.json.JSONObject;
-
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import org.glassfish.jersey.media.multipart.*;
-import java.io.*;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Locale;
 
+/**
+ * The page, the liveness check and /upload, with the current manifest's version of each form.
+ *
+ *   POST /upload                      multipart: file (XML), decName (d300) -> the PDF, or 422 JSON with why it failed
+ *   POST /upload?validateOnly=true    the same without making a PDF -> 200 JSON {resultCode, message, decName}
+ *
+ * Nothing is kept: each request's files are deleted before the answer is sent.
+ *
+ * Created by Alex Proca <alex.proca@gmail.com> on 18/03/16.
+ */
 @Path("/")
 public class ValidateWebService {
 
-    private static final String indexHtml;
-
-    static {
-        indexHtml = cacheResource("index.html");
-    }
+    private static final String indexHtml = cacheResource("index.html");
 
     @GET
-    @Path("/")
     @Produces(MediaType.TEXT_HTML + ";charset=utf-8")
     public Response index() {
-
         return Response.ok(indexHtml).build();
     }
 
@@ -40,117 +42,52 @@ public class ValidateWebService {
         return "yes";
     }
 
-    @GET
-    @Path("/download/{id}")
-    @Produces("application/pdf")
-    public Response download(@PathParam("id") String id) {
-
-        Result result = Result.getFromCache(id);
-
-        if (result == null) {
-            return Response.noContent().build();
-        }
-
-        Response.ResponseBuilder response = Response.ok(result.pdfFile);
-        response.header("Content-Disposition", "attachment; filename=\"" + result.decName + ".pdf\"");
-
-        return response.build();
-    }
-
-    @POST
-    @Path("/validate")
-    @Produces(MediaType.APPLICATION_JSON)
-    @Consumes(MediaType.APPLICATION_JSON)
-    public Response available(JSONObject input) {
-
-        Result result = Result.generateFromXMLString(json2Xml(input), getDeclName(input));
-
-        if (result.getHashCode() != null) {
-            Result.cacheResult(result);
-        }
-
-        return Response.ok(result.toJSON(), MediaType.APPLICATION_JSON).build();
-    }
-
     @POST
     @Path("/upload")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response uploadXmlFile(
-        @FormDataParam("file") InputStream uploadedInputStream,
-        @FormDataParam("file") FormDataContentDisposition fileDetail,
-        @FormDataParam("decName") String decName,
-        @QueryParam("sync") @DefaultValue("false") boolean sync) {
-
-        if (uploadedInputStream == null || fileDetail == null || decName == null || decName.isEmpty()) {
-            // Return JSON error response with 400 status
-            String errorMessage = "No file uploaded or missing declaration name";
-            Result result = new Result(errorMessage, -9);
-            return Response.ok(result.toJSON(), MediaType.APPLICATION_JSON).build();
+    @Produces({"application/pdf", MediaType.APPLICATION_JSON})
+    public Response upload(@FormDataParam("file") InputStream file, @FormDataParam("decName") String decName,
+                           @QueryParam("validateOnly") @DefaultValue("false") boolean validateOnly) {
+        if (file == null || decName == null || decName.isBlank()) {
+            return json(400, new Result("Lipseste fisierul XML sau numele declaratiei (decName)", Result.UNKNOWN_ERROR));
         }
-
+        String name = decName.trim().toLowerCase(Locale.ROOT);
+        Result result;
         try {
-            String lowerCaseDecName = decName.toLowerCase();
-            Result result = Result.generateFromXMLStream(uploadedInputStream, lowerCaseDecName);
-
-            if (sync) {
-                if (result.getHashCode() != null) {
-                    // Send the resulting file as response body
-                    Response.ResponseBuilder response = Response.ok(result.pdfFile);
-                    response.header("Content-Disposition", "attachment; filename=\"" + result.decName + ".pdf\"");
-                    response.header("X-Validation-Message", result.message);
-                    return response.build();
-                } else {
-                    // Send error response
-                    return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                                   .entity(result.toJSON())
-                                   .type(MediaType.APPLICATION_JSON)
-                                   .build();
-                }
-            } else {
-                if (result.getHashCode() != null) {
-                    Result.cacheResult(result);
-                }
-                // Return JSON response with result data
-                return Response.ok(result.toJSON(), MediaType.APPLICATION_JSON)
-                               .header("X-Validation-Message", result.message)
-                               .build();
-            }
-
+            result = Result.current(FormsWebService.read(file), name, !validateOnly);
         } catch (IOException e) {
-            e.printStackTrace();
-            Result result = new Result(e.getMessage(), -9);
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                           .entity(result.toJSON())
-                           .type(MediaType.APPLICATION_JSON)
-                           .build();
+            return json(400, new Result("Fisierul XML nu poate fi citit: " + e.getMessage(), Result.UNKNOWN_ERROR));
+        }
+        try {
+            if (validateOnly) return json(200, result);
+            if (result.pdfFile == null || !result.pdfFile.isFile()) return json(422, result);
+            return Response.ok(Files.readAllBytes(result.pdfFile.toPath()), "application/pdf")
+                    .header("Content-Disposition", "attachment; filename=\"" + name + ".pdf\"")
+                    .header("X-Result-Code", result.resultCode)
+                    // URL-encoded: the validator's report has line breaks, which a header cannot carry
+                    .header("X-Validation-Message", URLEncoder.encode(result.message, StandardCharsets.UTF_8))
+                    .build();
+        } catch (IOException e) {
+            return json(500, new Result(e.getMessage(), Result.UNKNOWN_ERROR));
+        } finally {
+            result.cleanup();
         }
     }
 
-    private static String json2Xml(JSONObject input) {
-        return "<?xml version=\"1.0\" encoding=\"utf-8\"?>" + org.json.JSONML.toString(input);
-    }
-
-    private static String getDeclName(JSONObject input) {
-        return input.getString("tagName").replace("declaratie", "d");
+    private static Response json(int status, Result r) {
+        return Response.status(status).entity(r.toJSON()).type(MediaType.APPLICATION_JSON).build();
     }
 
     private static String cacheResource(String resource) {
-        String line;
-        InputStream indexHtmlStream = Thread.currentThread().getContextClassLoader().getResourceAsStream(resource);
-        BufferedReader htmlReader = new BufferedReader(new InputStreamReader(indexHtmlStream, java.nio.charset.StandardCharsets.UTF_8));
-
+        InputStream in = Thread.currentThread().getContextClassLoader().getResourceAsStream(resource);
+        if (in == null) return "";
         StringBuilder result = new StringBuilder();
-
-        try {
-            while ((line = htmlReader.readLine()) != null) {
-                result.append(line).append('\n');
-            }
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) result.append(line).append('\n');
         } catch (IOException e) {
             e.printStackTrace();
         }
-
         return result.toString();
     }
-
 }

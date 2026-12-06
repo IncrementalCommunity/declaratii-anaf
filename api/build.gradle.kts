@@ -29,6 +29,7 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
     workingDir = projectDir
+    environment("ANAF_WORKDIR", layout.buildDirectory.dir("tmp/anaf-work").get().asFile.absolutePath)
 }
 
 application {

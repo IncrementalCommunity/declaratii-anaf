@@ -18,7 +18,7 @@ class ValidatorsTest {
     @Test
     void currentVersionsValidateTheExamples() throws Exception {
         for (String form : new String[]{"d106", "d390"}) {
-            Result r = Result.generateFromXMLString(example(form.toUpperCase() + ".xml"), form);
+            Result r = Result.current(example(form.toUpperCase() + ".xml"), form, true);
             try {
                 assertEquals(0, r.resultCode, form + ": " + r.message);
                 assertNotNull(r.pdfFile);
@@ -27,6 +27,25 @@ class ValidatorsTest {
                 r.cleanup();
             }
         }
+    }
+
+    @Test
+    void validateOnlyMakesNoPdfAndNothingIsLeftBehind() throws Exception {
+        Result r = Result.current(example("D390.xml"), "d390", false);
+        assertEquals(0, r.resultCode, r.message);
+        assertNull(r.pdfFile);
+        java.io.File folder = r.xmlFile.getParentFile();
+        assertTrue(folder.isDirectory());
+        r.cleanup();
+        assertFalse(folder.exists(), "the request's folder is deleted");
+
+        Result bad = Result.current("<declaratie390/>", "d390", true);
+        assertTrue(bad.resultCode < 0);
+        assertNull(bad.pdfFile);
+        bad.cleanup();
+        assertFalse(bad.xmlFile.getParentFile().exists());
+
+        assertEquals(-8, Result.current("<x/>", "nosuchform", true).resultCode);
     }
 
     @Test

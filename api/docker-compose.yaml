@@ -9,7 +9,10 @@ services:
       - PORT=8080
       - HOST=0.0.0.0
       - ANAF_MIRROR=/anaf
+      - ANAF_WORKDIR=/work
     volumes:
       - ../lib:/anaf:ro
+    tmpfs:
+      - /work:mode=1777,size=256m
     ports:
       - '5001:8080'
