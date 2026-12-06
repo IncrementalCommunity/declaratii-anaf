@@ -66,13 +66,23 @@ public final class FormRegistry {
     }
 
     /** A version opened in its own class loader. */
-    public static final class Loaded {
+    public static final class Loaded implements AutoCloseable {
         public final Version version;
         private final ClassLoader loader;
+        private final boolean cached;
 
-        Loaded(Version version, ClassLoader loader) {
+        Loaded(Version version, ClassLoader loader, boolean cached) {
             this.version = version;
             this.loader = loader;
+            this.cached = cached;
+        }
+
+        /** Releases the jars of a version opened with {@link #open}; a version kept by {@link #load} stays open. */
+        @Override
+        public void close() {
+            if (!cached && loader instanceof URLClassLoader) {
+                try { ((URLClassLoader) loader).close(); } catch (IOException ignored) { }
+            }
         }
 
         public Validation newValidator() throws ReflectiveOperationException {
@@ -216,17 +226,35 @@ public final class FormRegistry {
         return null;
     }
 
+    /** Opens a version and keeps it open for later requests. */
     public Loaded load(Version v) {
-        return loaded.computeIfAbsent(v.form + "|" + v.id, k -> {
-            List<URL> urls = new ArrayList<>();
-            try {
-                urls.add(v.validatorJar.toURI().toURL());
-                if (v.pdfJar != null) urls.add(v.pdfJar.toURI().toURL());
-            } catch (MalformedURLException ex) {
-                throw new IllegalStateException(ex);
-            }
-            return new Loaded(v, new FormClassLoader(urls.toArray(new URL[0]), FormRegistry.class.getClassLoader()));
-        });
+        return loaded.computeIfAbsent(v.form + "|" + v.id, k -> new Loaded(v, classLoader(v), true));
+    }
+
+    /** A version already kept open, or a new class loader that the caller closes (used while trying versions). */
+    public Loaded open(Version v) {
+        Loaded kept = loaded.get(v.form + "|" + v.id);
+        return kept != null ? kept : new Loaded(v, classLoader(v), false);
+    }
+
+    private static ClassLoader classLoader(Version v) {
+        List<URL> urls = new ArrayList<>();
+        try {
+            urls.add(v.validatorJar.toURI().toURL());
+            if (v.pdfJar != null) urls.add(v.pdfJar.toURI().toURL());
+        } catch (MalformedURLException ex) {
+            throw new IllegalStateException(ex);
+        }
+        return new FormClassLoader(urls.toArray(new URL[0]), FormRegistry.class.getClassLoader());
+    }
+
+    /** The order versions are tried in when none is given: the current manifest's, then newest to oldest. */
+    public List<Version> candidates(String form) {
+        List<Version> out = new ArrayList<>(versions(form));
+        out.sort(Comparator.comparing((Version v) -> !v.current)
+                .thenComparing(Comparator.comparingInt((Version v) -> v.order).reversed())
+                .thenComparing(Comparator.comparing((Version v) -> v.id).reversed()));
+        return out;
     }
 
     /** The mirrored file at this path, if the catalog lists it and it is on disk. */

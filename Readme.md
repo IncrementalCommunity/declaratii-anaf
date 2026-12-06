@@ -146,10 +146,17 @@ Pentru modificări ale interfeței grafice din modulul `gui` (DUKIntegrator), es
 # Start server (din directorul api, ca să găsească ../lib/catalog.json; altfel ANAF_MIRROR=/cale/la/lib)
 cd api && PORT=8080 build/install/api/bin/api
 
+# Declarația și versiunea recunoscute din XML (namespace-ul sau elementul rădăcină; versiunea: cea curentă,
+# apoi de la cea mai nouă la cea mai veche, prima care nu respinge perioada sau tipul: cod -4 sau -8)
+curl -F "file=@examples/D390.xml" http://localhost:8080/forms/validate
+curl -F "file=@examples/D390.xml" http://localhost:8080/forms/pdf -o d390.pdf
+# Forțat: form= alege validatorul, version= versiunea (latest = cea din manifestul curent)
+curl -F "file=@examples/D390.xml" "http://localhost:8080/forms/validate?form=D390&version=D390_5"
+
 # Orice versiune a unei declarații
 curl http://localhost:8080/forms                         # declarații, versiunea curentă, câte versiuni sunt păstrate
 curl http://localhost:8080/forms/D390/versions           # toate versiunile, de la cea mai veche
-curl -F "file=@examples/D390.xml" "http://localhost:8080/forms/D390/validate?version=latest"
+curl -F "file=@examples/D390.xml" http://localhost:8080/forms/D390/validate                  # fără version: autodetectată
 curl -F "file=@examples/D390.xml" "http://localhost:8080/forms/D390/validate?version=D390_5"   # sau version=5
 curl -F "file=@examples/D390.xml" "http://localhost:8080/forms/D390/pdf?version=latest" -o d390.pdf
 curl -H "Content-Type: application/xml" --data-binary @examples/D390.xml http://localhost:8080/forms/D390/validate
@@ -165,7 +172,7 @@ curl -X POST -H "Content-Type: multipart/form-data" -F "file=@examples/D106.xml"
 curl http://localhost:8080/download/f1a355c1
 ```
 
-Fiecare versiune se încarcă într-un class loader propriu (toate versiunile unei declarații folosesc aceleași pachete Java, de ex. `d300validator`); interfețele comune `dec.Validation` și `pdf.PdfCreation`, iText și BouncyCastle vin din aplicație. Răspunsul spune versiunea folosită (`version`, `validatorVersion`).
+Fiecare versiune se încarcă într-un class loader propriu (toate versiunile unei declarații folosesc aceleași pachete Java, de ex. `d300validator`); interfețele comune `dec.Validation` și `pdf.PdfCreation`, iText și BouncyCastle vin din aplicație. Răspunsul spune declarația și versiunea folosite (`form`, `version`, `validatorVersion`), cum a fost recunoscută declarația (`detected`) și versiunile încercate (`autodetect`). Cel mult `ANAF_AUTODETECT_MAX` versiuni (implicit 60) sunt încercate.
 
 # Exemplu validare/generare din java
 

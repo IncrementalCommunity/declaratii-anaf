@@ -185,3 +185,4 @@ local.properties
 !lib/**
 # partial downloads of the ANAF mirror
 lib/*.part
+lib/**/.DS_Store
