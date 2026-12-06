@@ -1,13 +1,10 @@
-# Use a Debian-based OpenJDK image as the base image
-FROM openjdk:23-jdk-slim
+# Java 25 runtime (Eclipse Temurin)
+FROM eclipse-temurin:25-jre
 
 # Set the working directory inside the container
 WORKDIR /app
 
-# Install xargs (part of findutils)
-RUN apt-get update && apt-get install -y findutils
-
-# Copy the build/install/declaratii-anaf directory to /app
+# Copy the output of ./gradlew :api:installDist
 COPY build/install/api /app
 
 # Expose the port the app runs on

@@ -21,9 +21,10 @@ Pentru creearea programatica a declaratiilor dupa ce xml-ul a fost generat. DUKI
 
 # Build
 
-Proiectul foloseste gradle ca mecanism de build și este structurat în două module:
-- `api` - Serviciul REST pentru validare și generare PDF
-- `gui` (în directorul DUKIntegrator) - Interfața grafică pentru validare și semnare
+Proiectul folosește Gradle (Kotlin DSL) și are trei module:
+- `mirror` - oglinda static.anaf.ro din `lib/` (task-urile `updateFromANAF`, `verifyAnafMirror`, `importAnafHistory`; rulează și singur: `java -jar mirror.jar sync|verify|import-history`)
+- `api` - serviciul REST și interfața web pentru validare, PDF, semnare și verificare PDF
+- `gui` (în directorul DUKIntegrator) - interfața grafică DUKIntegrator pentru validare și semnare
 
 ## Opțiuni de build
 
@@ -112,7 +113,7 @@ Click: http://localhost:8080
 
 ## Requirements
 
- * Java 23 (api), Java 17 (gui)
+ * Java 25 (build cu Gradle 9 prin `./gradlew`; toolchain-ul Java 25 este căutat pe calculator, nu descărcat)
  * git
 
 # Licența

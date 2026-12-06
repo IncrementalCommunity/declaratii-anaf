@@ -4,8 +4,8 @@ package ro.incremental.anaf.declaratii;
  * Created by Alex Proca <alex.proca@gmail.com> on 18/03/16.
  */
 import org.eclipse.jetty.server.Server;
-import org.eclipse.jetty.servlet.ServletContextHandler;
-import org.eclipse.jetty.servlet.ServletHolder;
+import org.eclipse.jetty.ee11.servlet.ServletContextHandler;
+import org.eclipse.jetty.ee11.servlet.ServletHolder;
 import org.glassfish.jersey.servlet.ServletContainer;
 import org.glassfish.jersey.media.multipart.MultiPartFeature;
 import org.glassfish.jersey.server.ResourceConfig;
@@ -36,7 +36,13 @@ public class JobQueueServer {
 
         // Create ResourceConfig
         ResourceConfig config = new ResourceConfig();
-        config.packages("ro.incremental.anaf.declaratii");
+        // Registered by name: no package scanning of class files newer than the scanner knows.
+        config.register(ValidateWebService.class);
+        config.register(FormsWebService.class);
+        config.register(SignWebService.class);
+        config.register(AccessFilter.class);
+        config.register(CORSFilter.class);
+        config.register(JSONUnmarshaller.class);
         config.register(MultiPartFeature.class);
 
         // Create ServletContainer with ResourceConfig and cast to Servlet

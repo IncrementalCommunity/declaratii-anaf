@@ -1,17 +1,16 @@
 package ro.incremental.anaf.declaratii;
 
-import com.google.common.base.MoreObjects;
-import com.google.common.cache.Cache;
-import com.google.common.cache.CacheBuilder;
-import com.google.common.cache.RemovalListener;
-import com.google.common.hash.Hashing;
-import com.google.common.io.Files;
 import dec.Validation;
 import org.json.JSONObject;
 import pdf.PdfCreation;
 
 import java.io.*;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -38,7 +37,10 @@ public class Result {
     public static final int UNKNOWN_ERROR = -9;
     private static final Map<String, Class<PdfCreation>> creators = new HashMap<>();
     private static final Map<String, Class<Validation>> validators = new HashMap<>();
-    private static final Cache<String, Result> fileCache;
+    /** Results whose PDF can still be downloaded (/download/{id}), for 10 minutes. */
+    private static final Map<String, Result> fileCache = new ConcurrentHashMap<>();
+    private static final long CACHE_MILLIS = TimeUnit.MINUTES.toMillis(10);
+    private final long createdAt = System.currentTimeMillis();
 
     static {
         InputStream packages = Thread.currentThread().getContextClassLoader().getResourceAsStream("packages.txt");
@@ -61,10 +63,12 @@ public class Result {
             e.printStackTrace();
         }
 
-        fileCache = CacheBuilder.<String, Result>newBuilder()
-                .expireAfterWrite(10, TimeUnit.MINUTES)
-                .removalListener((RemovalListener<String, Result>) notification -> notification.getValue().cleanup())
-                .build();
+        ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "result-cache-sweeper");
+            t.setDaemon(true);
+            return t;
+        });
+        sweeper.scheduleAtFixedRate(Result::expire, 1, 1, TimeUnit.MINUTES);
     }
 
     public Result(String message, int resultCode) {
@@ -102,7 +106,13 @@ public class Result {
             return null;
         }
         if (hashCode == null) {
-            hashCode = Hashing.murmur3_32().hashString(pdfFile.getAbsolutePath(), Charset.forName("UTF-8")).toString();
+            try {
+                byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(pdfFile.getAbsolutePath().getBytes(StandardCharsets.UTF_8));
+                hashCode = java.util.HexFormat.of().formatHex(digest, 0, 4);
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
         }
         return hashCode;
     }
@@ -120,12 +130,7 @@ public class Result {
 
     @Override
     public String toString() {
-        return MoreObjects.toStringHelper("Result")
-                .add("Message", message)
-                .add("FileId", hashCode)
-                .add("DecName", decName)
-                .add("ResultCode", resultCode)
-                .toString();
+        return "Result{Message=" + message + ", FileId=" + hashCode + ", DecName=" + decName + ", ResultCode=" + resultCode + "}";
     }
 
 
@@ -147,9 +152,9 @@ public class Result {
 
     public static Result generateFromXMLString(String xml, String declName) {
         try {
-            File tempDir = Files.createTempDir();
+            File tempDir = Files.createTempDirectory("anaf").toFile();
             File xmlFile = new File(tempDir, declName + ".xml");
-            Files.newWriter(xmlFile, Charset.forName("UTF-8")).append(xml).close();
+            Files.writeString(xmlFile.toPath(), xml, StandardCharsets.UTF_8);
 
             System.out.println("filePath: " + xmlFile.getAbsolutePath());
             System.out.println("decName: " + declName);
@@ -169,7 +174,17 @@ public class Result {
 
     public static Result getFromCache(String id) {
 
-        return fileCache.getIfPresent(id);
+        Result r = fileCache.get(id);
+        return r != null && System.currentTimeMillis() - r.createdAt < CACHE_MILLIS ? r : null;
+    }
+
+    private static void expire() {
+        long now = System.currentTimeMillis();
+        fileCache.values().removeIf(r -> {
+            if (now - r.createdAt < CACHE_MILLIS) return false;
+            r.cleanup();
+            return true;
+        });
     }
 
     public static Result generatePdfFromXMLFile(String xmlFilePath, String declName) {
@@ -193,9 +208,9 @@ public class Result {
     /** zipFile: a ZIP to attach to the PDF (some forms take one), or null. */
     public static Result fromXml(String xml, String declName, Validation validator, PdfCreation pdfCreation, String zipFile) {
         try {
-            File tempDir = Files.createTempDir();
+            File tempDir = Files.createTempDirectory("anaf").toFile();
             File xmlFile = new File(tempDir, declName + ".xml");
-            Files.newWriter(xmlFile, Charset.forName("UTF-8")).append(xml).close();
+            Files.writeString(xmlFile.toPath(), xml, StandardCharsets.UTF_8);
             return validateAndCreatePdf(validator, pdfCreation, xmlFile.getAbsolutePath(), declName, zipFile);
         } catch (Throwable e) {
             e.printStackTrace();
@@ -234,7 +249,7 @@ public class Result {
                     File errFile = new File(errFilePath);
                     StringBuilder errorBuffer = new StringBuilder();
                     if (errFile.exists()) {
-                        BufferedReader reader = Files.newReader(errFile, Charset.forName("UTF-8"));
+                        BufferedReader reader = Files.newBufferedReader(errFile.toPath(), StandardCharsets.UTF_8);
                         String line;
                         while ((line = reader.readLine()) != null) {
                             errorBuffer.append(line).append(newLine);

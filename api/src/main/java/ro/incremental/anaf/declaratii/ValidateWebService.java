@@ -15,7 +15,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import org.glassfish.jersey.media.multipart.*;
 import java.io.*;
-import com.google.common.io.Files;
 
 @Path("/")
 public class ValidateWebService {
