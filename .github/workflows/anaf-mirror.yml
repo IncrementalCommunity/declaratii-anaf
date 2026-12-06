@@ -1,0 +1,80 @@
+# Weekly: bring the ANAF mirror up to date, build and test, publish the mirror and service images, and commit the
+# catalog when ANAF published something new.
+#   ghcr.io/<owner>/<repo>-mirror:<date>   data image, /anaf (one new layer per run on top of the previous one)
+#   ghcr.io/<owner>/<repo>:<date>          the service with the mirror inside
+name: ANAF mirror
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"   # Mondays 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: anaf-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    env:
+      MIRROR_IMAGE: ghcr.io/${{ github.repository }}-mirror
+      SERVICE_IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore the mirror from the last image
+        run: |
+          image="${MIRROR_IMAGE,,}:latest"
+          if docker pull -q "$image"; then
+            cid=$(docker create "$image" /none)
+            docker cp "$cid:/anaf/." lib/
+            docker rm "$cid"
+            git checkout -- lib/catalog.json   # the catalog in git is the record
+          fi
+
+      - name: Sync with static.anaf.ro and verify
+        run: ./gradlew updateFromANAF verifyAnafMirror
+
+      - name: Build and test
+        run: ./gradlew build installDist
+
+      - name: Mirror image
+        run: |
+          tag=$(date -u +%Y-%m-%d)
+          image="${MIRROR_IMAGE,,}"
+          docker/build-mirror-image.sh "$image:$tag" "$image:latest"
+          docker tag "$image:$tag" "$image:latest"
+          docker push "$image:$tag"
+          docker push "$image:latest"
+          echo "MIRROR_TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Service image
+        run: |
+          image="${SERVICE_IMAGE,,}"
+          docker build -f docker/service.Dockerfile --build-arg "MIRROR=${MIRROR_IMAGE,,}:$MIRROR_TAG" -t "$image:$MIRROR_TAG" -t "$image:latest" .
+          docker push "$image:$MIRROR_TAG"
+          docker push "$image:latest"
+
+      - name: Commit the catalog
+        run: |
+          git add lib/catalog.json lib/history api/config/versiuniCurente.txt
+          if ! git diff --cached --quiet; then
+            git -c user.name="anaf-mirror" -c user.email="actions@users.noreply.github.com" \
+              commit -m "ANAF mirror $MIRROR_TAG"
+            git push
+          fi

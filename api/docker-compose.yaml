@@ -1,17 +1,10 @@
-version: '3'
+# Runs the published service image (the ANAF mirror is inside). For a locally built image:
+#   ./gradlew :api:installDist && docker build -f docker/service.Dockerfile --build-arg MIRROR=<mirror image> -t declaratii-anaf .
 services:
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: declaratii-anaf
+    image: ${DECLARATII_ANAF_IMAGE:-declaratii-anaf}
     environment:
-      - PORT=8080
-      - HOST=0.0.0.0
-      - ANAF_MIRROR=/anaf
       - ANAF_WORKDIR=/work
-    volumes:
-      - ../lib:/anaf:ro
     tmpfs:
       - /work:mode=1777,size=256m
     ports:

@@ -63,7 +63,9 @@ tasks.register<Exec>("dockerBuild") {
     dependsOn("installDist")
     group = "docker"
     description = "Builds the Docker image for declaratii-anaf"
-    commandLine("docker", "build", "-t", "declaratii-anaf", ".")
+    workingDir = rootDir
+    commandLine("docker", "build", "-f", "docker/service.Dockerfile",
+        "--build-arg", "MIRROR=" + (findProperty("mirrorImage") ?: "declaratii-anaf-mirror"), "-t", "declaratii-anaf", ".")
 }
 
 tasks.register<Exec>("dockerRun") {
