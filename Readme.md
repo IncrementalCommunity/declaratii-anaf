@@ -116,6 +116,17 @@ docker build -f docker/service.Dockerfile --build-arg MIRROR=declaratii-anaf-mir
 DECLARATII_ANAF_IMAGE=declaratii-anaf docker compose -f api/docker-compose.yaml up -d
 ```
 
+## Runtime Java micșorat (jlink)
+
+Serviciul și jar-urile ANAF folosesc doar câteva module JDK, listate în `docker/runtime-modules.txt`: `java.base`, `java.desktop` (iText), `java.naming`, `java.sql` (interfața validatoarelor), `java.net.http`, `jdk.httpserver`, plus cele cerute prin reflecție sau la rulare: `jdk.crypto.cryptoki` (semnarea cu cardul), `jdk.charsets`, `jdk.localedata` (doar `ro` și `en`). Lista vine din `jdeps --print-module-deps` peste jar-urile serviciului și peste toate cele 4.071 de jar-uri de validare și PDF din oglindă (acestea cer doar `java.base` și `java.sql`).
+
+```bash
+./gradlew :api:installDist :api:jlinkRuntime          # api/build/jre, ~54 MB în loc de ~294 MB cât are JDK-ul
+JAVA_HOME=api/build/jre PORT=8080 api/build/install/api/bin/api
+```
+
+Imaginea Docker a serviciului folosește același runtime, pe `debian:bookworm-slim`.
+
 ## Requirements
 
  * Java 25 (build cu Gradle 9 prin `./gradlew`; toolchain-ul Java 25 este căutat pe calculator, nu descărcat)

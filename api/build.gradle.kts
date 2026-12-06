@@ -65,3 +65,20 @@ tasks.register<Exec>("dockerRun") {
     description = "Runs the declaratii-anaf Docker container"
     commandLine("docker", "compose", "up", "-d")
 }
+
+// A Java 25 runtime with only the JDK modules the service and ANAF's jars use (docker/runtime-modules.txt):
+// ./gradlew :api:jlinkRuntime, then JAVA_HOME=api/build/jre api/build/install/api/bin/api
+tasks.register<Exec>("jlinkRuntime") {
+    group = "distribution"
+    description = "Builds api/build/jre, a trimmed Java runtime for the service"
+    val modules = rootDir.resolve("docker/runtime-modules.txt")
+    val output = layout.buildDirectory.dir("jre").get().asFile
+    inputs.file(modules)
+    outputs.dir(output)
+    val jlink = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }
+        .map { it.metadata.installationPath.file("bin/jlink").asFile.absolutePath }
+    doFirst { delete(output) }
+    commandLine(jlink.get(), "--add-modules", modules.readText().trim(), "--include-locales=en,ro",
+        "--strip-debug", "--no-header-files", "--no-man-pages", "--compress", "zip-9", "--output", output.absolutePath)
+}
+

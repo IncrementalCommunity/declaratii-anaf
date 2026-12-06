@@ -1,3 +1,4 @@
-# The service image needs only the installDist output; the mirror comes from the mirror image.
+# The service image needs only the installDist output and the runtime module list; the mirror comes from the mirror image.
 *
 !api/build/install/api
+!docker/runtime-modules.txt
