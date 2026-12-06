@@ -524,6 +524,10 @@ public class Main
         {
             return 0;
         }
+        if(LazyForms.active(cfgPath))
+        {
+            return LazyForms.writeVersionFile(cfgPath, _version, _newLine);
+        }
         BufferedWriter str = null;
         try
         {

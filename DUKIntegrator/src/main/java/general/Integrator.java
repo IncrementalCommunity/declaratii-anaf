@@ -212,6 +212,7 @@ public class Integrator
     public void setDeclType(String _declType)
     {
         this._declType = _declType;
+        LazyForms.ensure(_declType, Main._configPath, Main._libPath);   // a lazy package fetches the jars now
     }
 
     //defineste optiunea curenta folosita la validarea declaratiei

@@ -132,7 +132,10 @@ public final class FormRegistry {
         return instance;
     }
 
-    /** ANAF_MIRROR, else the first lib/catalog.xml found from the working folder upwards. */
+    /**
+     * ANAF_MIRROR, else the first lib/catalog.xml found from the working folder upwards, else (a downloaded package)
+     * the catalog shipped in the package's anaf/ folder, used as a lazy mirror in a per-user cache folder.
+     */
     static File findMirror() {
         String env = System.getenv("ANAF_MIRROR");
         if (env != null && !env.isEmpty()) return new File(env).getAbsoluteFile();
@@ -140,7 +143,54 @@ public final class FormRegistry {
             File lib = new File(dir, "lib");
             if (new File(lib, Catalog.FILE_NAME).isFile()) return lib;
         }
+        File packaged = packagedCatalog();
+        if (packaged != null) return lazyCache(packaged);
         throw new IllegalStateException("No ANAF mirror found: set ANAF_MIRROR to the lib folder that holds catalog.xml");
+    }
+
+    /** The folder above lib/ that holds this class's jar: an installation or a downloaded package. */
+    static File packageHome() {
+        try {
+            File jar = new File(FormRegistry.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            return jar.isFile() && jar.getParentFile() != null ? jar.getParentFile().getParentFile() : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** <package>/anaf/catalog.xml, shipped in a downloaded package. */
+    private static File packagedCatalog() {
+        File home = packageHome();
+        File catalog = home == null ? null : new File(home, "anaf/" + Catalog.FILE_NAME);
+        return catalog != null && catalog.isFile() ? catalog : null;
+    }
+
+    /**
+     * The per-user cache that holds what was fetched from static.anaf.ro, with the package's catalog copied in
+     * (replaced when the package brings a newer one): ANAF_CACHE, else %LOCALAPPDATA%\declaratii-anaf on Windows,
+     * ~/Library/Caches/declaratii-anaf on macOS, $XDG_CACHE_HOME (or ~/.cache)/declaratii-anaf elsewhere.
+     */
+    private static File lazyCache(File packaged) {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String home = System.getProperty("user.home");
+        File dir;
+        if (System.getenv("ANAF_CACHE") != null && !System.getenv("ANAF_CACHE").isEmpty()) dir = new File(System.getenv("ANAF_CACHE"));
+        else if (os.contains("win") && System.getenv("LOCALAPPDATA") != null) dir = new File(System.getenv("LOCALAPPDATA"), "declaratii-anaf");
+        else if (os.contains("mac")) dir = new File(home, "Library/Caches/declaratii-anaf");
+        else if (System.getenv("XDG_CACHE_HOME") != null && !System.getenv("XDG_CACHE_HOME").isEmpty()) dir = new File(System.getenv("XDG_CACHE_HOME"), "declaratii-anaf");
+        else dir = new File(home, ".cache/declaratii-anaf");
+        File catalog = new File(dir, Catalog.FILE_NAME);
+        try {
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Nu pot crea " + dir);
+            if (!catalog.isFile() || catalog.lastModified() < packaged.lastModified()) {
+                java.nio.file.Files.copy(packaged.toPath(), catalog.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("Nu pot pregati cache-ul " + dir + ": " + e.getMessage(), e);
+        }
+        System.out.println("declaratii-anaf: oglinda lenesa in " + dir);
+        return dir.getAbsoluteFile();
     }
 
     private FormRegistry(File lib) {

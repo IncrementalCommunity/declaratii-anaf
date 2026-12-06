@@ -28,6 +28,8 @@ Sau varianta leneșă, mult mai mică, care aduce de pe static.anaf.ro doar vers
 docker run -p 8080:8080 --tmpfs /tmp/anaf -v anaf-cache:/anaf/static ghcr.io/incrementalcommunity/declaratii-anaf:lazy
 ```
 
+Fără Docker și fără Java instalat: descărcați pachetul pentru sistemul dumneavoastră din [Releases](https://github.com/IncrementalCommunity/declaratii-anaf/releases) (vezi [Descărcare](#descărcare)).
+
 Din surse (Java 25):
 
 ```bash
@@ -40,6 +42,22 @@ Deschideți http://localhost:8080 sau trimiteți o declarație:
 ```bash
 curl -F "file=@api/examples/D390.xml" http://localhost:8080/forms/pdf -o d390.pdf
 ```
+
+## Descărcare
+
+Fiecare [release](https://github.com/IncrementalCommunity/declaratii-anaf/releases) are două pachete pentru Windows (x64), macOS (Apple Silicon și Intel) și Linux (x64 și ARM), fiecare cu propriul Java 25 redus, deci fără nimic de instalat. Niciunul nu conține validatoarele ANAF: le aduce de pe static.anaf.ro prima dată când e nevoie de ele, cu verificare sha256, și le păstrează.
+
+| Pachet | Ce conține | Pornire |
+| --- | --- | --- |
+| `declaratii-anaf-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Serviciul și modul în lot | `declaratii-anaf` (Windows: `declaratii-anaf.cmd`) pornește serviciul pe http://127.0.0.1:5000; `declaratii-anaf batch <folder>` validează un folder ([În lot](#în-lot)) |
+| `DUKIntegrator-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Interfața grafică DUKIntegrator 1.4.18.3.3 | `DUKIntegrator` (Windows: `DUKIntegrator.cmd`, macOS: dublu clic pe `DUKIntegrator.command`); cu argumente, linia de comandă (`-v`, `-p`, `-s`) |
+
+- **Serviciul și lotul** folosesc catalogul din pachet ca [oglindă leneșă](#oglinda-leneșă), cu fișierele aduse păstrate în `%LOCALAPPDATA%\declaratii-anaf` (Windows), `~/Library/Caches/declaratii-anaf` (macOS) sau `~/.cache/declaratii-anaf` (Linux); `ANAF_CACHE` alege alt folder, `ANAF_MIRROR` o oglindă completă. Toate versiunile istorice sunt disponibile, nu doar cele curente.
+- **Interfața grafică** listează declarațiile curente; la alegerea uneia îi aduce validatorul și generatorul PDF în `lib/` din pachet. Pachetul trebuie deci despachetat într-un folder în care se poate scrie.
+- **macOS** blochează programele descărcate care nu sunt semnate de un dezvoltator Apple. O dată, după despachetare: `xattr -dr com.apple.quarantine <folderul pachetului>`, sau clic dreapta pe `DUKIntegrator.command` › Open.
+- **Semnarea cu cardul** are nevoie de driverul PKCS#11 al cardului; în `config/*.cfg` din pachet, `library` trebuie să indice driverul de pe sistemul dumneavoastră (pe Windows poate fi folosit și `algorithm=mscapi`, certificatul din Windows).
+
+Pachetele se construiesc cu `./gradlew portable -PanafBundleForms=false` pe sistemul pentru care sunt (în `build/portable`); workflow-ul `.github/workflows/release.yml` le construiește pe toate cinci și le atașează la release când se împinge o etichetă `v<versiune>`.
 
 ## API
 
@@ -153,6 +171,7 @@ Apelurile de pe alt calculator trimit atunci `Authorization: Bearer <token>`; f�
 | --- | --- | --- |
 | `PORT`, `HOST` | `5000`, `127.0.0.1` | Unde ascultă serviciul. |
 | `ANAF_MIRROR` | primul `lib/catalog.xml` găsit în sus de folderul curent | Oglinda ANAF (completă, sau doar `catalog.xml` pentru oglinda leneșă). |
+| `ANAF_CACHE` | folderul de cache al utilizatorului | Unde păstrează pachetul descărcat fișierele aduse de pe ANAF. |
 | `ANAF_OFFLINE` | `false` | `true`: nu aduce fișiere lipsă de pe static.anaf.ro. |
 | `ANAF_TOKEN`, `ANAF_TOKEN_SCOPE` | –, `remote` | Token pentru apelurile de pe alte calculatoare; `all` îl cere și local. |
 | `ANAF_TLS_KEYSTORE`, `ANAF_TLS_PASSWORD` | – | HTTPS, cu un keystore PKCS#12 sau JKS. |
@@ -179,7 +198,7 @@ La rulare nu există alte biblioteci în afara celor ANAF (iText 5.0.4, BouncyCa
 
 ## Dezvoltare
 
-Oglinda (`lib/static`, ~3,3 GB) nu este în git: după clonare, `./gradlew updateFromANAF` o aduce de pe static.anaf.ro, înainte de primul build. În git rămân doar `lib/catalog.xml` și `lib/history` (copiile fișierelor suprascrise de ANAF, care nu se mai pot descărca; versiunile istorice complete sunt în imaginea oglinzii).
+Oglinda (`lib/static`, ~3,3 GB) nu este în git. Build-ul aduce singur de pe static.anaf.ro doar ce îi trebuie (manifestul curent și jar-urile comune); `./gradlew updateFromANAF` aduce oglinda completă. În git rămân doar `lib/catalog.xml` și `lib/history` (copiile fișierelor suprascrise de ANAF, care nu se mai pot descărca; versiunile istorice complete sunt în imaginea oglinzii).
 
 ```bash
 ./gradlew build                    # compilare și teste
@@ -202,7 +221,7 @@ Pentru interfața grafică Swing din `gui` este util Apache NetBeans, care desch
 
 ## Interfața grafică DUKIntegrator pe Mac și Linux
 
-DUKIntegrator-ul oficial ANAF rulează doar pe Windows. Modulul `gui` este aceeași aplicație, versiunea 1.4.18.3.3 (sursele publicate de ANAF plus modificarea din 2021), construită pentru orice sistem cu Java 25:
+DUKIntegrator-ul oficial ANAF rulează doar pe Windows. Modulul `gui` este aceeași aplicație, versiunea 1.4.18.3.3 (sursele publicate de ANAF plus modificarea din 2021), construită pentru orice sistem. Cel mai simplu e pachetul gata făcut ([Descărcare](#descărcare)); din surse, cu Java 25:
 
 ```bash
 ./gradlew :gui:installDist
@@ -220,7 +239,7 @@ bin/gui -s D112 /cale/D112.xml $ $ 0 $ <pin> gemalto  # validare, PDF și semnar
 
 Ce e diferit față de varianta oficială:
 
-- **Actualizările automate sunt oprite** (`xurlVersiuni` în `config/config.properties`): validatoarele vin din oglinda `lib/`, actualizată cu `./gradlew updateFromANAF`, iar `./gradlew :gui:installDist` le ia pe cele curente.
+- **Actualizările automate sunt oprite** (`xurlVersiuni` în `config/config.properties`). Construită din surse, include validatoarele curente găsite în oglinda `lib/`; în pachetele descărcate (sau cu `-PanafBundleForms=false`) le aduce pe fiecare de pe static.anaf.ro când declarația e aleasă prima dată, după lista `config/formulare.txt`.
 - **Semnarea cu cardul** are nevoie de driverul PKCS#11 al producătorului pentru sistemul dumneavoastră. Fișierele `config/*.cfg` vin de la ANAF cu căi Windows; corectați `library` (pe Mac o bibliotecă `.dylib`, pe Linux `.so`). Semnarea folosește noul API Java pentru PKCS#11, deci merge și pe Java 9+.
 - **Ajutorul** (`ajutor.chm`, doar pentru Windows) este disponibil ca HTML la `/ajutor` în serviciu.
 

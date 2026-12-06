@@ -237,7 +237,7 @@ public class SignWebService {
         return null;
     }
 
-    /** ANAF_SIGN_CONFIG, else DUKIntegrator/config found from the working folder upwards, else ./config. */
+    /** ANAF_SIGN_CONFIG, else DUKIntegrator/config found from the working folder upwards, else the package's config/, else ./config. */
     static File configDir() {
         String env = System.getenv("ANAF_SIGN_CONFIG");
         if (env != null && !env.trim().isEmpty()) return new File(env.trim()).getAbsoluteFile();
@@ -245,6 +245,8 @@ public class SignWebService {
             File c = new File(dir, "DUKIntegrator/config");
             if (c.isDirectory()) return c;
         }
+        File home = FormRegistry.packageHome();
+        if (home != null && new File(home, "config").isDirectory()) return new File(home, "config");
         File local = new File("config").getAbsoluteFile();
         return local.isDirectory() ? local : null;
     }

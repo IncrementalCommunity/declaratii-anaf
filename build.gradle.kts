@@ -11,14 +11,46 @@ fun anafPath(url: String): String? {
     return uri.path?.trimStart('/')?.takeIf { it.isNotEmpty() && !it.endsWith("/") && !it.contains("..") }
 }
 
+/** path -> sha256, as lib/catalog.xml records them. */
+val catalogSha: Map<String, String> by lazy {
+    val f = rootDir.resolve("lib/catalog.xml")
+    if (!f.isFile) emptyMap() else Regex("""<file path="([^"]*)" sha256="([^"]*)"""").findAll(f.readText())
+        .associate { it.groupValues[1] to it.groupValues[2] }
+}
+
+/**
+ * lib/<path>, fetched from static.anaf.ro when missing (a fresh clone has only the catalog: the build needs just the
+ * manifest and the shared jars, not the whole mirror). Jars are checked against the catalog's sha256.
+ */
+fun ensureAnaf(path: String, verify: Boolean = true): File {
+    val target = rootDir.resolve("lib/$path")
+    if (target.isFile) return target
+    target.parentFile.mkdirs()
+    val tmp = File(target.parentFile, target.name + ".part")
+    val client = java.net.http.HttpClient.newBuilder().followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build()
+    val req = java.net.http.HttpRequest.newBuilder(java.net.URI("https://static.anaf.ro/" + path.replace(" ", "%20"))).build()
+    val resp = client.send(req, java.net.http.HttpResponse.BodyHandlers.ofFile(tmp.toPath()))
+    if (resp.statusCode() != 200) { tmp.delete(); throw GradleException("static.anaf.ro: ${resp.statusCode()} for $path") }
+    val expected = catalogSha[path]
+    if (verify && expected != null) {
+        val got = java.security.MessageDigest.getInstance("SHA-256").digest(tmp.readBytes()).joinToString("") { "%02x".format(it) }
+        if (!got.equals(expected, ignoreCase = true)) { tmp.delete(); throw GradleException("$path differs from lib/catalog.xml (run ./gradlew updateFromANAF)") }
+    }
+    tmp.renameTo(target)
+    logger.lifecycle("fetched from static.anaf.ro: $path")
+    return target
+}
+
+// memio compiles against ANAF's iText (memio/build.gradle.kts)
+ensureAnaf("static/10/Anaf/update5/ii/iText-5.0.4.jar")
+
 /**
  * The jars update5/versiuni.xml lists, as mirrored in lib/: the shared libraries (iJars, sJars), or with forms=true
  * each form's current validator and PDF creator (JURL, PURL).
  */
 fun anafCurrentJars(forms: Boolean = false): List<File> {
     val lib = rootDir.resolve("lib")
-    val manifest = lib.resolve("static/10/Anaf/update5/versiuni.xml")
-    if (!manifest.isFile) return emptyList()
+    val manifest = ensureAnaf("static/10/Anaf/update5/versiuni.xml", verify = false)
     val factory = DocumentBuilderFactory.newInstance()
     factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
     val root = factory.newDocumentBuilder().parse(manifest).documentElement
@@ -32,7 +64,9 @@ fun anafCurrentJars(forms: Boolean = false): List<File> {
     if (forms) child(root, "declaratii")?.let { list ->
         kids(list).forEach { form -> listOf("JURL", "PURL").forEach { tag -> child(form, tag)?.let { urls += it.textContent } } }
     }
-    return urls.mapNotNull { anafPath(it) }.map { lib.resolve(it) }.filter { it.isFile }
+    val paths = urls.mapNotNull { anafPath(it) }
+    // the shared jars are needed to build; a form's jars only when they are already here (the GUI fetches the rest)
+    return if (forms) paths.map { lib.resolve(it) }.filter { it.isFile } else paths.map { ensureAnaf(it) }
 }
 
 // ANAF's shared jars (DecValidation, DecPdf, Validator) are used as patched copies whose file access goes through
@@ -73,5 +107,90 @@ subprojects {
     }
     tasks.withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
+    }
+}
+
+// Downloadable packages for the machine the build runs on (the release workflow runs it on Windows, macOS and
+// Linux): each one a folder with its own trimmed Java runtime, launchers and no ANAF form jars (lazy).
+//   ./gradlew portable -PanafBundleForms=false [-PreleaseVersion=1.0.0]
+//   build/portable/declaratii-anaf-<version>-<os>-<arch>.zip|tar.gz   service and batch
+//   build/portable/DUKIntegrator-<version>-<os>-<arch>.zip|tar.gz     the desktop GUI
+val osName = System.getProperty("os.name").lowercase()
+val osId = when { osName.contains("win") -> "windows"; osName.contains("mac") -> "macos"; else -> "linux" }
+val archId = when (System.getProperty("os.arch").lowercase()) { "aarch64", "arm64" -> "arm64"; "amd64", "x86_64" -> "x64"; else -> System.getProperty("os.arch") }
+val releaseVersion = (findProperty("releaseVersion") ?: "dev").toString()
+val portableDir = layout.buildDirectory.dir("portable")
+
+evaluationDependsOn(":api")
+val portableRuntime = tasks.register<Exec>("portableRuntime") {
+    group = "distribution"
+    description = "A trimmed Java 25 runtime for the packages (docker/runtime-modules.txt, plus Windows' certificate store)"
+    val modules = rootDir.resolve("docker/runtime-modules.txt")
+    val output = layout.buildDirectory.dir("portable/runtime").get().asFile
+    inputs.file(modules)
+    outputs.dir(output)
+    val jlink = project(":api").extensions.getByType<JavaToolchainService>()
+        .launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }
+        .map { it.metadata.installationPath.file("bin/jlink" + if (osId == "windows") ".exe" else "").asFile.absolutePath }
+    val list = modules.readText().trim() + if (osId == "windows") ",jdk.crypto.mscapi" else ""
+    doFirst { delete(output) }
+    commandLine(jlink.get(), "--add-modules", list, "--include-locales=en,ro",
+        "--strip-debug", "--no-header-files", "--no-man-pages", "--compress", "zip-9", "--output", output.absolutePath)
+}
+
+fun registerPackage(name: String, installTask: String, installDir: () -> File, launchers: List<String>, extra: CopySpec.() -> Unit) {
+    val stage = tasks.register<Sync>("stage$name") {
+        dependsOn(installTask, portableRuntime)
+        into(layout.buildDirectory.dir("portable/stage/$name"))
+        from(provider { installDir() }) { exclude("bin/**") }
+        from(portableRuntime) { into("runtime") }
+        from("packaging") {
+            include(launchers)
+            filePermissions { unix("rwxr-xr-x") }
+        }
+        extra()
+    }
+    val base = "$name-$releaseVersion-$osId-$archId"
+    if (osId == "linux") {
+        tasks.register<Tar>("package$name") {
+            group = "distribution"
+            from(stage) { into(base) }
+            useFileSystemPermissions()   // launchers and runtime/bin stay executable
+            archiveFileName.set("$base.tar.gz")
+            compression = Compression.GZIP
+            destinationDirectory.set(portableDir)
+        }
+    } else {
+        tasks.register<Zip>("package$name") {
+            group = "distribution"
+            from(stage) { into(base) }
+            useFileSystemPermissions()   // launchers and runtime/bin stay executable
+            archiveFileName.set("$base.zip")
+            destinationDirectory.set(portableDir)
+        }
+    }
+}
+
+val exe = if (osId == "windows") listOf(".cmd") else listOf("")
+registerPackage("declaratii-anaf", ":api:installDist", { project(":api").layout.buildDirectory.dir("install/api").get().asFile },
+    exe.map { "declaratii-anaf$it" }) {
+    // the catalog: a lazy mirror in a per-user cache (FormRegistry.findMirror); the card configs for signing
+    from("lib/catalog.xml") { into("anaf") }
+    from("DUKIntegrator/config") { include("*.cfg"); into("config") }
+    from("LICENSE")
+}
+registerPackage("DUKIntegrator", ":gui:installDist", { project(":gui").layout.buildDirectory.dir("install/gui").get().asFile },
+    exe.map { "DUKIntegrator$it" } + (if (osId == "macos") listOf("DUKIntegrator.command") else emptyList())) {
+    from("LICENSE")
+}
+
+tasks.register("portable") {
+    group = "distribution"
+    description = "Both downloadable packages for this machine, in build/portable"
+    dependsOn("packagedeclaratii-anaf", "packageDUKIntegrator")
+    doFirst {
+        if ((findProperty("anafBundleForms") ?: "true").toString().toBoolean()) {
+            logger.warn("portable: run with -PanafBundleForms=false, so the GUI package fetches its forms instead of bundling them")
+        }
     }
 }
