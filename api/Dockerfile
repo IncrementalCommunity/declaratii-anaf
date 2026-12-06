@@ -8,10 +8,10 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y findutils
 
 # Copy the build/install/declaratii-anaf directory to /app
-COPY build/install/declaratii-anaf /app
+COPY build/install/api /app
 
 # Expose the port the app runs on
 EXPOSE 5000
 
 # Command to run the application
-CMD ["/app/bin/declaratii-anaf"]
+CMD ["/app/bin/api"]

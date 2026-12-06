@@ -16,7 +16,7 @@ Pentru creearea programatica a declaratiilor dupa ce xml-ul a fost generat. DUKI
 # Sursele
 
 * DUKIntegrator - [Site-ul ANAF](https://www.anaf.ro/anaf/internet/ANAF/servicii_online/declaratii_electronice/descarcare_declaratii)
-* Lista librăriilor de validare/creeare pdf pentru fiecare declaratie sunt disponibile [aici](https://static.anaf.ro/static/10/Anaf/update5/versiuni.xml)
+* Lista librăriilor de validare/creeare pdf pentru fiecare declaratie sunt disponibile [aici](https://static.anaf.ro/static/10/Anaf/update5/versiuni.xml), iar paginile declarațiilor [aici](https://static.anaf.ro/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm); toate sunt oglindite în `lib/`
 * Wrapper pentru validatoare creat de comunitate
 
 # Build
@@ -68,15 +68,34 @@ cd DUKIntegrator/build/install/gui/bin
 gui.bat  # pe Windows
 ```
 
-## Update al librariilor de pe site-ul ANAF
+## Oglinda static.anaf.ro în `lib/`
+
+Directorul `lib/` este o oglindă a tot ce publică ANAF pe static.anaf.ro pentru DUKIntegrator, cu toate versiunile publicate, de la început:
+
+* `lib/static/10/Anaf/...` – câte un fișier pentru fiecare URL, exact cum îl servește ANAF (`lib/<cale>` = `https://static.anaf.ro/<cale>`):
+  * manifestele DUKIntegrator `update1`, `update3`, `update4`, `update5` (`versiuni.xml`) și fișierele listate în ele;
+  * toate folderele numerotate ale fiecărei declarații (`update5/D300`, `D300_1` … `D300_27`): ANAF păstrează acolo fiecare versiune de validator (`*Validator.jar`), generator PDF (`*Pdf.jar`) și istoric (`*IstoriaVersiunilor.txt`);
+  * paginile declarațiilor din `Declaratii_R` și tot ce leagă ele: PDF-urile inteligente (soft A), arhivele soft J, structurile și regulile de validare (PDF, DOC, XLSX), schemele XSD.
+* `lib/history/...` – copiile pe care ANAF le-a suprascris la același URL (`<nume>@<data>_<sha8>.<ext>`), inclusiv jar-urile din istoricul acestui repository care nu mai există pe ANAF.
+* `lib/catalog.json` – fiecare fișier: URL, sha256, mărime, Last-Modified, când a apărut, sursele (manifest, pagină, folder numerotat) și copiile păstrate în `lib/history`.
+
+Nimic nu se șterge: un fișier retras de ANAF rămâne, marcat `gone` în catalog.
 
 ```bash
-./gradlew -q updateFromANAF
-git add ./lib config/versiuniCurente.txt
-git commit -m "Update librarii validare"
+# Sincronizare: fișiere noi, fișierele manifestului curent și paginile (prima rulare descarcă ~3,3 GB)
+./gradlew updateFromANAF
+
+# Re-verifică și fișierele istorice deja descărcate
+./gradlew updateFromANAF -PanafRecheck
+
+# Verifică sha256 pentru tot ce e în lib/ față de catalog
+./gradlew verifyAnafMirror
+
+git add lib api/config/versiuniCurente.txt api/src/main/resources/packages.txt
+git commit -m "Oglinda ANAF actualizată"
 ```
 
-Librariile descărcate în directorul `lib` sunt disponibile automat pentru ambele module.
+`updateFromANAF` rescrie și `api/config/versiuniCurente.txt` și `api/src/main/resources/packages.txt` din manifestul curent `update5`. Modulele `api` și `gui` compilează cu jar-urile manifestului curent, citite din oglindă.
 
 # Start with docker
  
@@ -93,7 +112,7 @@ Click: http://localhost:8080
 
 ## Requirements
 
- * Java 17
+ * Java 23 (api), Java 17 (gui)
  * git
 
 # Licența
@@ -122,25 +141,31 @@ Pentru modificări ale interfeței grafice din modulul `gui` (DUKIntegrator), es
 
 ```
 # build
+./gradlew :api:installDist
 
-./gradlew installDist
+# Start server (din directorul api, ca să găsească ../lib/catalog.json; altfel ANAF_MIRROR=/cale/la/lib)
+cd api && PORT=8080 build/install/api/bin/api
 
-# Start server
-docker compose up -d
+# Orice versiune a unei declarații
+curl http://localhost:8080/forms                         # declarații, versiunea curentă, câte versiuni sunt păstrate
+curl http://localhost:8080/forms/D390/versions           # toate versiunile, de la cea mai veche
+curl -F "file=@examples/D390.xml" "http://localhost:8080/forms/D390/validate?version=latest"
+curl -F "file=@examples/D390.xml" "http://localhost:8080/forms/D390/validate?version=D390_5"   # sau version=5
+curl -F "file=@examples/D390.xml" "http://localhost:8080/forms/D390/pdf?version=latest" -o d390.pdf
+curl -H "Content-Type: application/xml" --data-binary @examples/D390.xml http://localhost:8080/forms/D390/validate
 
-# JSON
-curl -X POST -H "Content-Type: application/json" -d @examples/D106.json http://localhost:5001/validate
+# Orice fișier din oglindă, la calea lui de pe static.anaf.ro
+curl -O http://localhost:8080/anaf/static/10/Anaf/Declaratii_R/AplicatiiDec/d300_v12_11022026.xml
+curl http://localhost:8080/health
 
-# XML
-curl -X POST -H "Content-Type: multipart/form-data" -F "file=@examples/D106.xml" -F "decName=d106" http://localhost:5001/upload
-
-# Response
+# Rutele vechi (versiunea curentă) rămân neschimbate
+curl -X POST -H "Content-Type: application/json" -d @examples/D106.json http://localhost:8080/validate
+curl -X POST -H "Content-Type: multipart/form-data" -F "file=@examples/D106.xml" -F "decName=d106" http://localhost:8080/upload
 # {"resultCode":0,"message":"Validare fara erori \n","decName":"d106","fileId":"f1a355c1"}
-
-# Download PDF
-curl http://localhost:5001/download/f1a355c1
-
+curl http://localhost:8080/download/f1a355c1
 ```
+
+Fiecare versiune se încarcă într-un class loader propriu (toate versiunile unei declarații folosesc aceleași pachete Java, de ex. `d300validator`); interfețele comune `dec.Validation` și `pdf.PdfCreation`, iText și BouncyCastle vin din aplicație. Răspunsul spune versiunea folosită (`version`, `validatorVersion`).
 
 # Exemplu validare/generare din java
 

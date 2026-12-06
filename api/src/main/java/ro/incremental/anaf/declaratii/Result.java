@@ -178,6 +178,29 @@ public class Result {
             Validation validator = validators.get(declName).getDeclaredConstructor().newInstance();
             PdfCreation pdfCreation = creators.get(declName).getDeclaredConstructor().newInstance();
 
+            return validateAndCreatePdf(validator, pdfCreation, xmlFilePath, declName);
+        } catch (Throwable e) {
+            e.printStackTrace();
+            return new Result(e.getMessage(), UNKNOWN_ERROR);
+        }
+    }
+
+    /** Writes the XML to a temporary folder, validates it and, unless it has errors and a creator is given, makes the PDF. */
+    public static Result fromXml(String xml, String declName, Validation validator, PdfCreation pdfCreation) {
+        try {
+            File tempDir = Files.createTempDir();
+            File xmlFile = new File(tempDir, declName + ".xml");
+            Files.newWriter(xmlFile, Charset.forName("UTF-8")).append(xml).close();
+            return validateAndCreatePdf(validator, pdfCreation, xmlFile.getAbsolutePath(), declName);
+        } catch (Throwable e) {
+            e.printStackTrace();
+            return new Result(e.getMessage(), UNKNOWN_ERROR);
+        }
+    }
+
+    /** pdfCreation may be null: then the file is only validated. */
+    public static Result validateAndCreatePdf(Validation validator, PdfCreation pdfCreation, String xmlFilePath, String declName) {
+        try {
             String finalMessage = "";
             String newLine = System.lineSeparator();
 
@@ -222,7 +245,7 @@ public class Result {
                     break;
             }
 
-            if (returnCode >= FISIER_VALID) {
+            if (returnCode >= FISIER_VALID && pdfCreation != null) {
                 pdfCreation.createPdf(validator.getInfo(), pdfFilePath, xmlFilePath, "");
 
                 Result result = new Result(finalMessage, returnCode, new File(pdfFilePath), new File(xmlFilePath), new File(errFilePath), declName);

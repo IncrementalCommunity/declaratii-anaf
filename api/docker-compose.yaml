@@ -8,5 +8,8 @@ services:
     environment:
       - PORT=8080
       - HOST=0.0.0.0
+      - ANAF_MIRROR=/anaf
+    volumes:
+      - ../lib:/anaf:ro
     ports:
       - '5001:8080'

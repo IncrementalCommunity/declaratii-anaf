@@ -32,14 +32,11 @@ compileTestJava {
 
 repositories {
     mavenCentral()
-    flatDir {
-        dirs '../lib'
-    }
 }
 
 // In this section you declare the dependencies for your production and test code
 dependencies {
-    implementation fileTree(dir: '../lib', include: ['*.jar'])
+    // ANAF jars: the root build adds the current manifest's jars from the mirror in ../lib
     
     implementation 'org.eclipse.jetty:jetty-server:11.0.15'
     implementation 'org.eclipse.jetty:jetty-servlet:11.0.15'
@@ -92,9 +89,6 @@ distributions {
             }
             from('ajutor') {
                 into 'ajutor'
-            }
-            from('../lib') {
-                into 'lib'
             }
         }
     }

@@ -10,13 +10,10 @@ version = '1.0-SNAPSHOT'
 
 repositories {
     mavenCentral()
-    flatDir {
-        dirs '../lib'
-    }
 }
 
 dependencies {
-    implementation fileTree(dir: '../lib', include: ['*.jar'])
+    // ANAF jars: the root build adds the current manifest's jars from the mirror in ../lib
     testImplementation 'org.junit.jupiter:junit-jupiter-api:5.9.2'
     testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.9.2'
 }
@@ -44,9 +41,6 @@ distributions {
             }
             from('dist') {
                 into "dist"
-            }
-            from('../lib') {
-                into "lib"
             }
         }
     }

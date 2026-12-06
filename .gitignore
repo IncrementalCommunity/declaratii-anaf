@@ -181,3 +181,7 @@ local.properties
 
 # OS specific
 .DS_Store 
+# lib/ is the mirror of static.anaf.ro: keep every file in it, whatever its type
+!lib/**
+# partial downloads of the ANAF mirror
+lib/*.part
