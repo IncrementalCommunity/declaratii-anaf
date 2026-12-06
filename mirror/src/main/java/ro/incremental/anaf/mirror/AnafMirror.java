@@ -179,6 +179,11 @@ public final class AnafMirror {
         runAll(entries.values().stream().filter(e -> e.wanted)
                 .map(e -> (Job) () -> fetch(e.path, null, null, mustRefresh(e), false)).toList());
 
+        // 3b. Whatever the catalog holds that is not in lib/ yet (a fresh clone, or a runner without the last mirror
+        // image): fetched again from the address the catalog records.
+        runAll(entries.values().stream().filter(e -> "ok".equals(e.status) && !new File(lib, e.path).exists())
+                .map(e -> (Job) () -> fetch(e.path, null, null, false, false)).toList());
+
         // 4. Every numbered folder of each series, current or historical.
         System.out.println("ANAF mirror: probing " + series.size() + " folder series");
         runAll(series.values().stream().map(s -> (Job) () -> probeSeries(s)).toList());
