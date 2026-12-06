@@ -54,32 +54,32 @@ public class JobQueueServer {
         route("GET", "/", r -> page.index());
         route("GET", "/robots.txt", r -> Response.ok(page.robots(), MediaType.TEXT_PLAIN + ";charset=utf-8").build());
         route("GET", "/available", r -> Response.ok(page.available(), MediaType.TEXT_PLAIN + ";charset=utf-8").build());
-        route("POST", "/upload", r -> page.upload(r.file("file"), r.field("decName"), r.flag("validateOnly")));
+        route("POST", "/upload", r -> page.upload(Uploads.xml(r.file("file")), r.field("decName"), r.flag("validateOnly")));
 
         route("GET", "/health", r -> forms.health());
         route("GET", "/forms", r -> forms.forms());
         route("POST", "/forms/validate", r -> r.isMultipart()
-                ? forms.validateUploadDetect(r.q("form"), r.q("version"), r.q("options"), r.file("file"))
-                : forms.validateBodyDetect(r.q("form"), r.q("version"), r.bodyStream()));
+                ? forms.validateUploadDetect(r.q("form"), r.q("version"), r.q("options"), Uploads.xml(r.file("file")))
+                : forms.validateBodyDetect(r.q("form"), r.q("version"), Uploads.xml(r.bodyStream())));
         route("POST", "/forms/pdf", r -> r.isMultipart()
-                ? forms.pdfUploadDetect(r.q("form"), r.q("version"), r.q("options"), r.file("file"), r.file("zip"))
-                : forms.pdfBodyDetect(r.q("form"), r.q("version"), r.bodyStream()));
-        route("POST", "/forms/sign", r -> sign.signXml(r.q("form"), r.q("version"), r.q("options"), r.file("file"),
+                ? forms.pdfUploadDetect(r.q("form"), r.q("version"), r.q("options"), Uploads.xml(r.file("file")), r.file("zip"))
+                : forms.pdfBodyDetect(r.q("form"), r.q("version"), Uploads.xml(r.bodyStream())));
+        route("POST", "/forms/sign", r -> sign.signXml(r.q("form"), r.q("version"), r.q("options"), Uploads.xml(r.file("file")),
                 r.file("zip"), r.field("pin"), r.field("token"), r.field("certificate")));
         route("GET", "/forms/{form}/versions", r -> forms.versions(r.p("form")));
         route("GET", "/forms/{form}/documents", r -> forms.documents(r.p("form")));
         route("GET", "/forms/{form}/options", r -> forms.options(r.p("form"), r.q("version")));
         route("POST", "/forms/{form}/validate", r -> r.isMultipart()
-                ? forms.validateUpload(r.p("form"), r.q("version"), r.q("options"), r.file("file"))
-                : forms.validateBody(r.p("form"), r.q("version"), r.bodyStream()));
+                ? forms.validateUpload(r.p("form"), r.q("version"), r.q("options"), Uploads.xml(r.file("file")))
+                : forms.validateBody(r.p("form"), r.q("version"), Uploads.xml(r.bodyStream())));
         route("POST", "/forms/{form}/pdf", r -> r.isMultipart()
-                ? forms.pdfUpload(r.p("form"), r.q("version"), r.q("options"), r.file("file"), r.file("zip"))
-                : forms.pdfBody(r.p("form"), r.q("version"), r.bodyStream()));
+                ? forms.pdfUpload(r.p("form"), r.q("version"), r.q("options"), Uploads.xml(r.file("file")), r.file("zip"))
+                : forms.pdfBody(r.p("form"), r.q("version"), Uploads.xml(r.bodyStream())));
         route("GET", "/anaf/{path...}", r -> forms.file(r.p("path")));
 
         route("GET", "/sign/tokens", r -> sign.tokens());
-        route("POST", "/pdf/sign", r -> sign.signPdf(r.file("file"), r.field("pin"), r.field("token"), r.field("certificate")));
-        route("POST", "/pdf/check", r -> sign.check(r.q("form"), r.file("file")));
+        route("POST", "/pdf/sign", r -> sign.signPdf(Uploads.pdf(r.file("file")), r.field("pin"), r.field("token"), r.field("certificate")));
+        route("POST", "/pdf/check", r -> sign.check(r.q("form"), Uploads.pdf(r.file("file"))));
     }
 
     public static void main(String[] args) throws Exception {
@@ -113,6 +113,10 @@ public class JobQueueServer {
             if (response == null) response = r.method.equals("OPTIONS") ? Response.noContent().build() : dispatch(r);
         } catch (Request.TooLarge e) {
             response = FormsWebService.error(413, e.getMessage());
+        } catch (java.util.zip.ZipException e) {
+            response = FormsWebService.error(400, "Arhiva ZIP nu poate fi citita: " + e.getMessage());
+        } catch (IOException e) {
+            response = FormsWebService.error(400, e.getMessage());
         } catch (Throwable t) {
             t.printStackTrace();
             response = FormsWebService.error(500, t.getClass().getSimpleName() + ": " + t.getMessage());

@@ -178,6 +178,8 @@ curl -F "file=@examples/D106.xml" -F "decName=d106" "http://localhost:8080/uploa
 # numai validare, fără PDF: {"resultCode":0,"message":"Validare fara erori \n","decName":"d106"}
 ```
 
+Fișierul trimis poate fi și o arhivă ZIP: cu un singur XML pentru validare, PDF și semnare, cu un singur PDF pentru verificarea și semnarea unui PDF (arhiva e recunoscută după conținut, oricum s-ar numi; folderele și intrările `__MACOSX` sunt ignorate).
+
 Serviciul nu păstrează nimic și, implicit, nu scrie nimic pe disc: XML-ul, raportul de erori și PDF-ul fiecărei cereri există doar în memoria procesului (antetul `X-Files: memory`, câmpul `files` în JSON).
 
 Validatoarele și generatoarele ANAF lucrează cu căi de fișiere. Modulul `memio` le dă fișiere în memorie: căile de sub `/anaf-mem/` nu ajung niciodată pe disc, celelalte merg pe disc ca înainte.
