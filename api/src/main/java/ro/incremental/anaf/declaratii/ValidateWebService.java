@@ -1,9 +1,5 @@
 package ro.incremental.anaf.declaratii;
 
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -23,37 +19,20 @@ import java.util.Locale;
  *
  * Created by Alex Proca <alex.proca@gmail.com> on 18/03/16.
  */
-@Path("/")
 public class ValidateWebService {
 
     private static final String indexHtml = cacheResource("index.html");
-
-    @GET
-    @Produces(MediaType.TEXT_HTML + ";charset=utf-8")
     public Response index() {
-        return Response.ok(indexHtml).build();
+        return Response.ok(indexHtml, MediaType.TEXT_HTML + ";charset=utf-8").build();
     }
-
-    @GET
-    @Path("/robots.txt")
-    @Produces(MediaType.TEXT_PLAIN)
     public String robots() {
         return "User-agent: *\nDisallow: /\n";
     }
-
-    @GET
-    @Path("/available")
-    @Produces(MediaType.TEXT_PLAIN)
     public String available() {
         return "yes";
     }
-
-    @POST
-    @Path("/upload")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
-    @Produces({"application/pdf", MediaType.APPLICATION_JSON})
-    public Response upload(@FormDataParam("file") InputStream file, @FormDataParam("decName") String decName,
-                           @QueryParam("validateOnly") @DefaultValue("false") boolean validateOnly) {
+    public Response upload(InputStream file, String decName,
+                           boolean validateOnly) {
         if (file == null || decName == null || decName.isBlank()) {
             return json(400, new Result("Lipseste fisierul XML sau numele declaratiei (decName)", Result.UNKNOWN_ERROR));
         }

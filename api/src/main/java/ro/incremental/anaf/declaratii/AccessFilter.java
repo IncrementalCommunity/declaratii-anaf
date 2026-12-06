@@ -1,15 +1,5 @@
 package ro.incremental.anaf.declaratii;
 
-import jakarta.annotation.Priority;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.Priorities;
-import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.container.ContainerRequestFilter;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.Provider;
-
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -22,61 +12,54 @@ import java.security.MessageDigest;
  *   ANAF_TOKEN_SCOPE=all       every call needs it, also from this machine (for example behind a local reverse proxy)
  *
  * Signing sends the card's PIN, so it is refused from another machine unless ANAF_TOKEN is set. The service listens on
- * 127.0.0.1 unless HOST says otherwise (HOST=0.0.0.0 to reach a card on this machine from elsewhere).
+ * 127.0.0.1 unless HOST says otherwise (HOST=0.0.0.0 to reach a card on this machine from elsewhere). A web page from
+ * another site may not drive the service through a visitor's browser: only the service's own page and the pages in
+ * ANAF_ALLOWED_ORIGINS may.
  */
-@Provider
-@Priority(Priorities.AUTHENTICATION)
-public class AccessFilter implements ContainerRequestFilter {
+final class AccessFilter {
 
     static final String TOKEN = env("ANAF_TOKEN");
     static final boolean TOKEN_FOR_ALL = "all".equalsIgnoreCase(env("ANAF_TOKEN_SCOPE"));
 
-    @Context
-    private HttpServletRequest request;
+    private AccessFilter() {
+    }
 
-    @Override
-    public void filter(ContainerRequestContext ctx) {
-        String path = ctx.getUriInfo().getPath();
-        if (path.startsWith("/")) path = path.substring(1);
+    /** null when the request may go on, else the refusal to send. */
+    static Response check(Request r) {
+        String path = r.path.startsWith("/") ? r.path.substring(1) : r.path;
 
-        // A web page from another site may not drive this service through the visitor's browser (the browser on this
-        // machine counts as "this machine" below): only the service's own page and ANAF_ALLOWED_ORIGINS may.
-        String origin = ctx.getHeaderString("Origin");
-        if (origin != null && !origin.equals("null") && !CORSFilter.ALLOWED.contains(origin) && !sameOrigin(origin, ctx)) {
-            ctx.abortWith(deny(403, "Pagina " + origin + " nu are voie sa foloseasca serviciul (ANAF_ALLOWED_ORIGINS)").build());
-            return;
+        String origin = r.header("Origin");
+        if (origin != null && !origin.equals("null") && !CORSFilter.ALLOWED.contains(origin) && !sameOrigin(origin, r)) {
+            return deny(403, "Pagina " + origin + " nu are voie sa foloseasca serviciul (ANAF_ALLOWED_ORIGINS)");
         }
-        if (ctx.getMethod().equalsIgnoreCase("OPTIONS")) return;   // CORS preflight
+        if (r.method.equals("OPTIONS")) return null;   // CORS preflight
 
-        if (path.isEmpty() || path.equals("available") || path.equals("robots.txt")) return;   // the page, liveness, robots
-        boolean remote = !isLoopback(request == null ? null : request.getRemoteAddr());
+        if (path.isEmpty() || path.equals("available") || path.equals("robots.txt")) return null;   // page, liveness, robots
+        boolean remote = !isLoopback(r.remoteAddress());
         boolean signing = path.equals("forms/sign") || path.equals("pdf/sign") || path.startsWith("sign/");
 
         if (TOKEN != null && (remote || TOKEN_FOR_ALL)) {
-            if (!tokenMatches(ctx.getHeaderString("Authorization"))) {
-                ctx.abortWith(deny(401, "Lipseste sau este gresit tokenul (Authorization: Bearer ...)")
-                        .header("WWW-Authenticate", "Bearer realm=\"declaratii-anaf\"").build());
+            if (!tokenMatches(r.header("Authorization"))) {
+                return Response.status(401).type(MediaType.APPLICATION_JSON)
+                        .entity(error("Lipseste sau este gresit tokenul (Authorization: Bearer ...)"))
+                        .header("WWW-Authenticate", "Bearer realm=\"declaratii-anaf\"").build();
             }
-            return;
+            return null;
         }
         if (TOKEN == null && remote && signing) {
-            ctx.abortWith(deny(403, "Semnarea de pe alt calculator cere ca serviciul sa aiba setat ANAF_TOKEN").build());
+            return deny(403, "Semnarea de pe alt calculator cere ca serviciul sa aiba setat ANAF_TOKEN");
         }
+        return null;
     }
 
-    private static boolean sameOrigin(String origin, ContainerRequestContext ctx) {
+    private static boolean sameOrigin(String origin, Request r) {
         try {
             java.net.URI o = java.net.URI.create(origin);
-            String host = ctx.getHeaderString("Host");
-            String self = host != null ? host : ctx.getUriInfo().getBaseUri().getAuthority();
-            return o.getAuthority() != null && o.getAuthority().equalsIgnoreCase(self);
+            String self = r.header("Host");
+            return o.getAuthority() != null && self != null && o.getAuthority().equalsIgnoreCase(self);
         } catch (Exception e) {
             return false;
         }
-    }
-
-    static boolean tokenRequiredFor(boolean remote) {
-        return TOKEN != null && (remote || TOKEN_FOR_ALL);
     }
 
     private static boolean tokenMatches(String header) {
@@ -94,11 +77,15 @@ public class AccessFilter implements ContainerRequestFilter {
         }
     }
 
-    private static Response.ResponseBuilder deny(int status, String message) {
+    private static String error(String message) {
         JsonObject o = new JsonObject();
         o.put("resultCode", Result.UNKNOWN_ERROR);
         o.put("message", message);
-        return Response.status(status).entity(o.toString()).type(MediaType.APPLICATION_JSON);
+        return o.toString();
+    }
+
+    private static Response deny(int status, String message) {
+        return Response.status(status).entity(error(message)).type(MediaType.APPLICATION_JSON).build();
     }
 
     private static String env(String name) {

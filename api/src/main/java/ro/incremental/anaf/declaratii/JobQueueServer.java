@@ -1,93 +1,204 @@
 package ro.incremental.anaf.declaratii;
 
-/**
- * Created by Alex Proca <alex.proca@gmail.com> on 18/03/16.
- */
-import org.eclipse.jetty.server.Server;
-import org.eclipse.jetty.ee11.servlet.ServletContextHandler;
-import org.eclipse.jetty.ee11.servlet.ServletHolder;
-import org.glassfish.jersey.servlet.ServletContainer;
-import org.glassfish.jersey.media.multipart.MultiPartFeature;
-import org.glassfish.jersey.server.ResourceConfig;
-import jakarta.servlet.Servlet;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
 
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.KeyStore;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executors;
+
+/**
+ * The validator service on the JDK's own HTTP server (com.sun.net.httpserver), one virtual thread per request.
+ *
+ *   PORT (5000), HOST (127.0.0.1), ANAF_TOKEN / ANAF_TOKEN_SCOPE (AccessFilter), ANAF_ALLOWED_ORIGINS (CORSFilter),
+ *   ANAF_TLS_KEYSTORE / ANAF_TLS_PASSWORD (HTTPS), ANAF_MAX_UPLOAD_MB (64)
+ *
+ * Created on 18/03/16.
+ */
 public class JobQueueServer {
 
-    public static void main(String[] args) throws Exception {
-
-        int portNumber = 5000;
-        String port = System.getenv("PORT");
-        if(port != null) {
-            portNumber = Integer.parseInt(port);
-        }
-
-        ServletContextHandler context = new ServletContextHandler(ServletContextHandler.NO_SESSIONS);
-        context.setContextPath("/");
-
-        // Listen on this machine only unless HOST says otherwise (the container sets HOST=0.0.0.0).
-        String host = System.getenv("HOST");
-        if (host == null || host.isEmpty()) {
-            host = "127.0.0.1";
-        }
-        Server jettyServer = new Server();
-        jettyServer.addConnector(connector(jettyServer, host, portNumber));
-        jettyServer.setHandler(context);
-        warnIfExposed(host);
-
-        // Create ResourceConfig
-        ResourceConfig config = new ResourceConfig();
-        // Registered by name: no package scanning of class files newer than the scanner knows.
-        config.register(ValidateWebService.class);
-        config.register(FormsWebService.class);
-        config.register(SignWebService.class);
-        config.register(AccessFilter.class);
-        config.register(CORSFilter.class);
-        config.register(MultiPartFeature.class);
-
-        // Create ServletContainer with ResourceConfig and cast to Servlet
-        Servlet servletContainer = new ServletContainer(config);
-        ServletHolder jerseyServlet = new ServletHolder(servletContainer);
-        context.addServlet(jerseyServlet, "/*");
-
-        try {
-            jettyServer.start();
-            System.out.println("declaratii-anaf listening on " + (TLS_KEYSTORE != null ? "https" : "http") + "://" + host + ":" + portNumber
-                    + (AccessFilter.TOKEN != null ? " (bearer token " + (AccessFilter.TOKEN_FOR_ALL ? "for every call" : "for calls from other machines") + ")" : ""));
-            jettyServer.join();
-        } catch (Exception e) {
-            e.printStackTrace();
-        } finally {
-            jettyServer.destroy();
-        }
-    }
-
-    // HTTPS when ANAF_TLS_KEYSTORE names a PKCS#12 or JKS keystore (password in ANAF_TLS_PASSWORD).
     private static final String TLS_KEYSTORE = System.getenv("ANAF_TLS_KEYSTORE");
 
-    private static org.eclipse.jetty.server.ServerConnector connector(Server server, String host, int port) {
-        org.eclipse.jetty.server.ServerConnector c;
+    /** A route: method, path pattern ("/forms/{form}/versions", "/anaf/{path...}") and its handler. */
+    record Route(String method, String[] segments, Handler handler) {
+    }
+
+    interface Handler {
+        Response handle(Request r) throws Exception;
+    }
+
+    static final List<Route> ROUTES = new ArrayList<>();
+
+    static void route(String method, String pattern, Handler handler) {
+        ROUTES.add(new Route(method, pattern.equals("/") ? new String[0] : pattern.substring(1).split("/"), handler));
+    }
+
+    static {
+        ValidateWebService page = new ValidateWebService();
+        FormsWebService forms = new FormsWebService();
+        SignWebService sign = new SignWebService();
+
+        route("GET", "/", r -> page.index());
+        route("GET", "/robots.txt", r -> Response.ok(page.robots(), MediaType.TEXT_PLAIN + ";charset=utf-8").build());
+        route("GET", "/available", r -> Response.ok(page.available(), MediaType.TEXT_PLAIN + ";charset=utf-8").build());
+        route("POST", "/upload", r -> page.upload(r.file("file"), r.field("decName"), r.flag("validateOnly")));
+
+        route("GET", "/health", r -> forms.health());
+        route("GET", "/forms", r -> forms.forms());
+        route("POST", "/forms/validate", r -> r.isMultipart()
+                ? forms.validateUploadDetect(r.q("form"), r.q("version"), r.q("options"), r.file("file"))
+                : forms.validateBodyDetect(r.q("form"), r.q("version"), r.bodyStream()));
+        route("POST", "/forms/pdf", r -> r.isMultipart()
+                ? forms.pdfUploadDetect(r.q("form"), r.q("version"), r.q("options"), r.file("file"), r.file("zip"))
+                : forms.pdfBodyDetect(r.q("form"), r.q("version"), r.bodyStream()));
+        route("POST", "/forms/sign", r -> sign.signXml(r.q("form"), r.q("version"), r.q("options"), r.file("file"),
+                r.file("zip"), r.field("pin"), r.field("token"), r.field("certificate")));
+        route("GET", "/forms/{form}/versions", r -> forms.versions(r.p("form")));
+        route("GET", "/forms/{form}/documents", r -> forms.documents(r.p("form")));
+        route("GET", "/forms/{form}/options", r -> forms.options(r.p("form"), r.q("version")));
+        route("POST", "/forms/{form}/validate", r -> r.isMultipart()
+                ? forms.validateUpload(r.p("form"), r.q("version"), r.q("options"), r.file("file"))
+                : forms.validateBody(r.p("form"), r.q("version"), r.bodyStream()));
+        route("POST", "/forms/{form}/pdf", r -> r.isMultipart()
+                ? forms.pdfUpload(r.p("form"), r.q("version"), r.q("options"), r.file("file"), r.file("zip"))
+                : forms.pdfBody(r.p("form"), r.q("version"), r.bodyStream()));
+        route("GET", "/anaf/{path...}", r -> forms.file(r.p("path")));
+
+        route("GET", "/sign/tokens", r -> sign.tokens());
+        route("POST", "/pdf/sign", r -> sign.signPdf(r.file("file"), r.field("pin"), r.field("token"), r.field("certificate")));
+        route("POST", "/pdf/check", r -> sign.check(r.q("form"), r.file("file")));
+    }
+
+    public static void main(String[] args) throws Exception {
+        int port = System.getenv("PORT") != null ? Integer.parseInt(System.getenv("PORT")) : 5000;
+        String host = System.getenv("HOST");
+        if (host == null || host.isEmpty()) host = "127.0.0.1";   // this machine only, unless HOST says otherwise
+
+        InetSocketAddress address = new InetSocketAddress(host, port);
+        HttpServer server;
         if (TLS_KEYSTORE != null && !TLS_KEYSTORE.isEmpty()) {
-            org.eclipse.jetty.util.ssl.SslContextFactory.Server ssl = new org.eclipse.jetty.util.ssl.SslContextFactory.Server();
-            ssl.setKeyStorePath(TLS_KEYSTORE);
-            String password = System.getenv("ANAF_TLS_PASSWORD");
-            if (password != null) ssl.setKeyStorePassword(password);
-            org.eclipse.jetty.server.HttpConfiguration https = new org.eclipse.jetty.server.HttpConfiguration();
-            https.addCustomizer(new org.eclipse.jetty.server.SecureRequestCustomizer(false));
-            c = new org.eclipse.jetty.server.ServerConnector(server,
-                    new org.eclipse.jetty.server.SslConnectionFactory(ssl, "http/1.1"),
-                    new org.eclipse.jetty.server.HttpConnectionFactory(https));
+            HttpsServer https = HttpsServer.create(address, 0);
+            https.setHttpsConfigurator(new HttpsConfigurator(sslContext()));
+            server = https;
         } else {
-            c = new org.eclipse.jetty.server.ServerConnector(server);
+            server = HttpServer.create(address, 0);
         }
-        c.setHost(host);
-        c.setPort(port);
-        return c;
+        server.createContext("/", JobQueueServer::serve);
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        warnIfExposed(host);
+        server.start();
+        System.out.println("declaratii-anaf listening on " + (TLS_KEYSTORE != null && !TLS_KEYSTORE.isEmpty() ? "https" : "http")
+                + "://" + host + ":" + port
+                + (AccessFilter.TOKEN != null ? " (bearer token " + (AccessFilter.TOKEN_FOR_ALL ? "for every call" : "for calls from other machines") + ")" : ""));
+    }
+
+    static void serve(HttpExchange exchange) throws IOException {
+        Request r = new Request(exchange);
+        Response response;
+        try {
+            response = AccessFilter.check(r);
+            if (response == null) response = r.method.equals("OPTIONS") ? Response.noContent().build() : dispatch(r);
+        } catch (Request.TooLarge e) {
+            response = FormsWebService.error(413, e.getMessage());
+        } catch (Throwable t) {
+            t.printStackTrace();
+            response = FormsWebService.error(500, t.getClass().getSimpleName() + ": " + t.getMessage());
+        }
+        CORSFilter.decorate(r, exchange.getResponseHeaders());
+        write(exchange, r, response);
+    }
+
+    private static Response dispatch(Request r) throws Exception {
+        String[] parts = r.path.equals("/") || r.path.isEmpty() ? new String[0] : r.path.substring(1).split("/", -1);
+        boolean pathMatched = false;
+        for (Route route : ROUTES) {
+            if (!matches(route, parts, r)) continue;
+            pathMatched = true;
+            String method = r.method.equals("HEAD") ? "GET" : r.method;
+            if (route.method().equals(method)) return route.handler().handle(r);
+        }
+        return pathMatched ? FormsWebService.error(405, "Metoda " + r.method + " nu este permisa pentru " + r.path)
+                : FormsWebService.error(404, "Nu exista " + r.path);
+    }
+
+    private static boolean matches(Route route, String[] parts, Request r) {
+        String[] seg = route.segments();
+        r.pathParams.clear();
+        for (int i = 0; i < seg.length; i++) {
+            String s = seg[i];
+            if (s.startsWith("{") && s.endsWith("...}")) {
+                if (i >= parts.length) return false;
+                r.pathParams.put(s.substring(1, s.length() - 4), String.join("/", java.util.Arrays.copyOfRange(parts, i, parts.length)));
+                return true;
+            }
+            if (i >= parts.length) return false;
+            if (s.startsWith("{") && s.endsWith("}")) {
+                if (parts[i].isEmpty()) return false;
+                r.pathParams.put(s.substring(1, s.length() - 1), parts[i]);
+            } else if (!s.equals(parts[i])) {
+                return false;
+            }
+        }
+        return seg.length == parts.length;
+    }
+
+    private static void write(HttpExchange exchange, Request r, Response response) throws IOException {
+        for (String[] h : response.headers) exchange.getResponseHeaders().add(h[0], h[1]);
+        Object e = response.entity;
+        byte[] bytes = null;
+        File file = null;
+        if (e instanceof String s) bytes = s.getBytes(StandardCharsets.UTF_8);
+        else if (e instanceof byte[] b) bytes = b;
+        else if (e instanceof File f) file = f;
+        else if (e != null) bytes = e.toString().getBytes(StandardCharsets.UTF_8);
+        if (e != null) exchange.getResponseHeaders().set("Content-Type", response.type);
+        boolean head = r.method.equals("HEAD");
+        long length = bytes != null ? bytes.length : file != null ? file.length() : 0;
+        if (response.status == 204 || e == null) {
+            exchange.sendResponseHeaders(response.status, -1);
+            exchange.close();
+            return;
+        }
+        exchange.sendResponseHeaders(response.status, head ? -1 : length);
+        if (!head) {
+            try (OutputStream out = exchange.getResponseBody()) {
+                if (bytes != null) out.write(bytes);
+                else try (InputStream in = Files.newInputStream(file.toPath())) {
+                    in.transferTo(out);
+                }
+            }
+        }
+        exchange.close();
+    }
+
+    /** HTTPS from ANAF_TLS_KEYSTORE (PKCS#12 or JKS), password in ANAF_TLS_PASSWORD. */
+    private static SSLContext sslContext() throws Exception {
+        char[] password = System.getenv("ANAF_TLS_PASSWORD") == null ? new char[0] : System.getenv("ANAF_TLS_PASSWORD").toCharArray();
+        KeyStore ks = KeyStore.getInstance(new File(TLS_KEYSTORE), password);
+        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        kmf.init(ks, password);
+        SSLContext ctx = SSLContext.getInstance("TLS");
+        ctx.init(kmf.getKeyManagers(), null, null);
+        return ctx;
     }
 
     private static void warnIfExposed(String host) {
         boolean local;
         try {
-            local = java.net.InetAddress.getByName(host).isLoopbackAddress();
+            local = InetAddress.getByName(host).isLoopbackAddress();
         } catch (Exception e) {
             local = false;
         }
@@ -101,5 +212,4 @@ public class JobQueueServer {
                     + "network in clear. Set ANAF_TLS_KEYSTORE, or reach the service through an SSH tunnel or a VPN.");
         }
     }
-
 }

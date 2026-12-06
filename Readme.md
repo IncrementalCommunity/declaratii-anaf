@@ -23,7 +23,7 @@ Pentru creearea programatica a declaratiilor dupa ce xml-ul a fost generat. DUKI
 
 Proiectul folosește Gradle (Kotlin DSL) și are trei module:
 - `mirror` - oglinda static.anaf.ro din `lib/` (task-urile `updateFromANAF`, `verifyAnafMirror`, `importAnafHistory`; rulează și singur: `java -jar mirror.jar sync|verify|import-history`)
-- `api` - serviciul REST și interfața web pentru validare, PDF, semnare și verificare PDF
+- `api` - serviciul HTTP și interfața web pentru validare, PDF, semnare și verificare PDF; rulează pe serverul HTTP din JDK (`com.sun.net.httpserver`, un fir virtual pe cerere), fără alte biblioteci în afara celor ANAF
 - `gui` (în directorul DUKIntegrator) - interfața grafică DUKIntegrator pentru validare și semnare
 
 ## Opțiuni de build

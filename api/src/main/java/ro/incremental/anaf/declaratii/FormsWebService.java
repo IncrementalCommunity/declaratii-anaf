@@ -1,10 +1,6 @@
 package ro.incremental.anaf.declaratii;
 
 import dec.Validation;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import pdf.PdfCreation;
 
 import java.io.ByteArrayOutputStream;
@@ -33,19 +29,10 @@ import java.util.Locale;
  *   GET  /anaf/{path}                             a mirrored file, at its static.anaf.ro path
  *   GET  /health                                  mirror summary
  */
-@Path("/")
 public class FormsWebService {
-
-    @GET
-    @Path("/health")
-    @Produces(MediaType.APPLICATION_JSON)
     public Response health() {
         return json(200, FormRegistry.get().summary());
     }
-
-    @GET
-    @Path("/forms")
-    @Produces(MediaType.APPLICATION_JSON)
     public Response forms() {
         FormRegistry registry = FormRegistry.get();
         JsonArray out = new JsonArray();
@@ -61,105 +48,54 @@ public class FormsWebService {
         }
         return Response.ok(out.toString(), MediaType.APPLICATION_JSON).build();
     }
-
-    @GET
-    @Path("/forms/{form}/versions")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response versions(@PathParam("form") String form) {
+    public Response versions(String form) {
         List<FormRegistry.Version> versions = FormRegistry.get().versions(form);
         if (versions.isEmpty()) return error(404, "Formular necunoscut: " + form);
         JsonArray out = new JsonArray();
         for (FormRegistry.Version v : versions) out.put(v.toJSON());
         return Response.ok(out.toString(), MediaType.APPLICATION_JSON).build();
     }
-
-    @POST
-    @Path("/forms/validate")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response validateUploadDetect(@QueryParam("form") String form, @QueryParam("version") String version,
-                                         @QueryParam("options") String options, @FormDataParam("file") InputStream file) {
+    public Response validateUploadDetect(String form, String version,
+                                         String options, InputStream file) {
         return run(form, version, file, false, null, options);
     }
-
-    @POST
-    @Path("/forms/validate")
-    @Consumes({MediaType.APPLICATION_XML, MediaType.TEXT_XML, MediaType.TEXT_PLAIN, MediaType.APPLICATION_OCTET_STREAM})
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response validateBodyDetect(@QueryParam("form") String form, @QueryParam("version") String version, InputStream body) {
+    public Response validateBodyDetect(String form, String version, InputStream body) {
         return run(form, version, body, false);
     }
-
-    @POST
-    @Path("/forms/pdf")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
-    @Produces({"application/pdf", MediaType.APPLICATION_JSON})
-    public Response pdfUploadDetect(@QueryParam("form") String form, @QueryParam("version") String version,
-                                    @QueryParam("options") String options, @FormDataParam("file") InputStream file,
-                                    @FormDataParam("zip") InputStream zip) {
+    public Response pdfUploadDetect(String form, String version,
+                                    String options, InputStream file,
+                                    InputStream zip) {
         return run(form, version, file, true, zip, options);
     }
-
-    @POST
-    @Path("/forms/pdf")
-    @Consumes({MediaType.APPLICATION_XML, MediaType.TEXT_XML, MediaType.TEXT_PLAIN, MediaType.APPLICATION_OCTET_STREAM})
-    @Produces({"application/pdf", MediaType.APPLICATION_JSON})
-    public Response pdfBodyDetect(@QueryParam("form") String form, @QueryParam("version") String version, InputStream body) {
+    public Response pdfBodyDetect(String form, String version, InputStream body) {
         return run(form, version, body, true);
     }
-
-    @POST
-    @Path("/forms/{form}/validate")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response validateUpload(@PathParam("form") String form, @QueryParam("version") String version,
-                                   @QueryParam("options") String options, @FormDataParam("file") InputStream file) {
+    public Response validateUpload(String form, String version,
+                                   String options, InputStream file) {
         return run(form, version, file, false, null, options);
     }
-
-    @POST
-    @Path("/forms/{form}/validate")
-    @Consumes({MediaType.APPLICATION_XML, MediaType.TEXT_XML, MediaType.TEXT_PLAIN, MediaType.APPLICATION_OCTET_STREAM})
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response validateBody(@PathParam("form") String form, @QueryParam("version") String version, InputStream body) {
+    public Response validateBody(String form, String version, InputStream body) {
         return run(form, version, body, false);
     }
-
-    @POST
-    @Path("/forms/{form}/pdf")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
-    @Produces({"application/pdf", MediaType.APPLICATION_JSON})
-    public Response pdfUpload(@PathParam("form") String form, @QueryParam("version") String version,
-                              @QueryParam("options") String options, @FormDataParam("file") InputStream file,
-                              @FormDataParam("zip") InputStream zip) {
+    public Response pdfUpload(String form, String version,
+                              String options, InputStream file,
+                              InputStream zip) {
         return run(form, version, file, true, zip, options);
     }
-
-    @POST
-    @Path("/forms/{form}/pdf")
-    @Consumes({MediaType.APPLICATION_XML, MediaType.TEXT_XML, MediaType.TEXT_PLAIN, MediaType.APPLICATION_OCTET_STREAM})
-    @Produces({"application/pdf", MediaType.APPLICATION_JSON})
-    public Response pdfBody(@PathParam("form") String form, @QueryParam("version") String version, InputStream body) {
+    public Response pdfBody(String form, String version, InputStream body) {
         return run(form, version, body, true);
     }
-
-    @GET
-    @Path("/forms/{form}/documents")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response documents(@PathParam("form") String form) {
+    public Response documents(String form) {
         if (FormRegistry.get().versions(form).isEmpty()) return error(404, "Formular necunoscut: " + form);
         return Response.ok(FormRegistry.get().documents(form).toString(), MediaType.APPLICATION_JSON).build();
     }
-
-    @GET
-    @Path("/anaf/{path: .+}")
-    public Response file(@PathParam("path") String path) {
+    public Response file(String path) {
         File f = FormRegistry.get().file(path);
         if (f == null) return error(404, "Fisierul nu este in oglinda ANAF: " + path);
         String type = URLConnection.guessContentTypeFromName(f.getName());
         if (f.getName().toLowerCase(Locale.ROOT).endsWith(".xsd")) type = "application/xml";
         if (type == null) type = MediaType.APPLICATION_OCTET_STREAM;
-        Response.ResponseBuilder r = Response.ok(f, type)
+        Response.Builder r = Response.ok(f, type)
                 .header("Content-Disposition", "inline; filename=\"" + f.getName() + "\"");
         ro.incremental.anaf.mirror.Catalog.FileEntry entry = FormRegistry.get().entry(path);
         if (entry != null && entry.sha256 != null) r.header("X-Sha256", entry.sha256);
@@ -333,10 +269,7 @@ public class FormsWebService {
     }
 
     /** The validator options of a form version (for example warnings instead of some errors) and whether it takes a ZIP. */
-    @GET
-    @Path("/forms/{form}/options")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response options(@PathParam("form") String form, @QueryParam("version") String version) {
+    public Response options(String form, String version) {
         FormRegistry registry = FormRegistry.get();
         FormRegistry.Version v = registry.find(form, blank(version) ? "latest" : version);
         if (v == null) return error(404, "Formular sau versiune necunoscuta: " + form + " " + version);

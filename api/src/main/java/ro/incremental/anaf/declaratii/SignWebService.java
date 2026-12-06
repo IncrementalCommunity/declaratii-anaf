@@ -1,10 +1,6 @@
 package ro.incremental.anaf.declaratii;
 
 import general.Integrator;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import pdf.Sign;
 import pdf.VPdf;
 import ui.CertificateChooser;
@@ -33,14 +29,9 @@ import java.util.Locale;
  * sunpkcs11 (default), mscapi (Windows) or p12 (then "library" is a .p12 file next to the cfg). Their folder is
  * ANAF_SIGN_CONFIG, else the gui module's config folder.
  */
-@Path("/")
 public class SignWebService {
 
     private static final Object CARD = new Object();   // one signing at a time: a card has one session
-
-    @GET
-    @Path("/sign/tokens")
-    @Produces(MediaType.APPLICATION_JSON)
     public Response tokens() {
         File dir = configDir();
         JsonArray out = new JsonArray();
@@ -73,16 +64,11 @@ public class SignWebService {
         r.put("tokens", out);
         return FormsWebService.json(200, r);
     }
-
-    @POST
-    @Path("/forms/sign")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
-    @Produces({"application/pdf", MediaType.APPLICATION_JSON})
-    public Response signXml(@QueryParam("form") String form, @QueryParam("version") String version,
-                            @QueryParam("options") String options,
-                            @FormDataParam("file") InputStream file, @FormDataParam("zip") InputStream zip,
-                            @FormDataParam("pin") String pin, @FormDataParam("token") String token,
-                            @FormDataParam("certificate") String certificate) {
+    public Response signXml(String form, String version,
+                            String options,
+                            InputStream file, InputStream zip,
+                            String pin, String token,
+                            String certificate) {
         if (file == null) return FormsWebService.error(400, "Lipseste fisierul XML");
         Response bad = checkCard(pin, token);
         if (bad != null) return bad;
@@ -112,13 +98,8 @@ public class SignWebService {
             if (zipFile != null) zipFile.delete();
         }
     }
-
-    @POST
-    @Path("/pdf/sign")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
-    @Produces({"application/pdf", MediaType.APPLICATION_JSON})
-    public Response signPdf(@FormDataParam("file") InputStream file, @FormDataParam("pin") String pin,
-                            @FormDataParam("token") String token, @FormDataParam("certificate") String certificate) {
+    public Response signPdf(InputStream file, String pin,
+                            String token, String certificate) {
         if (file == null) return FormsWebService.error(400, "Lipseste fisierul PDF");
         Response bad = checkCard(pin, token);
         if (bad != null) return bad;
@@ -140,11 +121,7 @@ public class SignWebService {
     }
 
     /** DUKIntegrator's PDF validation: structure, attachment and signature, then the XML inside, validated. */
-    @POST
-    @Path("/pdf/check")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response check(@QueryParam("form") String form, @FormDataParam("file") InputStream file) {
+    public Response check(String form, InputStream file) {
         if (file == null) return FormsWebService.error(400, "Lipseste fisierul PDF");
         // DUKIntegrator's check writes next to the PDF (the extracted XML, its errors, a log): a private folder,
         // deleted whole when done

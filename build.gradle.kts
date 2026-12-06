@@ -23,7 +23,8 @@ fun anafCurrentJars(): List<File> {
     fun child(e: Element, name: String) = kids(e).firstOrNull { it.tagName == name }
     val urls = mutableListOf<String>()
     child(root, "integrator")?.let { integrator ->
-        listOf("iJars", "sJars", "dJars").forEach { group -> child(integrator, group)?.let { g -> kids(g).forEach { urls += it.textContent } } }
+        // dJars (Download.jar, ANAF's updater) is not needed: the mirror replaces it
+        listOf("iJars", "sJars").forEach { group -> child(integrator, group)?.let { g -> kids(g).forEach { urls += it.textContent } } }
     }
     child(root, "declaratii")?.let { forms ->
         kids(forms).forEach { form -> listOf("JURL", "PURL").forEach { tag -> child(form, tag)?.let { urls += it.textContent } } }
