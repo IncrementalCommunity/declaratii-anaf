@@ -3,13 +3,22 @@ package ro.incremental.anaf.mirror;
 import java.util.Collection;
 import java.util.Map;
 
-/** Writes maps, lists, strings, numbers and booleans as indented JSON, keeping the order of the maps given. */
-final class Json {
+/**
+ * Writes maps, lists, strings, numbers and booleans as JSON, keeping the order of the maps given: indented by
+ * {@link #write}, on one line by {@link #compact}. Used for the service's answers; nothing here parses JSON.
+ */
+public final class Json {
 
     private Json() {
     }
 
-    static String write(Object value) {
+    public static String compact(Object value) {
+        StringBuilder out = new StringBuilder();
+        write(out, value, -1);
+        return out.toString();
+    }
+
+    public static String write(Object value) {
         StringBuilder out = new StringBuilder();
         write(out, value, 0);
         return out.append('\n').toString();
@@ -23,15 +32,16 @@ final class Json {
                 out.append("{}");
                 return;
             }
-            out.append("{\n");
+            boolean flat = depth < 0;
+            out.append(flat ? "{" : "{\n");
             int i = 0;
             for (Map.Entry<?, ?> e : m.entrySet()) {
                 indent(out, depth + 1);
                 string(out, String.valueOf(e.getKey()));
-                out.append(": ");
-                write(out, e.getValue(), depth + 1);
+                out.append(flat ? ":" : ": ");
+                write(out, e.getValue(), flat ? -1 : depth + 1);
                 if (++i < m.size()) out.append(',');
-                out.append('\n');
+                if (!flat) out.append('\n');
             }
             indent(out, depth);
             out.append('}');
@@ -40,16 +50,19 @@ final class Json {
                 out.append("[]");
                 return;
             }
-            out.append("[\n");
+            boolean flat = depth < 0;
+            out.append(flat ? "[" : "[\n");
             int i = 0;
             for (Object o : c) {
                 indent(out, depth + 1);
-                write(out, o, depth + 1);
+                write(out, o, flat ? -1 : depth + 1);
                 if (++i < c.size()) out.append(',');
-                out.append('\n');
+                if (!flat) out.append('\n');
             }
             indent(out, depth);
             out.append(']');
+        } else if (v instanceof Object[] arr) {
+            write(out, java.util.Arrays.asList(arr), depth);
         } else if (v instanceof Number || v instanceof Boolean) {
             out.append(v);
         } else {
@@ -58,7 +71,7 @@ final class Json {
     }
 
     private static void indent(StringBuilder out, int depth) {
-        out.append("    ".repeat(depth));
+        if (depth > 0) out.append("    ".repeat(depth));
     }
 
     private static void string(StringBuilder out, String s) {

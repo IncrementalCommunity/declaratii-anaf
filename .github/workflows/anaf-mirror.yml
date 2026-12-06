@@ -44,7 +44,7 @@ jobs:
             cid=$(docker create "$image" /none)
             docker cp "$cid:/anaf/." lib/
             docker rm "$cid"
-            git checkout -- lib/catalog.json   # the catalog in git is the record
+            git checkout -- lib/catalog.xml   # the catalog in git is the record
           fi
 
       - name: Sync with static.anaf.ro and verify
@@ -72,7 +72,7 @@ jobs:
 
       - name: Commit the catalog
         run: |
-          git add lib/catalog.json lib/history api/config/versiuniCurente.txt
+          git add lib/catalog.xml lib/history api/config/versiuniCurente.txt
           if ! git diff --cached --quiet; then
             git -c user.name="anaf-mirror" -c user.email="actions@users.noreply.github.com" \
               commit -m "ANAF mirror $MIRROR_TAG"

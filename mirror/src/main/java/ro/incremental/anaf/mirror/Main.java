@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * java -jar mirror.jar sync [repository folder] [--recheck]   mirror static.anaf.ro into lib/
- * java -jar mirror.jar verify [repository folder]              re-hash every mirrored file against lib/catalog.json
+ * java -jar mirror.jar verify [repository folder]              re-hash every mirrored file against lib/catalog.xml
  * java -jar mirror.jar import-history [repository folder]      keep the jars of the old flat lib/ folder in lib/history
  *
  * Gradle runs these as updateFromANAF (-PanafRecheck), verifyAnafMirror and importAnafHistory.
@@ -30,10 +30,10 @@ public final class Main {
             case "verify" -> {
                 int bad = mirror.verify();
                 if (bad > 0) {
-                    System.err.println(bad + " mirrored files do not match lib/catalog.json");
+                    System.err.println(bad + " mirrored files do not match lib/catalog.xml");
                     System.exit(1);
                 }
-                System.out.println("ANAF mirror: " + mirror.entries.size() + " files match lib/catalog.json");
+                System.out.println("ANAF mirror: " + mirror.entries.size() + " files match lib/catalog.xml");
             }
             default -> {
                 System.err.println("unknown command: " + a.get(0));

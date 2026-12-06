@@ -1,7 +1,5 @@
 package ro.incremental.anaf.mirror;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -44,7 +42,7 @@ import java.util.stream.Collectors;
  *
  *   lib/static/10/Anaf/...   one file per URL, byte for byte as ANAF serves it
  *   lib/history/...          an earlier copy of a URL that ANAF later overwrote (name@date_sha8.ext)
- *   lib/catalog.json         every file: url, sha256, size, Last-Modified, when first seen and last checked,
+ *   lib/catalog.xml          every file: url, sha256, size, Last-Modified, when first seen and last checked,
  *                            the manifests and pages that list it, and the copies kept in lib/history
  *
  * Sources: the DUKIntegrator manifests update1, update3, update4 and update5 (versiuni.xml) and every file they list,
@@ -68,33 +66,9 @@ public final class AnafMirror {
     static final int PROBE_MISSES = 5;
     static final int THREADS = 8;
 
-    /** One mirrored URL. */
-    static final class Entry {
-        String path, url, firstSeen, sha256, lastChanged, lastModified, status, lastChecked;
-        Long size;
-        Integer httpStatus;
-        final TreeSet<String> sources = new TreeSet<>();
-        final TreeSet<String> labels = new TreeSet<>();
-        final List<Map<String, Object>> history = new ArrayList<>();
+    /** One mirrored URL (Catalog.FileEntry), and whether this run wants it fetched. */
+    static final class Entry extends Catalog.FileEntry {
         volatile boolean wanted;
-
-        Map<String, Object> toMap() {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("path", path);
-            m.put("url", url);
-            m.put("sources", new ArrayList<>(sources));
-            if (!labels.isEmpty()) m.put("labels", new ArrayList<>(labels));
-            m.put("firstSeen", firstSeen);
-            if (sha256 != null) m.put("sha256", sha256);
-            if (size != null) m.put("size", size);
-            if (lastChanged != null) m.put("lastChanged", lastChanged);
-            if (lastModified != null) m.put("lastModified", lastModified);
-            if (status != null) m.put("status", status);
-            if (httpStatus != null) m.put("httpStatus", httpStatus);
-            if (lastChecked != null) m.put("lastChecked", lastChecked);
-            if (!history.isEmpty()) m.put("history", history);
-            return m;
-        }
     }
 
     /** A numbered-folder series: update5/D300 + D300Validator.jar, folders D300, D300_1 ... */
@@ -121,61 +95,43 @@ public final class AnafMirror {
     final String now = DateTimeFormatter.ISO_INSTANT.format(Instant.now().truncatedTo(ChronoUnit.SECONDS));
     /** lower-cased path -> entry (ANAF's server ignores case, and so does a Mac's file system) */
     final Map<String, Entry> entries = new ConcurrentHashMap<>();
-    final Map<String, Map<String, Object>> manifestForms = new TreeMap<>();
-    Map<String, Object> integrator;
+    final Map<String, Catalog.CurrentForm> manifestForms = new TreeMap<>();
+    String integrator;
     String synced;
+    String about;
     final AtomicInteger downloaded = new AtomicInteger(), changed = new AtomicInteger(),
             unchanged = new AtomicInteger(), missing = new AtomicInteger(), failures = new AtomicInteger();
 
     public AnafMirror(File root, boolean recheck) throws IOException {
         this.root = root;
         this.lib = new File(root, "lib");
-        this.catalogFile = new File(lib, "catalog.json");
+        this.catalogFile = new File(lib, Catalog.FILE_NAME);
         this.recheck = recheck;
         if (catalogFile.exists()) load();
     }
 
     private void load() throws IOException {
-        JSONObject old = new JSONObject(Files.readString(catalogFile.toPath(), StandardCharsets.UTF_8));
-        JSONArray files = old.getJSONArray("files");
-        for (int i = 0; i < files.length(); i++) {
-            JSONObject j = files.getJSONObject(i);
+        Catalog old = Catalog.read(catalogFile);
+        for (Catalog.FileEntry f : old.files) {
             Entry e = new Entry();
-            e.path = j.getString("path");
-            e.url = j.optString("url", ORIGIN + e.path);
-            e.firstSeen = j.optString("firstSeen", null);
-            e.sha256 = j.optString("sha256", null);
-            e.size = j.has("size") ? j.getLong("size") : null;
-            e.lastChanged = j.optString("lastChanged", null);
-            e.lastModified = j.optString("lastModified", null);
-            e.status = j.optString("status", null);
-            e.httpStatus = j.has("httpStatus") ? j.getInt("httpStatus") : null;
-            e.lastChecked = j.optString("lastChecked", null);
-            JSONArray s = j.optJSONArray("sources");
-            if (s != null) for (int k = 0; k < s.length(); k++) e.sources.add(s.getString(k));
-            JSONArray l = j.optJSONArray("labels");
-            if (l != null) for (int k = 0; k < l.length(); k++) e.labels.add(unescapeHtml(l.getString(k)));
-            JSONArray h = j.optJSONArray("history");
-            if (h != null) for (int k = 0; k < h.length(); k++) e.history.add(ordered(h.getJSONObject(k),
-                    "path", "sha256", "size", "lastModified", "replacedOn", "source"));
+            e.path = f.path;
+            e.firstSeen = f.firstSeen;
+            e.sha256 = f.sha256;
+            e.size = f.size;
+            e.lastChanged = f.lastChanged;
+            e.lastModified = f.lastModified;
+            e.status = f.status;
+            e.httpStatus = f.httpStatus;
+            e.lastChecked = f.lastChecked;
+            e.sources.addAll(f.sources);
+            for (String l : f.labels) e.labels.add(unescapeHtml(l));
+            e.copies.addAll(f.copies);
             entries.put(e.path.toLowerCase(Locale.ROOT), e);
         }
-        JSONObject current = old.optJSONObject("current");
-        if (current != null) {
-            for (String form : current.keySet()) {
-                manifestForms.put(form, ordered(current.getJSONObject(form), "versiuneJ", "versiuneP", "validator", "pdf", "history"));
-            }
-        }
-        JSONObject integ = old.optJSONObject("integrator");
-        if (integ != null) integrator = ordered(integ, "versiune");
-        synced = old.optString("synced", null);
-    }
-
-    private static Map<String, Object> ordered(JSONObject j, String... keys) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        for (String k : keys) if (j.has(k) && !j.isNull(k)) m.put(k, j.get(k));
-        for (String k : new TreeSet<>(j.keySet())) if (!m.containsKey(k) && !j.isNull(k)) m.put(k, j.get(k));
-        return m;
+        manifestForms.putAll(old.current);
+        integrator = old.integratorVersion;
+        synced = old.synced;
+        about = old.about;
     }
 
     // ---------------------------------------------------------------- run
@@ -220,7 +176,7 @@ public final class AnafMirror {
         writeCatalog();
         writeCurrentLists();
         String summary = "ANAF mirror: " + downloaded + " new, " + changed + " changed (old copy kept in lib/history), "
-                + unchanged + " unchanged, " + missing + " missing on ANAF; " + entries.size() + " files in lib/catalog.json";
+                + unchanged + " unchanged, " + missing + " missing on ANAF; " + entries.size() + " files in lib/catalog.xml";
         if (failures.get() > 0) summary += "; " + failures + " downloads failed, run again to retry them";
         return summary;
     }
@@ -239,10 +195,10 @@ public final class AnafMirror {
                 System.err.println("sha256 differs: " + e.path);
                 bad++;
             }
-            for (Map<String, Object> h : e.history) {
-                File hf = new File(lib, (String) h.get("path"));
-                if (!hf.exists() || !sha256(hf).equals(h.get("sha256"))) {
-                    System.err.println("history copy bad: " + h.get("path"));
+            for (Catalog.Copy h : e.copies) {
+                File hf = new File(lib, h.path());
+                if (!hf.exists() || !sha256(hf).equals(h.sha256())) {
+                    System.err.println("history copy bad: " + h.path());
                     bad++;
                 }
             }
@@ -254,20 +210,12 @@ public final class AnafMirror {
         Element decls = first(xml.getDocumentElement(), "declaratii");
         if (decls != null) {
             for (Element d : children(decls)) {
-                Map<String, Object> f = new LinkedHashMap<>();
-                f.put("versiuneJ", text(d, "versiuneJ"));
-                f.put("versiuneP", text(d, "versiuneP"));
-                f.put("validator", pathOf(text(d, "JURL")));
-                f.put("pdf", pathOf(text(d, "PURL")));
-                f.put("history", pathOf(text(d, "DURL")));
-                manifestForms.put(d.getTagName(), f);
+                manifestForms.put(d.getTagName(), new Catalog.CurrentForm(d.getTagName(), text(d, "versiuneJ"),
+                        text(d, "versiuneP"), pathOf(text(d, "JURL")), pathOf(text(d, "PURL")), pathOf(text(d, "DURL"))));
             }
         }
         Element integ = first(xml.getDocumentElement(), "integrator");
-        if (integ != null) {
-            integrator = new LinkedHashMap<>();
-            integrator.put("versiune", text(integ, "versiune"));
-        }
+        if (integ != null) integrator = text(integ, "versiune");
     }
 
     // ---------------------------------------------------------------- discovery
@@ -398,7 +346,7 @@ public final class AnafMirror {
         Set<String> knownSha = new HashSet<>();
         for (Entry e : entries.values()) {
             if (e.sha256 != null) knownSha.add(e.sha256);
-            for (Map<String, Object> h : e.history) knownSha.add((String) h.get("sha256"));
+            for (Catalog.Copy h : e.copies) knownSha.add(h.sha256());
         }
 
         record Candidate(String name, String date, String source, String blob, File file) {
@@ -454,13 +402,7 @@ public final class AnafMirror {
             File h = new File(lib, hpath);
             h.getParentFile().mkdirs();
             Files.write(h.toPath(), bytes);
-            Map<String, Object> hist = new LinkedHashMap<>();
-            hist.put("path", hpath);
-            hist.put("sha256", sha);
-            hist.put("size", (long) bytes.length);
-            hist.put("replacedOn", c.date);
-            hist.put("source", c.source);
-            e.history.add(hist);
+            e.copies.add(new Catalog.Copy(hpath, sha, bytes.length, null, c.date, c.source));
             kept++;
         }
         writeCatalog();
@@ -497,7 +439,6 @@ public final class AnafMirror {
         return entries.computeIfAbsent(path.toLowerCase(Locale.ROOT), k -> {
             Entry e = new Entry();
             e.path = path;
-            e.url = ORIGIN + path;
             e.firstSeen = now;
             return e;
         });
@@ -636,14 +577,7 @@ public final class AnafMirror {
         File h = new File(lib, hpath);
         h.getParentFile().mkdirs();
         Files.move(current.toPath(), h.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        Map<String, Object> hist = new LinkedHashMap<>();
-        hist.put("path", hpath);
-        hist.put("sha256", sha);
-        hist.put("size", h.length());
-        if (e.lastModified != null) hist.put("lastModified", e.lastModified);
-        hist.put("replacedOn", now);
-        hist.put("source", "anaf");
-        e.history.add(hist);
+        e.copies.add(new Catalog.Copy(hpath, sha, h.length(), e.lastModified, now, "anaf"));
     }
 
     static String sha256(File f) throws Exception {
@@ -738,27 +672,21 @@ public final class AnafMirror {
     // ---------------------------------------------------------------- outputs
 
     void writeCatalog() throws IOException {
-        List<Map<String, Object>> files = entries.values().stream()
-                .sorted(Comparator.comparing(e -> e.path.toLowerCase(Locale.ROOT)))
-                .map(Entry::toMap).toList();
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("about", "Mirror of static.anaf.ro for DUKIntegrator. Each path below is lib/<path> and "
-                + "https://static.anaf.ro/<path>; earlier copies ANAF overwrote are listed under history. "
-                + "Written by ./gradlew updateFromANAF.");
-        out.put("synced", synced != null ? synced : now);
-        out.put("integrator", integrator);
-        out.put("current", manifestForms);
-        out.put("files", files);
-        Files.writeString(catalogFile.toPath(), Json.write(out), StandardCharsets.UTF_8);
+        Catalog c = new Catalog();
+        if (about != null) c.about = about;
+        c.synced = synced != null ? synced : now;
+        c.integratorVersion = integrator;
+        c.current.putAll(manifestForms);
+        c.files.addAll(entries.values());
+        c.write(catalogFile);
     }
 
     /** api/config/versiuniCurente.txt: forms in the current update5 manifest and their versions. */
     void writeCurrentLists() throws IOException {
         if (manifestForms.isEmpty()) return;
         StringBuilder versions = new StringBuilder("Declaratie;VersiuneJ;VersiuneP\n");
-        for (Map.Entry<String, Map<String, Object>> f : manifestForms.entrySet()) {
-            versions.append(f.getKey()).append(';').append(f.getValue().get("versiuneJ")).append(';')
-                    .append(f.getValue().get("versiuneP")).append('\n');
+        for (Catalog.CurrentForm f : manifestForms.values()) {
+            versions.append(f.name()).append(';').append(f.versiuneJ()).append(';').append(f.versiuneP()).append('\n');
         }
         Files.writeString(new File(root, "api/config/versiuniCurente.txt").toPath(), versions, StandardCharsets.UTF_8);
     }

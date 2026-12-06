@@ -1,7 +1,6 @@
 package ro.incremental.anaf.declaratii;
 
 import dec.Validation;
-import org.json.JSONObject;
 import pdf.PdfCreation;
 import ro.incremental.anaf.memio.MemIO;
 
@@ -96,8 +95,8 @@ public class Result {
         }
     }
 
-    public JSONObject toJSONObject() {
-        JSONObject ret = new JSONObject();
+    public JsonObject toJsonObject() {
+        JsonObject ret = new JsonObject();
         ret.put("message", message);
         ret.put("decName", decName);
         ret.put("resultCode", resultCode);
@@ -105,7 +104,7 @@ public class Result {
     }
 
     public String toJSON() {
-        return toJSONObject().toString();
+        return toJsonObject().toString();
     }
 
     @Override

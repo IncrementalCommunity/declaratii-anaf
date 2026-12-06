@@ -20,7 +20,8 @@ dependencies {
     implementation("org.glassfish.jersey.containers:jersey-container-servlet:$jersey")
     implementation("org.glassfish.jersey.inject:jersey-hk2:$jersey")
     implementation("org.glassfish.jersey.media:jersey-media-multipart:$jersey")
-    implementation("org.json:json:20260814")
+    // the catalog (lib/catalog.xml) and the JSON writer for the answers
+    implementation(project(":mirror"))
     runtimeOnly("org.slf4j:slf4j-simple:2.0.20")
 
     testImplementation(platform("org.junit:junit-bom:6.1.3"))

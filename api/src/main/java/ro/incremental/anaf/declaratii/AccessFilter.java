@@ -9,7 +9,6 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
-import org.json.JSONObject;
 
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
@@ -75,7 +74,7 @@ public class AccessFilter implements ContainerRequestFilter {
     }
 
     private static Response.ResponseBuilder deny(int status, String message) {
-        JSONObject o = new JSONObject();
+        JsonObject o = new JsonObject();
         o.put("resultCode", Result.UNKNOWN_ERROR);
         o.put("message", message);
         return Response.status(status).entity(o.toString()).type(MediaType.APPLICATION_JSON);

@@ -1,8 +1,7 @@
 package ro.incremental.anaf.declaratii;
 
 import dec.Validation;
-import org.json.JSONArray;
-import org.json.JSONObject;
+import ro.incremental.anaf.mirror.Catalog;
 import pdf.PdfCreation;
 
 import java.io.File;
@@ -19,7 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Every version of every form's validator and PDF creator found in the ANAF mirror (lib/catalog.json).
+ * Every version of every form's validator and PDF creator found in the ANAF mirror (lib/catalog.xml).
  *
  * ANAF keeps each version of a form in a numbered folder on static.anaf.ro (update5/D300, D300_1 ... D300_27);
  * copies that ANAF overwrote in place are kept under lib/history. Each version is loaded in its own class
@@ -54,8 +53,8 @@ public final class FormRegistry {
             this.source = source;
         }
 
-        JSONObject toJSON() {
-            JSONObject o = new JSONObject();
+        JsonObject toJSON() {
+            JsonObject o = new JsonObject();
             o.put("version", id);
             o.put("current", current);
             o.put("source", source);
@@ -119,8 +118,8 @@ public final class FormRegistry {
     private static volatile FormRegistry instance;
 
     private final File lib;
-    private final JSONObject catalog;
-    private final Map<String, JSONObject> files = new HashMap<>();             // lower-cased path -> entry
+    private final Catalog catalog;
+    private final Map<String, Catalog.FileEntry> files = new HashMap<>();      // lower-cased path -> entry
     private final Map<String, List<Version>> forms = new TreeMap<>();
     private final Map<String, Loaded> loaded = new ConcurrentHashMap<>();
 
@@ -133,47 +132,41 @@ public final class FormRegistry {
         return instance;
     }
 
-    /** ANAF_MIRROR, else the first lib/catalog.json found from the working folder upwards. */
+    /** ANAF_MIRROR, else the first lib/catalog.xml found from the working folder upwards. */
     static File findMirror() {
         String env = System.getenv("ANAF_MIRROR");
         if (env != null && !env.isEmpty()) return new File(env).getAbsoluteFile();
         for (File dir = new File("").getAbsoluteFile(); dir != null; dir = dir.getParentFile()) {
             File lib = new File(dir, "lib");
-            if (new File(lib, "catalog.json").isFile()) return lib;
+            if (new File(lib, Catalog.FILE_NAME).isFile()) return lib;
         }
-        throw new IllegalStateException("No ANAF mirror found: set ANAF_MIRROR to the lib folder that holds catalog.json");
+        throw new IllegalStateException("No ANAF mirror found: set ANAF_MIRROR to the lib folder that holds catalog.xml");
     }
 
     private FormRegistry(File lib) {
         this.lib = lib;
         try {
-            this.catalog = new JSONObject(new String(Files.readAllBytes(new File(lib, "catalog.json").toPath()), StandardCharsets.UTF_8));
+            this.catalog = Catalog.read(new File(lib, Catalog.FILE_NAME));
         } catch (IOException e) {
-            throw new IllegalStateException("Cannot read " + new File(lib, "catalog.json"), e);
+            throw new IllegalStateException("Cannot read " + new File(lib, Catalog.FILE_NAME), e);
         }
-        JSONArray all = catalog.getJSONArray("files");
-        for (int i = 0; i < all.length(); i++) {
-            JSONObject e = all.getJSONObject(i);
-            files.put(e.getString("path").toLowerCase(Locale.ROOT), e);
-        }
-        for (JSONObject e : files.values()) addVersions(e);
-        JSONObject current = catalog.optJSONObject("current");
+        for (Catalog.FileEntry e : catalog.files) files.put(e.path.toLowerCase(Locale.ROOT), e);
+        for (Catalog.FileEntry e : catalog.files) addVersions(e);
         for (List<Version> versions : forms.values()) {
             versions.sort(Comparator.comparingInt((Version v) -> v.order).thenComparing(v -> v.id));
             String form = versions.get(0).form;
-            JSONObject c = null;
-            if (current != null) {
-                for (String k : current.keySet()) if (k.equalsIgnoreCase(form)) c = current.getJSONObject(k);
+            String currentPath = null;
+            for (Catalog.CurrentForm c : catalog.current.values()) {
+                if (c.name().equalsIgnoreCase(form)) currentPath = c.validator();
             }
-            String currentPath = c == null ? null : c.optString("validator", null);
             for (Version v : versions) {
                 if (currentPath != null && v.validatorPath.equalsIgnoreCase(currentPath)) v.current = true;
             }
         }
     }
 
-    private void addVersions(JSONObject e) {
-        String path = e.getString("path");
+    private void addVersions(Catalog.FileEntry e) {
+        String path = e.path;
         Matcher m = FOLDER_JAR.matcher(path);
         if (!m.matches() || !m.group(1).equalsIgnoreCase(m.group(3))) return;
         String form = m.group(1).toUpperCase(Locale.ROOT);
@@ -181,35 +174,30 @@ public final class FormRegistry {
         String folderName = folder.substring(folder.lastIndexOf('/') + 1);
         int order = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
 
-        JSONObject pdf = files.get((folder + "/" + m.group(1) + "Pdf.jar").toLowerCase(Locale.ROOT));
-        if (!"missing".equals(e.optString("status")) && new File(lib, path).isFile()) {
-            String pdfPath = pdf != null && new File(lib, pdf.getString("path")).isFile() ? pdf.getString("path") : null;
+        Catalog.FileEntry pdf = files.get((folder + "/" + m.group(1) + "Pdf.jar").toLowerCase(Locale.ROOT));
+        if (!"missing".equals(e.status) && new File(lib, path).isFile()) {
+            String pdfPath = pdf != null && new File(lib, pdf.path).isFile() ? pdf.path : null;
             add(new Version(form, folderName, order, new File(lib, path), pdfPath == null ? null : new File(lib, pdfPath),
-                    path, pdfPath, e.optString("lastModified", null), "anaf"));
+                    path, pdfPath, e.lastModified, "anaf"));
         }
 
         // Copies ANAF overwrote at this path, and older copies from this repository's own past.
-        JSONArray history = e.optJSONArray("history");
-        if (history == null) return;
         Map<String, String> pdfByDate = new HashMap<>();
-        JSONArray pdfHistory = pdf == null ? null : pdf.optJSONArray("history");
-        if (pdfHistory != null) {
-            for (int i = 0; i < pdfHistory.length(); i++) {
-                String p = pdfHistory.getJSONObject(i).getString("path");
-                Matcher d = Pattern.compile("@(\\d{4}-\\d{2}-\\d{2})_").matcher(p);
-                if (d.find()) pdfByDate.putIfAbsent(d.group(1), p);
+        if (pdf != null) {
+            for (Catalog.Copy c : pdf.copies) {
+                Matcher d = Pattern.compile("@(\\d{4}-\\d{2}-\\d{2})_").matcher(c.path());
+                if (d.find()) pdfByDate.putIfAbsent(d.group(1), c.path());
             }
         }
-        for (int i = 0; i < history.length(); i++) {
-            JSONObject h = history.getJSONObject(i);
-            String hpath = h.getString("path");
+        for (Catalog.Copy h : e.copies) {
+            String hpath = h.path();
             String name = hpath.substring(hpath.lastIndexOf('/') + 1);
             Matcher hm = HISTORY_ID.matcher(name);
             if (!hm.matches() || !new File(lib, hpath).isFile()) continue;
             String pdfPath = pdfByDate.get(hm.group(2));
             add(new Version(form, form + "@" + hm.group(2) + "_" + hm.group(3), -1, new File(lib, hpath),
                     pdfPath == null ? null : new File(lib, pdfPath), hpath, pdfPath,
-                    h.optString("lastModified", hm.group(2)), h.optString("source", "anaf")));
+                    h.lastModified() != null ? h.lastModified() : hm.group(2), h.source() != null ? h.source() : "anaf"));
         }
     }
 
@@ -292,16 +280,12 @@ public final class FormRegistry {
     /** The mirrored file at this path, if the catalog lists it and it is on disk. */
     public File file(String path) {
         if (path == null || path.contains("..")) return null;
-        JSONObject e = files.get(path.toLowerCase(Locale.ROOT));
-        String real = e != null ? e.getString("path") : null;
+        Catalog.FileEntry e = files.get(path.toLowerCase(Locale.ROOT));
+        String real = e != null ? e.path : null;
         if (real == null) {
             // a copy kept in lib/history
-            for (JSONObject f : files.values()) {
-                JSONArray h = f.optJSONArray("history");
-                if (h == null) continue;
-                for (int i = 0; i < h.length(); i++) {
-                    if (h.getJSONObject(i).getString("path").equalsIgnoreCase(path)) real = h.getJSONObject(i).getString("path");
-                }
+            for (Catalog.FileEntry f : files.values()) {
+                for (Catalog.Copy c : f.copies) if (c.path().equalsIgnoreCase(path)) real = c.path();
             }
         }
         if (real == null) return null;
@@ -314,31 +298,31 @@ public final class FormRegistry {
      * validation documents (Anexa), XSD schemas. Matched by the form's code in the file name (d300_v12.xsd,
      * structura_D300_v12.0.0.pdf, D300_v12.0.2.pdf), newest first.
      */
-    public JSONArray documents(String form) {
+    public JsonArray documents(String form) {
         String code = form.toLowerCase(Locale.ROOT);
         Pattern p = Pattern.compile("(^|[^a-z0-9])" + Pattern.quote(code) + "([^a-z0-9]|validator|pdf|$)");
-        List<JSONObject> found = new ArrayList<>();
-        for (JSONObject e : files.values()) {
-            String path = e.getString("path");
+        List<JsonObject> found = new ArrayList<>();
+        for (Catalog.FileEntry e : files.values()) {
+            String path = e.path;
             if (!path.startsWith("static/10/Anaf/Declaratii_R/") || path.toLowerCase(Locale.ROOT).endsWith(".html")
                     || path.toLowerCase(Locale.ROOT).endsWith(".htm")) continue;
             String name = path.substring(path.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
             if (!p.matcher(name).find() || !new File(lib, path).isFile()) continue;
-            JSONObject o = new JSONObject();
+            JsonObject o = new JsonObject();
             o.put("path", "/anaf/" + path);
             o.put("name", path.substring(path.lastIndexOf('/') + 1));
-            o.put("kind", kind(name, e.optJSONArray("labels")));
-            if (e.has("labels")) o.put("labels", e.getJSONArray("labels"));
-            if (e.has("lastModified")) o.put("lastModified", e.getString("lastModified"));
-            if (e.has("size")) o.put("size", e.getLong("size"));
+            o.put("kind", kind(name, e.labels));
+            if (!e.labels.isEmpty()) o.put("labels", new JsonArray(e.labels));
+            if (e.lastModified != null) o.put("lastModified", e.lastModified);
+            if (e.size != null) o.put("size", e.size);
             found.add(o);
         }
-        found.sort(Comparator.comparing((JSONObject o) -> parseDate(o.optString("lastModified"))).reversed());
-        return new JSONArray(found);
+        found.sort(Comparator.comparing((JsonObject o) -> parseDate(o.optString("lastModified"))).reversed());
+        return new JsonArray(found);
     }
 
-    private static String kind(String name, JSONArray labels) {
-        String l = labels == null || labels.length() == 0 ? "" : labels.getString(0).toLowerCase(Locale.ROOT);
+    private static String kind(String name, Collection<String> labels) {
+        String l = labels == null || labels.isEmpty() ? "" : labels.iterator().next().toLowerCase(Locale.ROOT);
         if (name.endsWith(".xsd") || l.startsWith("schema")) return "schema";
         if (name.endsWith(".zip") || l.startsWith("soft j")) return "softJ";
         if (name.startsWith("structura") || l.startsWith("anexa") || l.startsWith("structura")) return "anexa";
@@ -354,13 +338,13 @@ public final class FormRegistry {
         }
     }
 
-    public JSONObject entry(String path) {
+    public Catalog.FileEntry entry(String path) {
         return files.get(path.toLowerCase(Locale.ROOT));
     }
 
-    public JSONObject summary() {
-        JSONObject o = new JSONObject();
-        o.put("synced", catalog.optString("synced"));
+    public JsonObject summary() {
+        JsonObject o = new JsonObject();
+        o.put("synced", catalog.synced);
         o.put("files", files.size());
         o.put("forms", forms.size());
         o.put("versions", forms.values().stream().mapToInt(List::size).sum());
@@ -376,7 +360,7 @@ public final class FormRegistry {
     static final class FormClassLoader extends URLClassLoader {
         private static final String[] SHARED = {
                 "java.", "javax.", "jdk.", "sun.", "com.sun.", "dec.", "pdf.", "validator.",
-                "com.itextpdf.", "com.lowagie.", "org.bouncycastle.", "org.w3c.", "org.xml.", "org.json.",
+                "com.itextpdf.", "com.lowagie.", "org.bouncycastle.", "org.w3c.", "org.xml.",
                 "ro.incremental.anaf.memio."
         };
 

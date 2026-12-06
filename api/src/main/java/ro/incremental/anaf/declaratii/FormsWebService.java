@@ -5,8 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.glassfish.jersey.media.multipart.FormDataParam;
-import org.json.JSONArray;
-import org.json.JSONObject;
 import pdf.PdfCreation;
 
 import java.io.ByteArrayOutputStream;
@@ -50,11 +48,11 @@ public class FormsWebService {
     @Produces(MediaType.APPLICATION_JSON)
     public Response forms() {
         FormRegistry registry = FormRegistry.get();
-        JSONArray out = new JSONArray();
+        JsonArray out = new JsonArray();
         for (String form : registry.forms()) {
             List<FormRegistry.Version> versions = registry.versions(form);
             FormRegistry.Version current = registry.find(form, "latest");
-            JSONObject o = new JSONObject();
+            JsonObject o = new JsonObject();
             o.put("form", form);
             o.put("versions", versions.size());
             o.put("latest", current.id);
@@ -70,7 +68,7 @@ public class FormsWebService {
     public Response versions(@PathParam("form") String form) {
         List<FormRegistry.Version> versions = FormRegistry.get().versions(form);
         if (versions.isEmpty()) return error(404, "Formular necunoscut: " + form);
-        JSONArray out = new JSONArray();
+        JsonArray out = new JsonArray();
         for (FormRegistry.Version v : versions) out.put(v.toJSON());
         return Response.ok(out.toString(), MediaType.APPLICATION_JSON).build();
     }
@@ -163,9 +161,9 @@ public class FormsWebService {
         if (type == null) type = MediaType.APPLICATION_OCTET_STREAM;
         Response.ResponseBuilder r = Response.ok(f, type)
                 .header("Content-Disposition", "inline; filename=\"" + f.getName() + "\"");
-        JSONObject entry = FormRegistry.get().entry(path);
-        if (entry != null && entry.has("sha256")) r.header("X-Sha256", entry.getString("sha256"));
-        if (entry != null && entry.has("lastModified")) r.header("Last-Modified", entry.getString("lastModified"));
+        ro.incremental.anaf.mirror.Catalog.FileEntry entry = FormRegistry.get().entry(path);
+        if (entry != null && entry.sha256 != null) r.header("X-Sha256", entry.sha256);
+        if (entry != null && entry.lastModified != null) r.header("Last-Modified", entry.lastModified);
         return r.build();
     }
 
@@ -224,7 +222,7 @@ public class FormsWebService {
     static final class Prepared {
         Response error;      // set when nothing could be run
         Attempt chosen;      // the version used; its result's files are the caller's to clean up
-        JSONObject out;      // the JSON answer
+        JsonObject out;      // the JSON answer
     }
 
     /**
@@ -246,14 +244,14 @@ public class FormsWebService {
         }
 
         // 1. The form: as given, else read from the XML.
-        JSONObject detected = new JSONObject();
+        JsonObject detected = new JsonObject();
         String form = blank(formParam) ? null : formParam.trim();
         if (form == null) {
             FormDetector.Detection d = FormDetector.detect(xml, registry.forms());
             if (d.namespace != null) detected.put("namespace", d.namespace);
             if (d.root != null) detected.put("root", d.root);
             if (d.form == null) {
-                JSONObject o = new JSONObject();
+                JsonObject o = new JsonObject();
                 o.put("resultCode", Result.UNKNOWN_ERROR);
                 o.put("message", "Nu am recunoscut declaratia din XML; trimiteti parametrul form");
                 o.put("detected", detected);
@@ -292,11 +290,11 @@ public class FormsWebService {
         }
 
         String zipPath = zipFile == null ? null : zipFile.getAbsolutePath();
-        JSONArray tried = new JSONArray();
+        JsonArray tried = new JsonArray();
         Attempt chosen = null, first = null;
         for (FormRegistry.Version v : candidates) {
             Attempt a = attempt(registry, v, xml, wantPdf, auto, zipPath, optionMask);
-            JSONObject t = new JSONObject();
+            JsonObject t = new JsonObject();
             t.put("version", v.id);
             t.put("resultCode", a.result.resultCode);
             if (a.validatorVersion != null) t.put("validatorVersion", a.validatorVersion);
@@ -312,7 +310,7 @@ public class FormsWebService {
         if (chosen == null) chosen = first;
         else if (first != chosen) first.result.cleanup();
 
-        JSONObject out = new JSONObject();
+        JsonObject out = new JsonObject();
         out.put("form", chosen.version.form);
         out.put("version", chosen.version.id);
         if (chosen.validatorVersion != null) out.put("validatorVersion", chosen.validatorVersion);
@@ -323,7 +321,7 @@ public class FormsWebService {
         out.put("files", chosen.result.inMemory ? "memory" : "disk");
         out.put("detected", detected);
         if (auto) {
-            JSONObject ad = new JSONObject();
+            JsonObject ad = new JsonObject();
             ad.put("accepted", accepted);
             ad.put("tried", tried);
             if (!accepted) ad.put("note", "Nicio versiune nu a acceptat fisierul; rezultatul este al versiunii curente");
@@ -342,16 +340,16 @@ public class FormsWebService {
         FormRegistry registry = FormRegistry.get();
         FormRegistry.Version v = registry.find(form, blank(version) ? "latest" : version);
         if (v == null) return error(404, "Formular sau versiune necunoscuta: " + form + " " + version);
-        JSONObject out = new JSONObject();
+        JsonObject out = new JsonObject();
         out.put("form", v.form);
         out.put("version", v.id);
-        JSONArray list = new JSONArray();
+        JsonArray list = new JsonArray();
         try {
             FormRegistry.Loaded loaded = registry.load(v);
             dec.Options[] opts = loaded.newValidator().getOptions();
             if (opts != null) {
                 for (dec.Options o : opts) {
-                    JSONObject j = new JSONObject();
+                    JsonObject j = new JsonObject();
                     j.put("value", o._options);
                     j.put("name", o._name);
                     if (o._comments != null) j.put("comments", o._comments);
@@ -440,12 +438,12 @@ public class FormsWebService {
         return out.toString(StandardCharsets.UTF_8.name());
     }
 
-    static Response json(int status, JSONObject body) {
+    static Response json(int status, JsonObject body) {
         return Response.status(status).entity(body.toString()).type(MediaType.APPLICATION_JSON).build();
     }
 
     static Response error(int status, String message) {
-        JSONObject o = new JSONObject();
+        JsonObject o = new JsonObject();
         o.put("resultCode", Result.UNKNOWN_ERROR);
         o.put("message", message);
         return json(status, o);

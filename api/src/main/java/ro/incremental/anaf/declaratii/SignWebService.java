@@ -5,8 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.glassfish.jersey.media.multipart.FormDataParam;
-import org.json.JSONArray;
-import org.json.JSONObject;
 import pdf.Sign;
 import pdf.VPdf;
 import ui.CertificateChooser;
@@ -45,12 +43,12 @@ public class SignWebService {
     @Produces(MediaType.APPLICATION_JSON)
     public Response tokens() {
         File dir = configDir();
-        JSONArray out = new JSONArray();
+        JsonArray out = new JsonArray();
         File[] cfgs = dir == null ? null : dir.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".cfg"));
         if (cfgs != null) {
             java.util.Arrays.sort(cfgs);
             for (File cfg : cfgs) {
-                JSONObject o = new JSONObject();
+                JsonObject o = new JsonObject();
                 String library = null, algorithm = null;
                 try {
                     for (String line : Files.readAllLines(cfg.toPath(), java.nio.charset.StandardCharsets.ISO_8859_1)) {
@@ -70,8 +68,8 @@ public class SignWebService {
                 out.put(o);
             }
         }
-        JSONObject r = new JSONObject();
-        r.put("configFolder", dir == null ? JSONObject.NULL : dir.getAbsolutePath());
+        JsonObject r = new JsonObject();
+        r.put("configFolder", dir == null ? null : dir.getAbsolutePath());
         r.put("tokens", out);
         return FormsWebService.json(200, r);
     }
@@ -130,7 +128,7 @@ public class SignWebService {
             byte[] bytes = file.readAllBytes();
             if (bytes.length == 0) return FormsWebService.error(400, "Fisierul PDF este gol");
             ro.incremental.anaf.memio.MemIO.put(root + "declaratie.pdf", bytes);
-            Response failed = sign(root + "declaratie.pdf", root + "declaratie-semnat.pdf", pin, token, certificate, new JSONObject());
+            Response failed = sign(root + "declaratie.pdf", root + "declaratie-semnat.pdf", pin, token, certificate, new JsonObject());
             if (failed != null) return failed;
             return Response.ok(read(root + "declaratie-semnat.pdf"), "application/pdf")
                     .header("Content-Disposition", "attachment; filename=\"declaratie-semnat.pdf\"").build();
@@ -160,7 +158,7 @@ public class SignWebService {
             int structure = v.citirePdf(pdf);
             String universal = v.getUniversalCode();
             String decl = FormsWebService.blank(form) ? universal : form.trim();
-            JSONObject out = new JSONObject();
+            JsonObject out = new JsonObject();
             out.put("universalCode", universal == null ? "" : universal);
             out.put("structure", structure == 0 ? "ok" : "eroare");
             out.put("an", v.getAn_r());
@@ -212,7 +210,7 @@ public class SignWebService {
         return ro.incremental.anaf.memio.MemIO.file_isFile(new File(path));
     }
 
-    private static Response sign(String pdf, String signed, String pin, String token, String certificate, JSONObject out) {
+    private static Response sign(String pdf, String signed, String pin, String token, String certificate, JsonObject out) {
         File cfg = new File(configDir(), token + ".cfg");
         Chooser chooser = new Chooser(certificate);
         String error;
@@ -281,7 +279,7 @@ public class SignWebService {
     /** Picks the certificate named in the request: by alias, serial number (hex) or a piece of the subject. */
     static final class Chooser implements CertificateChooser {
         private final String wanted;
-        JSONArray choices;
+        JsonArray choices;
         Sign.CertAlias chosen;
 
         Chooser(String wanted) {
@@ -290,12 +288,12 @@ public class SignWebService {
 
         @Override
         public Sign.CertAlias chooseCertificate(List col) {
-            choices = new JSONArray();
+            choices = new JsonArray();
             List<Sign.CertAlias> matches = new ArrayList<>();
             for (Object o : col) {
                 Sign.CertAlias c = (Sign.CertAlias) o;
                 X509Certificate x = c._cert;
-                JSONObject j = new JSONObject();
+                JsonObject j = new JsonObject();
                 j.put("alias", c._alias);
                 j.put("subject", x.getSubjectX500Principal().getName());
                 j.put("issuer", x.getIssuerX500Principal().getName());

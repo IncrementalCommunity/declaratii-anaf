@@ -3,8 +3,8 @@
 #
 #   docker/build-mirror-image.sh <image:tag> [previous image]
 #
-# With a previous image, only files whose sha256 differs from the previous image's catalog.json (and the new
-# catalog.json) go in, as one layer on top of it, so a weekly update pushes megabytes, not gigabytes. Without one, or
+# With a previous image, only files whose sha256 differs from the previous image's catalog.xml (and the new
+# catalog.xml) go in, as one layer on top of it, so a weekly update pushes megabytes, not gigabytes. Without one, or
 # once the previous image has 100 layers, the whole mirror is built from scratch.
 set -euo pipefail
 image=$1
@@ -19,32 +19,32 @@ if [[ -n "$previous" ]] && docker pull -q "$previous" >/dev/null 2>&1; then
   if (( layers < 100 )); then
     base=$previous
     cid=$(docker create "$previous" /none)
-    docker cp "$cid:/anaf/catalog.json" "$stage/previous-catalog.json"
+    docker cp "$cid:/anaf/catalog.xml" "$stage/previous-catalog.xml"
     docker rm "$cid" >/dev/null
   fi
 fi
 
 python3 - "$root/lib" "$stage" "$base" <<'PY'
-import json, os, sys
+import os, sys
+import xml.etree.ElementTree as ET
 lib, stage, base = sys.argv[1:4]
-cur = json.load(open(os.path.join(lib, "catalog.json")))
-def files(cat):
+def files(path):
     out = {}
-    for f in cat["files"]:
+    for f in ET.parse(path).getroot().iter("file"):
         if f.get("sha256"):
-            out[f["path"]] = f["sha256"]
-        for h in f.get("history", []):
-            out[h["path"]] = h["sha256"]
+            out[f.get("path")] = f.get("sha256")
+        for c in f.iter("copy"):
+            out[c.get("path")] = c.get("sha256")
     return out
-now = files(cur)
+now = files(os.path.join(lib, "catalog.xml"))
 if base != "scratch":
-    before = files(json.load(open(os.path.join(stage, "previous-catalog.json"))))
+    before = files(os.path.join(stage, "previous-catalog.xml"))
     paths = [p for p, s in now.items() if before.get(p) != s]
-    os.remove(os.path.join(stage, "previous-catalog.json"))
+    os.remove(os.path.join(stage, "previous-catalog.xml"))
 else:
     paths = list(now)
 ctx = os.path.join(stage, "ctx")
-for p in paths + ["catalog.json"]:
+for p in paths + ["catalog.xml"]:
     src = os.path.join(lib, p)
     if not os.path.isfile(src):
         continue

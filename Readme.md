@@ -78,7 +78,7 @@ Directorul `lib/` este o oglindă a tot ce publică ANAF pe static.anaf.ro pentr
   * toate folderele numerotate ale fiecărei declarații (`update5/D300`, `D300_1` … `D300_27`): ANAF păstrează acolo fiecare versiune de validator (`*Validator.jar`), generator PDF (`*Pdf.jar`) și istoric (`*IstoriaVersiunilor.txt`);
   * paginile declarațiilor din `Declaratii_R` și tot ce leagă ele: PDF-urile inteligente (soft A), arhivele soft J, structurile și regulile de validare (PDF, DOC, XLSX), schemele XSD.
 * `lib/history/...` – copiile pe care ANAF le-a suprascris la același URL (`<nume>@<data>_<sha8>.<ext>`), inclusiv jar-urile din istoricul acestui repository care nu mai există pe ANAF.
-* `lib/catalog.json` – fiecare fișier: URL, sha256, mărime, Last-Modified, când a apărut, sursele (manifest, pagină, folder numerotat) și copiile păstrate în `lib/history`.
+* `lib/catalog.xml` – fiecare fișier: URL, sha256, mărime, Last-Modified, când a apărut, sursele (manifest, pagină, folder numerotat) și copiile păstrate în `lib/history`.
 
 Nimic nu se șterge: un fișier retras de ANAF rămâne, marcat `gone` în catalog.
 
@@ -144,7 +144,7 @@ Pentru modificări ale interfeței grafice din modulul `gui` (DUKIntegrator), es
 # build
 ./gradlew :api:installDist
 
-# Start server (din directorul api, ca să găsească ../lib/catalog.json; altfel ANAF_MIRROR=/cale/la/lib)
+# Start server (din directorul api, ca să găsească ../lib/catalog.xml; altfel ANAF_MIRROR=/cale/la/lib)
 cd api && PORT=8080 build/install/api/bin/api
 
 # Declarația și versiunea recunoscute din XML (namespace-ul sau elementul rădăcină; versiunea: cea curentă,
