@@ -2,7 +2,7 @@
 
 Validare, PDF și semnare pentru declarațiile fiscale ANAF, printr-un serviciu HTTP și o pagină web, cu **toate versiunile** validatoarelor publicate de ANAF pentru DUKIntegrator, din 2011 până azi.
 
-> Proiect **neoficial**, întreținut de [Incremental Community](http://incrementalcommunity.ro). Validatoarele, generatoarele PDF și documentația aparțin ANAF și sunt preluate neschimbate de pe [static.anaf.ro](https://static.anaf.ro/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm).
+> Proiect **neoficial** al [Incremental Community](http://incrementalcommunity.ro), întreținut de [Alex Proca](https://github.com/alexproca). Validatoarele, generatoarele PDF și documentația aparțin ANAF și sunt preluate neschimbate de pe [static.anaf.ro](https://static.anaf.ro/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm).
 
 ![Cum circulă o declarație: de la ce publică ANAF, prin oglindă și împachetare, până la serviciu și înapoi la cine a trimis-o](docs/flow.svg)
 
@@ -140,6 +140,30 @@ docker build -f docker/service.Dockerfile --build-arg MIRROR=declaratii-anaf-mir
 ```
 
 Pentru interfața grafică Swing din `gui` este util Apache NetBeans, care deschide formularele `.form` în modul Design.
+
+## Interfața grafică DUKIntegrator pe Mac și Linux
+
+DUKIntegrator-ul oficial ANAF rulează doar pe Windows. Modulul `gui` este aceeași aplicație, versiunea 1.4.18.3.3 (sursele publicate de ANAF plus modificarea din 2021), construită pentru orice sistem cu Java 25:
+
+```bash
+./gradlew :gui:installDist
+cd DUKIntegrator/build/install/gui
+bin/gui                     # pe Windows: bin\gui.bat
+```
+
+Porniți-o din folderul de instalare: acolo își caută configurarea (`config/`). Din linia de comandă face aceleași lucruri fără fereastră:
+
+```bash
+bin/gui -v D112 /cale/D112.xml                        # validare; erorile ajung în D112.xml.err.txt
+bin/gui -p D390 /cale/D390.xml                        # validare și PDF, lângă XML
+bin/gui -s D112 /cale/D112.xml $ $ 0 $ <pin> gemalto  # validare, PDF și semnare cu cardul
+```
+
+Ce e diferit față de varianta oficială:
+
+- **Actualizările automate sunt oprite** (`xurlVersiuni` în `config/config.properties`): validatoarele vin din oglinda `lib/`, actualizată cu `./gradlew updateFromANAF`, iar `./gradlew :gui:installDist` le ia pe cele curente.
+- **Semnarea cu cardul** are nevoie de driverul PKCS#11 al producătorului pentru sistemul dumneavoastră. Fișierele `config/*.cfg` vin de la ANAF cu căi Windows; corectați `library` (pe Mac o bibliotecă `.dylib`, pe Linux `.so`). Semnarea folosește noul API Java pentru PKCS#11, deci merge și pe Java 9+.
+- **Ajutorul** (`ajutor.chm`, doar pentru Windows) este disponibil ca HTML la `/ajutor` în serviciu.
 
 ## Istoric
 
