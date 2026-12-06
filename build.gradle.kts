@@ -198,7 +198,7 @@ tasks.register("portable") {
 
 // The GUI as a double-click application, made with jpackage from the same trimmed runtime (unsigned):
 //   ./gradlew appPackage -PanafBundleForms=false [-PreleaseVersion=1.0.0]
-//   macOS: build/app/DUKIntegrator-<version>.dmg
+//   macOS: build/app/DUKIntegrator-<version>-macos-<arch>.dmg
 //   Windows: build/app/DUKIntegrator-<version>-windows-x64-app.zip (DUKIntegrator.exe), and .msi if WiX is installed
 //   Linux: build/app/dukintegrator_<version>_<arch>.deb
 // Started with -Dduk.installed=true: config and downloaded validators live in the user's folder (general.UserData).
@@ -243,6 +243,15 @@ val jpackageTasks = when (osId) {
         "--linux-app-category", "office")))
 }
 
+// jpackage names the dmg DUKIntegrator-<version>.dmg on both Macs: the copy published carries the architecture
+val dmgWithArch = tasks.register<Copy>("dmgWithArch") {
+    onlyIf { osId == "macos" }
+    dependsOn(jpackageTasks.first())
+    from(appDir.map { it.dir("dmg") }) { include("*.dmg") }
+    rename { "DUKIntegrator-$releaseVersion-macos-$archId.dmg" }
+    into(appDir)
+}
+
 val appImageZip = tasks.register<Zip>("appImageZip") {
     group = "distribution"
     onlyIf { osId == "windows" }
@@ -256,5 +265,5 @@ val appImageZip = tasks.register<Zip>("appImageZip") {
 tasks.register("appPackage") {
     group = "distribution"
     description = "The GUI as an application for this machine (dmg, exe in a zip and msi, or deb), in build/app"
-    dependsOn(if (osId == "windows") listOf(appImageZip) else jpackageTasks)
+    dependsOn(when (osId) { "windows" -> listOf(appImageZip); "macos" -> listOf(dmgWithArch); else -> jpackageTasks })
 }
