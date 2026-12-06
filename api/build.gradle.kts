@@ -3,7 +3,7 @@ plugins {
 }
 
 dependencies {
-    // ANAF's validators and PDF creators of the current manifest, read from the mirror in ../lib
+    // ANAF's shared jars of the current manifest; the forms' jars are loaded per version from the mirror (FormRegistry)
     implementation(rootProject.extra["anafJars"] as FileCollection)
     // in-memory files for ANAF's patched jars
     implementation(project(":memio"))

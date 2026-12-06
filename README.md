@@ -22,6 +22,12 @@ Cu Docker (imaginea conține și oglinda ANAF):
 docker run -p 8080:8080 --tmpfs /tmp/anaf ghcr.io/incrementalcommunity/declaratii-anaf
 ```
 
+Sau varianta leneșă, mult mai mică, care aduce de pe static.anaf.ro doar versiunile de care are nevoie (vezi [Oglinda leneșă](#oglinda-leneșă)):
+
+```bash
+docker run -p 8080:8080 --tmpfs /tmp/anaf -v anaf-cache:/anaf/static ghcr.io/incrementalcommunity/declaratii-anaf:lazy
+```
+
 Din surse (Java 25):
 
 ```bash
@@ -103,6 +109,23 @@ La build, oglinda rămâne neatinsă și se împachetează astfel:
 - **Jar-urile fiecărei versiuni de declarație** sunt modificate la încărcare, în class loader-ul propriu versiunii, cu JDK ClassFile API. Așa, versiuni diferite ale aceleiași declarații (toate folosesc aceleași pachete Java, de ex. `d300validator`) rulează alături.
 - **Imaginea oglinzii** (`ghcr.io/incrementalcommunity/declaratii-anaf-mirror`) conține `lib/` la `/anaf`; fiecare actualizare adaugă un singur strat, cu fișierele schimbate (`docker/build-mirror-image.sh`).
 - **Imaginea serviciului** (`ghcr.io/incrementalcommunity/declaratii-anaf`) adaugă serviciul și un runtime Java 25 de 54 MB, construit cu `jlink` numai din modulele JDK folosite (`docker/runtime-modules.txt`).
+- **Imaginea leneșă** (eticheta `lazy`, `docker/lazy.Dockerfile`) are același serviciu și runtime, dar din oglindă doar `catalog.xml`.
+
+## Oglinda leneșă
+
+Serviciul nu are nevoie de toată oglinda. Dacă în folderul oglinzii este doar `catalog.xml`, serviciul listează totuși toate versiunile, iar când sosește un XML care are nevoie de o versiune lipsă, aduce jar-urile ei (validator și PDF) de pe static.anaf.ro, verifică sha256 cu cel din catalog și le păstrează în folderul oglinzii pentru data următoare. La fel pentru fișierele de sub `/anaf/…` (PDF-uri inteligente, anexe, XSD). Prima declarație de un anumit tip durează cu o jumătate de secundă mai mult; următoarele, nimic în plus.
+
+- Dacă ANAF servește alt conținut decât cel din catalog, fișierul este refuzat și cererea primește eroarea; catalogul se actualizează cu `./gradlew updateFromANAF` (sau cu o imagine mai nouă).
+- Fișierele pe care ANAF le-a suprascris (cele din `lib/history`) nu se pot aduce: pentru ele e nevoie de oglinda completă.
+- Recunoașterea automată încearcă versiunile pe rând; fiecare versiune încercată se aduce, deci la un XML greu de recunoscut pot fi aduse câteva versiuni.
+- `ANAF_OFFLINE=true` oprește descărcările: se folosesc doar fișierele deja aduse. `/health` arată câte fișiere sunt local (`filesLocal`) din câte are catalogul (`files`).
+
+Din surse, oglinda leneșă e un folder cu `catalog.xml`:
+
+```bash
+mkdir -p ~/anaf && cp lib/catalog.xml ~/anaf/
+ANAF_MIRROR=~/anaf api/build/install/api/bin/api
+```
 
 Workflow-ul `.github/workflows/anaf-mirror.yml` face toate acestea săptămânal: sincronizează, verifică, rulează testele, publică ambele imagini (eticheta cu data și `latest`) și comite catalogul dacă ANAF a publicat ceva nou.
 
@@ -129,7 +152,8 @@ Apelurile de pe alt calculator trimit atunci `Authorization: Bearer <token>`; f�
 | Variabilă | Implicit | Rol |
 | --- | --- | --- |
 | `PORT`, `HOST` | `5000`, `127.0.0.1` | Unde ascultă serviciul. |
-| `ANAF_MIRROR` | primul `lib/catalog.xml` găsit în sus de folderul curent | Oglinda ANAF. |
+| `ANAF_MIRROR` | primul `lib/catalog.xml` găsit în sus de folderul curent | Oglinda ANAF (completă, sau doar `catalog.xml` pentru oglinda leneșă). |
+| `ANAF_OFFLINE` | `false` | `true`: nu aduce fișiere lipsă de pe static.anaf.ro. |
 | `ANAF_TOKEN`, `ANAF_TOKEN_SCOPE` | –, `remote` | Token pentru apelurile de pe alte calculatoare; `all` îl cere și local. |
 | `ANAF_TLS_KEYSTORE`, `ANAF_TLS_PASSWORD` | – | HTTPS, cu un keystore PKCS#12 sau JKS. |
 | `ANAF_ALLOWED_ORIGINS` | – | Paginile web (de pe alte site-uri) care pot folosi serviciul din browser. |

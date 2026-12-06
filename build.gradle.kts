@@ -2,7 +2,7 @@ import org.w3c.dom.Element
 import javax.xml.parsers.DocumentBuilderFactory
 
 // lib/ is a mirror of static.anaf.ro (see the mirror module: updateFromANAF, verifyAnafMirror, importAnafHistory).
-// The api and gui modules compile against the jars of the current DUKIntegrator manifest in it.
+// The api and gui modules compile against the shared jars of the current DUKIntegrator manifest in it.
 
 /** static.anaf.ro/<path> -> <path>, or null for any other host. */
 fun anafPath(url: String): String? {
@@ -11,8 +11,11 @@ fun anafPath(url: String): String? {
     return uri.path?.trimStart('/')?.takeIf { it.isNotEmpty() && !it.endsWith("/") && !it.contains("..") }
 }
 
-/** The shared libraries and each form's validator and PDF creator listed by update5/versiuni.xml, as mirrored in lib/. */
-fun anafCurrentJars(): List<File> {
+/**
+ * The jars update5/versiuni.xml lists, as mirrored in lib/: the shared libraries (iJars, sJars), or with forms=true
+ * each form's current validator and PDF creator (JURL, PURL).
+ */
+fun anafCurrentJars(forms: Boolean = false): List<File> {
     val lib = rootDir.resolve("lib")
     val manifest = lib.resolve("static/10/Anaf/update5/versiuni.xml")
     if (!manifest.isFile) return emptyList()
@@ -22,12 +25,12 @@ fun anafCurrentJars(): List<File> {
     fun kids(e: Element) = (0 until e.childNodes.length).map { e.childNodes.item(it) }.filterIsInstance<Element>()
     fun child(e: Element, name: String) = kids(e).firstOrNull { it.tagName == name }
     val urls = mutableListOf<String>()
-    child(root, "integrator")?.let { integrator ->
+    if (!forms) child(root, "integrator")?.let { integrator ->
         // dJars (Download.jar, ANAF's updater) is not needed: the mirror replaces it
         listOf("iJars", "sJars").forEach { group -> child(integrator, group)?.let { g -> kids(g).forEach { urls += it.textContent } } }
     }
-    child(root, "declaratii")?.let { forms ->
-        kids(forms).forEach { form -> listOf("JURL", "PURL").forEach { tag -> child(form, tag)?.let { urls += it.textContent } } }
+    if (forms) child(root, "declaratii")?.let { list ->
+        kids(list).forEach { form -> listOf("JURL", "PURL").forEach { tag -> child(form, tag)?.let { urls += it.textContent } } }
     }
     return urls.mapNotNull { anafPath(it) }.map { lib.resolve(it) }.filter { it.isFile }
 }
@@ -51,9 +54,12 @@ val patchAnafShared = tasks.register<JavaExec>("patchAnafShared") {
     })
 }
 
+// The shared libraries (DecValidation, DecPdf, iText, BouncyCastle...): on every classpath. The service loads each
+// form version from the mirror in its own class loader, so only the desktop GUI needs the forms' jars (anafFormJars).
 extra["anafJars"] = files(provider {
     anafCurrentJars().map { if (it.name in sharedAnafJars) patchedDir.get().file(it.name).asFile else it }
 }).builtBy(patchAnafShared)
+extra["anafFormJars"] = files(provider { anafCurrentJars(forms = true) })
 
 subprojects {
     repositories {

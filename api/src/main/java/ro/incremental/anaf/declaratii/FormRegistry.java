@@ -175,8 +175,8 @@ public final class FormRegistry {
         int order = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
 
         Catalog.FileEntry pdf = files.get((folder + "/" + m.group(1) + "Pdf.jar").toLowerCase(Locale.ROOT));
-        if (!"missing".equals(e.status) && new File(lib, path).isFile()) {
-            String pdfPath = pdf != null && new File(lib, pdf.path).isFile() ? pdf.path : null;
+        if (available(e)) {
+            String pdfPath = pdf != null && available(pdf) ? pdf.path : null;
             add(new Version(form, folderName, order, new File(lib, path), pdfPath == null ? null : new File(lib, pdfPath),
                     path, pdfPath, e.lastModified, "anaf"));
         }
@@ -231,13 +231,13 @@ public final class FormRegistry {
 
     /** Opens a version and keeps it open for later requests. */
     public Loaded load(Version v) {
-        return loaded.computeIfAbsent(v.form + "|" + v.id, k -> new Loaded(v, classLoader(v), true));
+        return loaded.computeIfAbsent(v.form + "|" + v.id, k -> new Loaded(v, classLoader(fetched(v)), true));
     }
 
     /** A version already kept open, or a new class loader that the caller closes (used while trying versions). */
     public Loaded open(Version v) {
         Loaded kept = loaded.get(v.form + "|" + v.id);
-        return kept != null ? kept : new Loaded(v, classLoader(v), false);
+        return kept != null ? kept : new Loaded(v, classLoader(fetched(v)), false);
     }
 
     private static ClassLoader classLoader(Version v) {
@@ -268,6 +268,33 @@ public final class FormRegistry {
         }
     }
 
+    /**
+     * On disk, or fetchable: the catalog says ANAF serves it (status ok) and fetching is not turned off. With a lazy
+     * mirror (catalog.xml alone) every version is listed, and its jars come from static.anaf.ro on first use.
+     */
+    private boolean available(Catalog.FileEntry e) {
+        return new File(lib, e.path).isFile() || (!Fetcher.OFFLINE && "ok".equals(e.status) && e.sha256 != null);
+    }
+
+    /** The version, with its jars fetched into the mirror folder if they were not there yet. */
+    private Version fetched(Version v) {
+        for (String path : new String[]{v.validatorPath, v.pdfPath}) {
+            if (path == null || new File(lib, path).isFile()) continue;
+            Catalog.FileEntry e = files.get(path.toLowerCase(Locale.ROOT));
+            try {
+                Fetcher.ensure(lib, path, e == null ? null : e.sha256);
+            } catch (IOException ex) {
+                throw new IllegalStateException(ex.getMessage(), ex);
+            }
+        }
+        return v;
+    }
+
+    /** How many of the catalog's files are in the mirror folder now (the rest are fetched when needed). */
+    long localFiles() {
+        return files.values().stream().filter(f -> new File(lib, f.path).isFile()).count();
+    }
+
     /** The order versions are tried in when none is given: the current manifest's, then newest to oldest. */
     public List<Version> candidates(String form) {
         List<Version> out = new ArrayList<>(versions(form));
@@ -290,7 +317,13 @@ public final class FormRegistry {
         }
         if (real == null) return null;
         File f = new File(lib, real);
-        return f.isFile() ? f : null;
+        if (f.isFile()) return f;
+        if (e == null || !available(e)) return null;
+        try {
+            return Fetcher.ensure(lib, e.path, e.sha256);
+        } catch (IOException ex) {
+            return null;
+        }
     }
 
     /**
@@ -307,7 +340,7 @@ public final class FormRegistry {
             if (!path.startsWith("static/10/Anaf/Declaratii_R/") || path.toLowerCase(Locale.ROOT).endsWith(".html")
                     || path.toLowerCase(Locale.ROOT).endsWith(".htm")) continue;
             String name = path.substring(path.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
-            if (!p.matcher(name).find() || !new File(lib, path).isFile()) continue;
+            if (!p.matcher(name).find() || !available(e)) continue;
             JsonObject o = new JsonObject();
             o.put("path", "/anaf/" + path);
             o.put("name", path.substring(path.lastIndexOf('/') + 1));
@@ -346,6 +379,8 @@ public final class FormRegistry {
         JsonObject o = new JsonObject();
         o.put("synced", catalog.synced);
         o.put("files", files.size());
+        o.put("filesLocal", localFiles());
+        o.put("fetchMissing", !Fetcher.OFFLINE);
         o.put("forms", forms.size());
         o.put("versions", forms.values().stream().mapToInt(List::size).sum());
         o.put("loaded", loaded.size());

@@ -77,6 +77,10 @@ jobs:
           docker build -f docker/service.Dockerfile --build-arg "MIRROR=${MIRROR_IMAGE,,}:$MIRROR_TAG" -t "$image:$MIRROR_TAG" -t "$image:latest" .
           docker push "$image:$MIRROR_TAG"
           docker push "$image:latest"
+          # the same service with the catalog alone: versions are fetched from static.anaf.ro when first used
+          docker build -f docker/lazy.Dockerfile -t "$image:lazy-$MIRROR_TAG" -t "$image:lazy" .
+          docker push "$image:lazy-$MIRROR_TAG"
+          docker push "$image:lazy"
 
       - name: Commit the catalog
         run: |
