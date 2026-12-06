@@ -37,6 +37,8 @@ repositories {
 // In this section you declare the dependencies for your production and test code
 dependencies {
     // ANAF jars: the root build adds the current manifest's jars from the mirror in ../lib
+    // DUKIntegrator's signing (pdf.Sign), PDF check (general.Integrator, pdf.VPdf)
+    implementation project(':gui')
     
     implementation 'org.eclipse.jetty:jetty-server:11.0.15'
     implementation 'org.eclipse.jetty:jetty-servlet:11.0.15'
@@ -70,7 +72,10 @@ sourceSets {
 
 application {
     mainClass = "ro.incremental.anaf.declaratii.JobQueueServer"
-    applicationDefaultJvmArgs = ['-Xms512m', '-Xmx1024m']
+    // Signing with a smart card reaches the JDK's PKCS#11 wrapper (pdf.Sign)
+    applicationDefaultJvmArgs = ['-Xms512m', '-Xmx1024m',
+                                 '--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11.wrapper=ALL-UNNAMED',
+                                 '--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11=ALL-UNNAMED']
 }
 
 distTar {

@@ -277,6 +277,51 @@ public final class FormRegistry {
         return f.isFile() ? f : null;
     }
 
+    /**
+     * What ANAF's declaration pages publish for a form: smart PDFs (soft A), validator zips (soft J), structure and
+     * validation documents (Anexa), XSD schemas. Matched by the form's code in the file name (d300_v12.xsd,
+     * structura_D300_v12.0.0.pdf, D300_v12.0.2.pdf), newest first.
+     */
+    public JSONArray documents(String form) {
+        String code = form.toLowerCase(Locale.ROOT);
+        Pattern p = Pattern.compile("(^|[^a-z0-9])" + Pattern.quote(code) + "([^a-z0-9]|validator|pdf|$)");
+        List<JSONObject> found = new ArrayList<>();
+        for (JSONObject e : files.values()) {
+            String path = e.getString("path");
+            if (!path.startsWith("static/10/Anaf/Declaratii_R/") || path.toLowerCase(Locale.ROOT).endsWith(".html")
+                    || path.toLowerCase(Locale.ROOT).endsWith(".htm")) continue;
+            String name = path.substring(path.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+            if (!p.matcher(name).find() || !new File(lib, path).isFile()) continue;
+            JSONObject o = new JSONObject();
+            o.put("path", "/anaf/" + path);
+            o.put("name", path.substring(path.lastIndexOf('/') + 1));
+            o.put("kind", kind(name, e.optJSONArray("labels")));
+            if (e.has("labels")) o.put("labels", e.getJSONArray("labels"));
+            if (e.has("lastModified")) o.put("lastModified", e.getString("lastModified"));
+            if (e.has("size")) o.put("size", e.getLong("size"));
+            found.add(o);
+        }
+        found.sort(Comparator.comparing((JSONObject o) -> parseDate(o.optString("lastModified"))).reversed());
+        return new JSONArray(found);
+    }
+
+    private static String kind(String name, JSONArray labels) {
+        String l = labels == null || labels.length() == 0 ? "" : labels.getString(0).toLowerCase(Locale.ROOT);
+        if (name.endsWith(".xsd") || l.startsWith("schema")) return "schema";
+        if (name.endsWith(".zip") || l.startsWith("soft j")) return "softJ";
+        if (name.startsWith("structura") || l.startsWith("anexa") || l.startsWith("structura")) return "anexa";
+        if (l.startsWith("soft a") || name.endsWith(".pdf")) return "softA";
+        return "other";
+    }
+
+    private static long parseDate(String rfc1123) {
+        try {
+            return java.time.ZonedDateTime.parse(rfc1123, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     public JSONObject entry(String path) {
         return files.get(path.toLowerCase(Locale.ROOT));
     }

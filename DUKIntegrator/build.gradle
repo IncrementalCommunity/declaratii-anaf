@@ -29,7 +29,10 @@ java {
 
 application {
     mainClass = "general.Main"
-    applicationDefaultJvmArgs = ['-Xms512m', '-Xmx1024m']
+    // Signing with a smart card reaches the JDK's PKCS#11 wrapper (pdf.Sign)
+    applicationDefaultJvmArgs = ['-Xms512m', '-Xmx1024m',
+                                 '--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11.wrapper=ALL-UNNAMED',
+                                 '--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11=ALL-UNNAMED']
 }
 
 distributions {

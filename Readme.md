@@ -174,6 +174,37 @@ curl http://localhost:8080/download/f1a355c1
 
 Fiecare versiune se încarcă într-un class loader propriu (toate versiunile unei declarații folosesc aceleași pachete Java, de ex. `d300validator`); interfețele comune `dec.Validation` și `pdf.PdfCreation`, iText și BouncyCastle vin din aplicație. Răspunsul spune declarația și versiunea folosite (`form`, `version`, `validatorVersion`), cum a fost recunoscută declarația (`detected`) și versiunile încercate (`autodetect`). Cel mult `ANAF_AUTODETECT_MAX` versiuni (implicit 60) sunt încercate.
 
+# Interfața web și semnarea
+
+Pagina de pe `/` face ce face DUKIntegrator: validare, PDF (cu ZIP atașat pentru declarațiile care îl cer), opțiunile validatorului, semnare cu certificat calificat și verificarea unui PDF (structură, atașament, semnătură, XML-ul din el, PDF vs. XML). Pentru fiecare declarație arată și ce publică ANAF: PDF-urile inteligente (soft A), arhivele soft J, anexele de validare și schemele XSD, toate din oglindă.
+
+```
+curl http://localhost:8080/forms/D112/options                       # opțiunile validatorului și dacă se atașează ZIP
+curl http://localhost:8080/forms/D300/documents                     # soft A, soft J, anexe, XSD publicate de ANAF
+curl http://localhost:8080/sign/tokens                              # fișierele .cfg ale cardurilor și dacă driverul există
+curl -F file=@D300.xml -F token=gemalto -F pin=**** http://localhost:8080/forms/sign -o d300-semnat.pdf
+curl -F file=@d300.pdf -F token=gemalto -F pin=**** http://localhost:8080/pdf/sign -o d300-semnat.pdf
+curl -F file=@d300-semnat.pdf http://localhost:8080/pdf/check
+```
+
+Semnarea rulează pe calculatorul la care este conectat cardul, adică acolo unde rulează serviciul. Cardurile sunt descrise de fișierele `.cfg` din `DUKIntegrator/config` (sau din `ANAF_SIGN_CONFIG`): `library` este driverul PKCS#11 al cardului (pe Mac o bibliotecă `.dylib` a producătorului; fișierele ANAF au căi Windows și trebuie corectate), `algorithm` poate fi `sunpkcs11` (implicit), `mscapi` (Windows) sau `p12` (atunci `library` este un fișier `.p12` lângă `.cfg`). Dacă pe card sunt mai multe certificate, răspunsul este 409 cu lista lor; se alege cu `certificate` (alias, serie sau o parte din subiect).
+
+## Acces de pe alt calculator
+
+| Variabilă | Implicit | Efect |
+| --- | --- | --- |
+| `HOST` | `127.0.0.1` | `0.0.0.0` ca serviciul să fie accesibil din rețea (de exemplu un card conectat la acest calculator, folosit de pe altul) |
+| `ANAF_TOKEN` | – | apelurile de pe alt calculator trebuie să trimită `Authorization: Bearer <token>`; fără el, semnarea de pe alt calculator este refuzată |
+| `ANAF_TOKEN_SCOPE` | `remote` | `all` cere tokenul și de pe acest calculator (de exemplu în spatele unui reverse proxy local) |
+| `ANAF_TLS_KEYSTORE`, `ANAF_TLS_PASSWORD` | – | HTTPS cu un keystore PKCS#12 sau JKS; fără HTTPS tokenul și PIN-ul trec necriptate prin rețea (serviciul avertizează la pornire; alternativ, tunel SSH sau VPN) |
+| `ANAF_SIGN_CONFIG` | `DUKIntegrator/config` | folderul cu fișierele `.cfg` ale cardurilor |
+
+```
+HOST=0.0.0.0 ANAF_TOKEN=$(openssl rand -hex 24) ANAF_TLS_KEYSTORE=/cale/server.p12 ANAF_TLS_PASSWORD=... build/install/api/bin/api
+```
+
+În pagină, tokenul se introduce la „Acces de pe alt calculator” și rămâne doar în fila browserului.
+
 # Exemplu validare/generare din java
 
 ```

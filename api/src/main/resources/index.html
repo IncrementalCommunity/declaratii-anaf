@@ -3,60 +3,131 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Declarații ANAF: validare și PDF</title>
+<title>DUKIntegrator web: declarații ANAF</title>
 <style>
-  :root { color-scheme: light dark; --line: #8884; --muted: #888; --ok: #2e7d32; --warn: #b26a00; --err: #c62828; }
-  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+  :root { color-scheme: light dark; --line: #8884; --muted: #888; --ok: #2e7d32; --warn: #b26a00; --err: #c62828; --accent: #1565c0; }
+  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 980px; margin: 2rem auto; padding: 0 1rem; }
   h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
-  h2 { font-size: 1.05rem; margin: 2rem 0 .5rem; }
-  p.lead { color: var(--muted); margin: 0 0 1.5rem; }
-  form { display: grid; gap: .75rem; grid-template-columns: 1fr 1fr; align-items: end; }
+  h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
+  p.lead { color: var(--muted); margin: 0 0 1.25rem; }
+  section { border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; margin: 0 0 1rem; }
+  .grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
   label { display: grid; gap: .25rem; font-size: .85rem; color: var(--muted); }
   input, select, button { font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
-  .file { grid-column: 1 / -1; }
-  .actions { grid-column: 1 / -1; display: flex; gap: .5rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
   button { cursor: pointer; }
-  button.primary { background: #1565c0; border-color: #1565c0; color: #fff; }
-  #result { margin-top: 1.25rem; border: 1px solid var(--line); border-radius: 8px; padding: 1rem; display: none; }
-  #result .code { font-weight: 600; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .result { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; display: none; }
+  .code { font-weight: 600; }
   .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
   pre { white-space: pre-wrap; word-break: break-word; margin: .5rem 0 0; font-size: .85rem; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0 0; font-size: .9rem; }
-  dt { color: var(--muted); }
-  dd { margin: 0; }
+  dt { color: var(--muted); } dd { margin: 0; }
   table { border-collapse: collapse; width: 100%; font-size: .9rem; }
-  th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); }
+  th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: 500; }
-  footer { margin-top: 2.5rem; color: var(--muted); font-size: .8rem; }
+  a { color: var(--accent); }
+  .muted { color: var(--muted); font-size: .85rem; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+  .tabs { display: flex; gap: .25rem; margin: 0 0 .75rem; }
+  .tabs button.on { border-color: var(--accent); color: var(--accent); }
+  footer { margin-top: 1.5rem; color: var(--muted); font-size: .8rem; }
 </style>
 </head>
 <body>
-<h1>Declarații ANAF: validare și PDF</h1>
-<p class="lead">Validatoarele și generatoarele PDF publicate de ANAF pentru DUKIntegrator, în toate versiunile. Declarația și versiunea se recunosc din XML dacă nu le alegeți.</p>
+<h1>DUKIntegrator web</h1>
+<p class="lead">Validare, PDF, semnare și verificare PDF pentru declarațiile ANAF, cu validatoarele publicate de ANAF în toate versiunile. Declarația și versiunea se recunosc din XML dacă nu le alegeți.</p>
 
-<form id="form">
-  <label class="file">Fișier XML
-    <input type="file" id="file" accept=".xml,text/xml,application/xml" required>
-  </label>
-  <label>Declarația
-    <select id="decl"><option value="">recunoscută din XML</option></select>
-  </label>
-  <label>Versiunea
-    <select id="version"><option value="">recunoscută din XML</option></select>
-  </label>
-  <div class="actions">
-    <button type="submit" class="primary" data-action="validate">Validează</button>
-    <button type="submit" data-action="pdf">Validează și descarcă PDF</button>
+<details id="access" class="muted" style="margin-bottom:1rem">
+  <summary>Acces de pe alt calculator (token)</summary>
+  <div class="grid" style="margin-top:.5rem">
+    <label>Token (ANAF_TOKEN al serviciului)
+      <input type="password" id="apitoken" autocomplete="off">
+    </label>
   </div>
-</form>
+  <p class="muted">Tokenul rămâne doar în această filă a browserului. De pe calculatorul care rulează serviciul nu este necesar.</p>
+</details>
 
-<div id="result"></div>
+<section>
+  <h2>Declarație XML</h2>
+  <div class="grid">
+    <label style="grid-column:1/-1">Fișier XML
+      <input type="file" id="file" accept=".xml,text/xml,application/xml">
+    </label>
+    <label>Declarația
+      <select id="decl"><option value="">recunoscută din XML</option></select>
+    </label>
+    <label>Versiunea
+      <select id="version"><option value="">recunoscută din XML</option></select>
+    </label>
+    <label id="options-wrap" hidden>Opțiune validare
+      <select id="options"></select>
+    </label>
+    <label id="zip-wrap" hidden>Fișier ZIP atașat
+      <input type="file" id="zip" accept=".zip,application/zip">
+    </label>
+  </div>
+  <div class="actions">
+    <button class="primary" data-run="validate">Validează</button>
+    <button data-run="pdf">Validează și creează PDF</button>
+  </div>
 
-<h2 id="versions-title" hidden></h2>
-<table id="versions" hidden>
-  <thead><tr><th>Versiune</th><th>Publicată</th><th>Fișiere</th><th>Sursă</th></tr></thead>
-  <tbody></tbody>
-</table>
+  <details id="sign-box" style="margin-top:1rem">
+    <summary>Semnare cu certificat calificat (card sau token pe calculatorul serviciului)</summary>
+    <div class="grid" style="margin-top:.6rem">
+      <label>Card / token
+        <select id="token"></select>
+      </label>
+      <label>PIN
+        <input type="password" id="pin" autocomplete="off">
+      </label>
+      <label>Certificat (dacă pe card sunt mai multe)
+        <select id="certificate"><option value="">singurul de pe card</option></select>
+      </label>
+    </div>
+    <p class="muted" id="token-note"></p>
+    <div class="actions">
+      <button class="primary" data-run="sign">Validează, creează PDF și semnează</button>
+    </div>
+  </details>
+  <div class="result" id="result"></div>
+</section>
+
+<section>
+  <h2>Verificare PDF</h2>
+  <p class="muted">Verifică structura, atașamentul și semnătura unui PDF, extrage XML-ul din el, îl validează și compară datele din PDF cu cele din XML (ca în DUKIntegrator).</p>
+  <div class="grid">
+    <label>Fișier PDF
+      <input type="file" id="pdffile" accept=".pdf,application/pdf">
+    </label>
+  </div>
+  <div class="actions">
+    <button class="primary" id="check">Verifică PDF</button>
+    <button id="signpdf">Semnează acest PDF</button>
+  </div>
+  <div class="result" id="pdfresult"></div>
+</section>
+
+<section id="form-info" hidden>
+  <h2 id="form-title"></h2>
+  <div class="tabs">
+    <button class="on" data-tab="docs">Publicate de ANAF</button>
+    <button data-tab="versions">Validatoare</button>
+  </div>
+  <table id="docs"><thead><tr><th>Fișier</th><th>Tip</th><th>Publicat</th></tr></thead><tbody></tbody></table>
+  <table id="versions" hidden><thead><tr><th>Versiune</th><th>Publicată</th><th>Fișiere</th></tr></thead><tbody></tbody></table>
+</section>
+
+<section>
+  <h2>Documentația DUKIntegrator</h2>
+  <p class="muted">
+    <a class="file" data-href="anaf/static/10/Anaf/update5/documentatie_6/Instructiuni.txt" href="#">Instrucțiuni</a> ·
+    <a class="file" data-href="anaf/static/10/Anaf/update5/documentatie_6/DUKIntegratorIstoriaVersiunilor.txt" href="#">Istoria versiunilor DUKIntegrator</a> ·
+    <a class="file" data-href="anaf/static/10/Anaf/update5/documentatie_6/IntrebariFrecvente.rtf" href="#">Întrebări frecvente (RTF)</a> ·
+    <a class="file" data-href="anaf/static/10/Anaf/update5/zz9/ajutor.chm" href="#">Ajutor (CHM)</a> ·
+    <a class="file" data-href="anaf/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm" href="#">Pagina declarațiilor (copie)</a>
+  </p>
+</section>
 
 <footer id="health"></footer>
 
@@ -65,28 +136,98 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  let action = "validate";
+  const day = (d) => d ? new Date(d).toISOString().slice(0, 10) : "";
+  const KIND = { softA: "soft A (PDF inteligent)", softJ: "soft J (validator)", anexa: "anexă / validări", schema: "schemă XSD", other: "alt fișier" };
 
-  fetch("forms").then((r) => r.json()).then((forms) => {
-    for (const f of forms) {
-      const o = document.createElement("option");
-      o.value = f.form;
-      o.textContent = f.form + " (" + f.versions + " versiuni)";
-      $("decl").appendChild(o);
-    }
+  $("apitoken").value = sessionStorage.getItem("anafToken") || "";
+  $("apitoken").addEventListener("change", () => { sessionStorage.setItem("anafToken", $("apitoken").value.trim()); load(); });
+
+  function api(url, opts) {
+    opts = opts || {};
+    const t = sessionStorage.getItem("anafToken");
+    if (t) opts.headers = Object.assign({}, opts.headers, { Authorization: "Bearer " + t });
+    return fetch(url, opts).then((r) => {
+      if (r.status === 401) { $("access").open = true; }
+      return r;
+    });
+  }
+
+  function download(blob, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+
+  // Mirror files go through api() so the token is sent too.
+  document.addEventListener("click", async (e) => {
+    const a = e.target.closest("a.file");
+    if (!a) return;
+    e.preventDefault();
+    const r = await api(a.dataset.href);
+    if (!r.ok) { alert("Fișierul nu poate fi descărcat (" + r.status + ")"); return; }
+    const blob = await r.blob();
+    if (/\.(txt|xsd|xml|htm|html|pdf)$/i.test(a.dataset.href)) window.open(URL.createObjectURL(blob), "_blank");
+    else download(blob, a.dataset.href.split("/").pop());
   });
-  fetch("health").then((r) => r.json()).then((h) => {
-    $("health").textContent = h.forms + " declarații, " + h.versions + " versiuni, " + h.files +
-      " fișiere în oglinda static.anaf.ro; ultima sincronizare " + h.synced + ".";
-  });
+
+  function load() {
+    api("forms").then((r) => r.ok ? r.json() : []).then((forms) => {
+      const sel = $("decl");
+      const keep = sel.value;
+      sel.innerHTML = '<option value="">recunoscută din XML</option>';
+      for (const f of forms) {
+        const o = document.createElement("option");
+        o.value = f.form;
+        o.textContent = f.form + " (" + f.versions + (f.versions === 1 ? " versiune)" : " versiuni)");
+        sel.appendChild(o);
+      }
+      sel.value = keep;
+    });
+    api("health").then((r) => r.ok ? r.json() : null).then((h) => {
+      if (h) $("health").textContent = h.forms + " declarații, " + h.versions + " versiuni de validator, " + h.files +
+        " fișiere în oglinda static.anaf.ro; ultima sincronizare " + h.synced + ".";
+    });
+    api("sign/tokens").then((r) => r.ok ? r.json() : null).then((t) => {
+      const sel = $("token");
+      sel.innerHTML = "";
+      if (!t) { $("token-note").textContent = "Semnarea nu este disponibilă de aici (lipsește tokenul de acces)."; return; }
+      let found = 0;
+      for (const k of t.tokens) {
+        const o = document.createElement("option");
+        o.value = k.token;
+        o.textContent = k.token + (k.driverFound ? "" : " (driver lipsă)");
+        if (k.driverFound) found++;
+        sel.appendChild(o);
+      }
+      const first = t.tokens.find((k) => k.driverFound);
+      if (first) sel.value = first.token;
+      $("token-note").textContent = found
+        ? "Configurările cardurilor sunt în " + t.configFolder + "."
+        : "Niciun driver de card nu este instalat la calea din fișierele .cfg din " + t.configFolder +
+          ". Corectați „library” în fișierul cardului (pe Mac, calea către biblioteca .dylib a producătorului).";
+    });
+  }
+  load();
+
+  for (const b of document.querySelectorAll(".tabs button")) {
+    b.addEventListener("click", () => {
+      for (const x of document.querySelectorAll(".tabs button")) x.classList.toggle("on", x === b);
+      $("docs").hidden = b.dataset.tab !== "docs";
+      $("versions").hidden = b.dataset.tab !== "versions";
+    });
+  }
 
   $("decl").addEventListener("change", () => {
     const form = $("decl").value;
     const sel = $("version");
     sel.innerHTML = '<option value="">recunoscută din XML</option>';
-    $("versions").hidden = $("versions-title").hidden = !form;
+    $("form-info").hidden = !form;
+    loadOptions();
     if (!form) return;
-    fetch("forms/" + encodeURIComponent(form) + "/versions").then((r) => r.json()).then((versions) => {
+    $("form-title").textContent = "Declarația " + form;
+    api("forms/" + encodeURIComponent(form) + "/versions").then((r) => r.json()).then((versions) => {
       const latest = document.createElement("option");
       latest.value = "latest";
       latest.textContent = "cea din manifestul curent";
@@ -97,64 +238,148 @@
         o.value = v.version;
         o.textContent = v.version + (v.current ? " (curentă)" : "");
         sel.appendChild(o);
-        const files = '<a href="' + esc(v.validator.slice(1)) + '">validator</a>' +
-          (v.pdf ? ' · <a href="' + esc(v.pdf.slice(1)) + '">PDF</a>' : "");
-        rows.push("<tr><td>" + esc(v.version) + (v.current ? " <b>curentă</b>" : "") + "</td><td>" +
-          esc(v.lastModified ? new Date(v.lastModified).toISOString().slice(0, 10) : "") + "</td><td>" + files +
-          "</td><td>" + esc(v.source) + "</td></tr>");
+        const folder = v.validator.slice(1, v.validator.lastIndexOf("/") + 1);
+        const files = '<a class="file" href="#" data-href="' + esc(v.validator.slice(1)) + '">validator</a>' +
+          (v.pdf ? ' · <a class="file" href="#" data-href="' + esc(v.pdf.slice(1)) + '">PDF</a>' : "") +
+          (v.source === "anaf" ? ' · <a class="file" href="#" data-href="' + esc(folder + v.form + "IstoriaVersiunilor.txt") + '">istoric</a>' : "");
+        rows.push("<tr><td>" + esc(v.version) + (v.current ? " <b>curentă</b>" : "") + "</td><td>" + esc(day(v.lastModified)) +
+          "</td><td>" + files + "</td></tr>");
       }
-      $("versions-title").textContent = "Versiunile " + form;
       $("versions").querySelector("tbody").innerHTML = rows.join("");
     });
+    api("forms/" + encodeURIComponent(form) + "/documents").then((r) => r.json()).then((docs) => {
+      $("docs").querySelector("tbody").innerHTML = docs.length ? docs.map((d) =>
+        '<tr><td><a class="file" href="#" data-href="' + esc(d.path.slice(1)) + '">' + esc(d.name) + "</a>" +
+        (d.labels ? ' <span class="muted">' + esc(d.labels.join(", ")) + "</span>" : "") + "</td><td>" + esc(KIND[d.kind]) +
+        "</td><td>" + esc(day(d.lastModified)) + "</td></tr>").join("")
+        : '<tr><td colspan="3" class="muted">Niciun fișier cu numele acestei declarații pe paginile ANAF.</td></tr>';
+    });
   });
+  $("version").addEventListener("change", loadOptions);
 
-  for (const b of document.querySelectorAll("button[data-action]")) {
-    b.addEventListener("click", () => { action = b.dataset.action; });
+  function loadOptions() {
+    const form = $("decl").value;
+    $("options-wrap").hidden = $("zip-wrap").hidden = true;
+    $("options").innerHTML = "";
+    if (!form) return;
+    const v = $("version").value;
+    api("forms/" + encodeURIComponent(form) + "/options" + (v ? "?version=" + encodeURIComponent(v) : "")).then((r) => r.json()).then((o) => {
+      if (o.options && o.options.length) {
+        for (const x of o.options) {
+          const opt = document.createElement("option");
+          opt.value = x.value;
+          opt.textContent = x.name;
+          opt.title = x.comments || "";
+          $("options").appendChild(opt);
+        }
+        $("options-wrap").hidden = false;
+      }
+      $("zip-wrap").hidden = !o.zip || o.zip === "not-allowed";
+    });
   }
 
-  $("form").addEventListener("submit", async (e) => {
-    e.preventDefault();
+  function query() {
+    const p = new URLSearchParams();
+    if ($("decl").value) p.set("form", $("decl").value);
+    if ($("version").value) p.set("version", $("version").value);
+    if (!$("options-wrap").hidden && $("options").value !== "") p.set("options", $("options").value);
+    return p.toString() ? "?" + p : "";
+  }
+
+  for (const b of document.querySelectorAll("button[data-run]")) {
+    b.addEventListener("click", () => run(b.dataset.run));
+  }
+
+  async function run(action) {
     const file = $("file").files[0];
-    if (!file) return;
-    const params = new URLSearchParams();
-    if ($("decl").value) params.set("form", $("decl").value);
-    if ($("version").value) params.set("version", $("version").value);
-    const body = new FormData();
-    body.append("file", file);
     const box = $("result");
     box.style.display = "block";
-    box.textContent = "Se validează…";
+    if (!file) { box.innerHTML = '<span class="err">Alegeți fișierul XML.</span>'; return; }
+    const body = new FormData();
+    body.append("file", file);
+    if (!$("zip-wrap").hidden && $("zip").files[0]) body.append("zip", $("zip").files[0]);
+    if (action === "sign") {
+      if (!$("pin").value) { box.innerHTML = '<span class="err">Introduceți PIN-ul.</span>'; return; }
+      body.append("token", $("token").value);
+      body.append("pin", $("pin").value);
+      if ($("certificate").value) body.append("certificate", $("certificate").value);
+    }
+    box.textContent = action === "sign" ? "Se validează, se creează PDF-ul și se semnează…" : "Se validează…";
     try {
-      const r = await fetch("forms/" + action + (params.toString() ? "?" + params : ""), { method: "POST", body });
-      if ((r.headers.get("Content-Type") || "").startsWith("application/pdf")) {
-        const blob = await r.blob();
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = (r.headers.get("X-Form") || "declaratie").toLowerCase() + ".pdf";
-        a.click();
-        show({ resultCode: Number(r.headers.get("X-Result-Code")), form: r.headers.get("X-Form"),
-               version: r.headers.get("X-Form-Version"), message: "PDF generat și descărcat.",
-               detected: { by: r.headers.get("X-Detected-By") } });
-      } else {
-        show(await r.json());
-      }
+      const r = await api("forms/" + action + query(), { method: "POST", body });
+      await answer(r, box, (r.headers.get("X-Form") || "declaratie").toLowerCase() + (action === "sign" ? "-semnat.pdf" : ".pdf"));
+      if (action === "sign") $("pin").value = "";
     } catch (err) {
       box.innerHTML = '<span class="err">Eroare: ' + esc(err.message) + "</span>";
     }
-  });
+  }
 
-  function show(d) {
+  async function answer(r, box, fileName) {
+    if ((r.headers.get("Content-Type") || "").startsWith("application/pdf")) {
+      download(await r.blob(), fileName);
+      show(box, { resultCode: Number(r.headers.get("X-Result-Code") || 0), form: r.headers.get("X-Form"),
+        version: r.headers.get("X-Form-Version"), message: "PDF descărcat: " + fileName,
+        detected: { by: r.headers.get("X-Detected-By") } });
+      return;
+    }
+    const d = await r.json();
+    if (r.status === 409 && d.certificates) {
+      const sel = $("certificate");
+      sel.innerHTML = "";
+      for (const c of d.certificates) {
+        const o = document.createElement("option");
+        o.value = c.serial;
+        o.textContent = c.subject + " (expiră " + day(c.notAfter) + ")";
+        sel.appendChild(o);
+      }
+      $("sign-box").open = true;
+    }
+    show(box, d);
+  }
+
+  function show(box, d) {
     const c = d.resultCode;
     const cls = c === 0 ? "ok" : c > 0 ? "warn" : "err";
-    const label = c === 0 ? "valid" : c > 0 ? "valid, cu atenționări" : "erori";
+    const label = c === 0 ? "fără erori" : c > 0 ? "cu atenționări" : "erori";
     let dl = "";
     if (d.form) dl += "<dt>Declarația</dt><dd>" + esc(d.form) + (d.detected && d.detected.by ? " (" + esc(d.detected.by) + ")" : "") + "</dd>";
     if (d.version) dl += "<dt>Versiunea</dt><dd>" + esc(d.version) + (d.validatorVersion ? " · validator " + esc(d.validatorVersion) : "") + (d.pdfVersion ? " · PDF " + esc(d.pdfVersion) : "") + "</dd>";
     if (d.autodetect) dl += "<dt>Încercate</dt><dd>" + d.autodetect.tried.map((t) => esc(t.version) + " → " + esc(t.resultCode)).join(", ") + "</dd>";
-    if (d.detected && d.detected.namespace) dl += "<dt>Namespace</dt><dd>" + esc(d.detected.namespace) + "</dd>";
-    $("result").innerHTML = '<div class="code ' + cls + '">Cod ' + esc(c) + ": " + label + "</div>" +
+    if (d.signature) dl += "<dt>Semnătură</dt><dd>" + esc(d.signature) + (d.signatureMessage ? ": " + esc(d.signatureMessage) : "") + "</dd>";
+    if (d.universalCode !== undefined) dl += "<dt>Date PDF</dt><dd>" + esc(d.universalCode) + " · " + esc(d.luna) + "/" + esc(d.an) + " · CIF " + esc(d.cif) + " · total " + esc(d.totalPlata) + "</dd>";
+    if (d.certificates) dl += "<dt>Certificate</dt><dd>" + d.certificates.map((x) => esc(x.subject)).join("<br>") + "</dd>";
+    box.innerHTML = '<div class="code ' + cls + '">Cod ' + esc(c) + ": " + label + "</div>" +
       (dl ? "<dl>" + dl + "</dl>" : "") + "<pre>" + esc(d.message) + "</pre>";
   }
+
+  $("check").addEventListener("click", async () => {
+    const f = $("pdffile").files[0];
+    const box = $("pdfresult");
+    box.style.display = "block";
+    if (!f) { box.innerHTML = '<span class="err">Alegeți PDF-ul.</span>'; return; }
+    const body = new FormData();
+    body.append("file", f);
+    box.textContent = "Se verifică…";
+    const r = await api("pdf/check" + ($("decl").value ? "?form=" + encodeURIComponent($("decl").value) : ""), { method: "POST", body });
+    show(box, await r.json());
+  });
+
+  $("signpdf").addEventListener("click", async () => {
+    const f = $("pdffile").files[0];
+    const box = $("pdfresult");
+    box.style.display = "block";
+    if (!f) { box.innerHTML = '<span class="err">Alegeți PDF-ul.</span>'; return; }
+    if (!$("pin").value) { $("sign-box").open = true; box.innerHTML = '<span class="err">Alegeți cardul și introduceți PIN-ul mai sus.</span>'; return; }
+    const body = new FormData();
+    body.append("file", f);
+    body.append("token", $("token").value);
+    body.append("pin", $("pin").value);
+    if ($("certificate").value) body.append("certificate", $("certificate").value);
+    box.textContent = "Se semnează…";
+    const r = await api("pdf/sign", { method: "POST", body });
+    await answer(r, box, f.name.replace(/\.pdf$/i, "") + "-semnat.pdf");
+    $("pin").value = "";
+  });
 })();
 </script>
 </body>

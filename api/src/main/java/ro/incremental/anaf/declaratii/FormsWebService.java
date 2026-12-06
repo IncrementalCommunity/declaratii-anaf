@@ -80,8 +80,8 @@ public class FormsWebService {
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
     public Response validateUploadDetect(@QueryParam("form") String form, @QueryParam("version") String version,
-                                         @FormDataParam("file") InputStream file) {
-        return run(form, version, file, false);
+                                         @QueryParam("options") String options, @FormDataParam("file") InputStream file) {
+        return run(form, version, file, false, null, options);
     }
 
     @POST
@@ -97,8 +97,9 @@ public class FormsWebService {
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces({"application/pdf", MediaType.APPLICATION_JSON})
     public Response pdfUploadDetect(@QueryParam("form") String form, @QueryParam("version") String version,
-                                    @FormDataParam("file") InputStream file) {
-        return run(form, version, file, true);
+                                    @QueryParam("options") String options, @FormDataParam("file") InputStream file,
+                                    @FormDataParam("zip") InputStream zip) {
+        return run(form, version, file, true, zip, options);
     }
 
     @POST
@@ -114,8 +115,8 @@ public class FormsWebService {
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
     public Response validateUpload(@PathParam("form") String form, @QueryParam("version") String version,
-                                   @FormDataParam("file") InputStream file) {
-        return run(form, version, file, false);
+                                   @QueryParam("options") String options, @FormDataParam("file") InputStream file) {
+        return run(form, version, file, false, null, options);
     }
 
     @POST
@@ -131,8 +132,9 @@ public class FormsWebService {
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces({"application/pdf", MediaType.APPLICATION_JSON})
     public Response pdfUpload(@PathParam("form") String form, @QueryParam("version") String version,
-                              @FormDataParam("file") InputStream file) {
-        return run(form, version, file, true);
+                              @QueryParam("options") String options, @FormDataParam("file") InputStream file,
+                              @FormDataParam("zip") InputStream zip) {
+        return run(form, version, file, true, zip, options);
     }
 
     @POST
@@ -141,6 +143,14 @@ public class FormsWebService {
     @Produces({"application/pdf", MediaType.APPLICATION_JSON})
     public Response pdfBody(@PathParam("form") String form, @QueryParam("version") String version, InputStream body) {
         return run(form, version, body, true);
+    }
+
+    @GET
+    @Path("/forms/{form}/documents")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response documents(@PathParam("form") String form) {
+        if (FormRegistry.get().versions(form).isEmpty()) return error(404, "Formular necunoscut: " + form);
+        return Response.ok(FormRegistry.get().documents(form).toString(), MediaType.APPLICATION_JSON).build();
     }
 
     @GET
@@ -168,14 +178,71 @@ public class FormsWebService {
     private static final int TIP_DECLARATIE_NECUNOSCUT = -8;
 
     private Response run(String formParam, String versionParam, InputStream in, boolean wantPdf) {
+        return run(formParam, versionParam, in, wantPdf, null, null);
+    }
+
+    private Response run(String formParam, String versionParam, InputStream in, boolean wantPdf, InputStream zip, String options) {
         if (in == null) return error(400, "Lipseste fisierul XML");
-        String xml;
+        java.io.File zipFile = null;
         try {
-            xml = read(in);
+            String xml = read(in);
+            zipFile = saveTemp(zip, ".zip");
+            Prepared p = prepare(formParam, versionParam, xml, wantPdf, zipFile, options);
+            if (p.error != null) return p.error;
+            try {
+                Result r = p.chosen.result;
+                if (wantPdf && r.pdfFile != null && r.pdfFile.isFile()) {
+                    byte[] pdf = java.nio.file.Files.readAllBytes(r.pdfFile.toPath());
+                    return pdfResponse(pdf, p, p.chosen.version.form.toLowerCase(Locale.ROOT) + ".pdf");
+                }
+                if (wantPdf && p.chosen.version.pdfJar == null && r.resultCode >= 0) {
+                    p.out.put("message", r.message + "Versiunea " + p.chosen.version.id + " nu are generator PDF in oglinda");
+                }
+                return json(wantPdf ? 422 : 200, p.out);
+            } finally {
+                p.chosen.result.cleanup();
+            }
         } catch (IOException e) {
-            return error(400, "Fisierul XML nu poate fi citit: " + e.getMessage());
+            return error(400, "Fisierul nu poate fi citit: " + e.getMessage());
+        } finally {
+            if (zipFile != null) zipFile.delete();
         }
+    }
+
+    static Response pdfResponse(byte[] pdf, Prepared p, String fileName) {
+        return Response.ok(pdf, "application/pdf")
+                .header("Content-Disposition", "attachment; filename=\"" + fileName + "\"")
+                .header("X-Form", p.chosen.version.form)
+                .header("X-Form-Version", p.chosen.version.id)
+                .header("X-Detected-By", p.out.optJSONObject("detected") == null ? "" : p.out.getJSONObject("detected").optString("by"))
+                .header("X-Result-Code", p.chosen.result.resultCode)
+                .build();
+    }
+
+    /** The outcome of validating (and, with wantPdf, making the PDF of) one XML. */
+    static final class Prepared {
+        Response error;      // set when nothing could be run
+        Attempt chosen;      // the version used; its result's files are the caller's to clean up
+        JSONObject out;      // the JSON answer
+    }
+
+    /**
+     * Picks the form (given, or read from the XML) and the version (given, or the first that accepts the file),
+     * validates the XML and, with wantPdf, makes the PDF. zipFile (or null) is attached to the PDF; options is the
+     * validator option mask (see GET /forms/{form}/options), or null for the validator's default.
+     */
+    static Prepared prepare(String formParam, String versionParam, String xml, boolean wantPdf, java.io.File zipFile, String options) {
+        Prepared p = new Prepared();
         FormRegistry registry = FormRegistry.get();
+        Long optionMask = null;
+        if (!blank(options)) {
+            try {
+                optionMask = Long.parseLong(options.trim());
+            } catch (NumberFormatException e) {
+                p.error = error(400, "options trebuie sa fie un numar (vezi /forms/{form}/options)");
+                return p;
+            }
+        }
 
         // 1. The form: as given, else read from the XML.
         JSONObject detected = new JSONObject();
@@ -189,7 +256,8 @@ public class FormsWebService {
                 o.put("resultCode", Result.UNKNOWN_ERROR);
                 o.put("message", "Nu am recunoscut declaratia din XML; trimiteti parametrul form");
                 o.put("detected", detected);
-                return json(422, o);
+                p.error = json(422, o);
+                return p;
             }
             form = d.form;
             detected.put("form", d.form);
@@ -198,7 +266,10 @@ public class FormsWebService {
             detected.put("form", form.toUpperCase(Locale.ROOT));
             detected.put("by", "parameter");
         }
-        if (registry.versions(form).isEmpty()) return error(404, "Formular necunoscut: " + form);
+        if (registry.versions(form).isEmpty()) {
+            p.error = error(404, "Formular necunoscut: " + form);
+            return p;
+        }
 
         // 2. The version: as given, else the first that accepts the file.
         List<FormRegistry.Version> candidates;
@@ -208,17 +279,22 @@ public class FormsWebService {
             if (candidates.size() > AUTODETECT_MAX) candidates = candidates.subList(0, AUTODETECT_MAX);
         } else {
             FormRegistry.Version v = registry.find(form, versionParam.trim());
-            if (v == null) return error(404, "Versiune necunoscuta pentru " + form.toUpperCase(Locale.ROOT) + ": " + versionParam);
+            if (v == null) {
+                p.error = error(404, "Versiune necunoscuta pentru " + form.toUpperCase(Locale.ROOT) + ": " + versionParam);
+                return p;
+            }
             candidates = java.util.Collections.singletonList(v);
         }
         if (wantPdf && !auto && candidates.get(0).pdfJar == null) {
-            return error(404, "Versiunea " + candidates.get(0).id + " nu are generator PDF in oglinda");
+            p.error = error(404, "Versiunea " + candidates.get(0).id + " nu are generator PDF in oglinda");
+            return p;
         }
 
+        String zipPath = zipFile == null ? null : zipFile.getAbsolutePath();
         JSONArray tried = new JSONArray();
         Attempt chosen = null, first = null;
         for (FormRegistry.Version v : candidates) {
-            Attempt a = attempt(registry, v, xml, wantPdf, auto);
+            Attempt a = attempt(registry, v, xml, wantPdf, auto, zipPath, optionMask);
             JSONObject t = new JSONObject();
             t.put("version", v.id);
             t.put("resultCode", a.result.resultCode);
@@ -235,46 +311,75 @@ public class FormsWebService {
         if (chosen == null) chosen = first;
         else if (first != chosen) first.result.cleanup();
 
-        try {
-            JSONObject out = new JSONObject();
-            out.put("form", chosen.version.form);
-            out.put("version", chosen.version.id);
-            if (chosen.validatorVersion != null) out.put("validatorVersion", chosen.validatorVersion);
-            if (chosen.pdfVersion != null) out.put("pdfVersion", chosen.pdfVersion);
-            out.put("resultCode", chosen.result.resultCode);
-            out.put("message", chosen.result.message);
-            out.put("detected", detected);
-            if (auto) {
-                JSONObject ad = new JSONObject();
-                ad.put("accepted", accepted);
-                ad.put("tried", tried);
-                if (!accepted) ad.put("note", "Nicio versiune nu a acceptat fisierul; rezultatul este al versiunii curente");
-                out.put("autodetect", ad);
-            }
-
-            Result r = chosen.result;
-            if (wantPdf && r.pdfFile != null && r.pdfFile.isFile()) {
-                byte[] pdf = java.nio.file.Files.readAllBytes(r.pdfFile.toPath());
-                return Response.ok(pdf, "application/pdf")
-                        .header("Content-Disposition", "attachment; filename=\"" + chosen.version.form.toLowerCase(Locale.ROOT) + ".pdf\"")
-                        .header("X-Form", chosen.version.form)
-                        .header("X-Form-Version", chosen.version.id)
-                        .header("X-Detected-By", detected.optString("by"))
-                        .header("X-Result-Code", r.resultCode)
-                        .build();
-            }
-            if (wantPdf && chosen.version.pdfJar == null && r.resultCode >= 0) {
-                out.put("message", r.message + "Versiunea " + chosen.version.id + " nu are generator PDF in oglinda");
-            }
-            return json(wantPdf ? 422 : 200, out);
-        } catch (IOException e) {
-            return error(500, e.getMessage());
-        } finally {
-            chosen.result.cleanup();
+        JSONObject out = new JSONObject();
+        out.put("form", chosen.version.form);
+        out.put("version", chosen.version.id);
+        if (chosen.validatorVersion != null) out.put("validatorVersion", chosen.validatorVersion);
+        if (chosen.pdfVersion != null) out.put("pdfVersion", chosen.pdfVersion);
+        if (optionMask != null) out.put("options", optionMask);
+        out.put("resultCode", chosen.result.resultCode);
+        out.put("message", chosen.result.message);
+        out.put("detected", detected);
+        if (auto) {
+            JSONObject ad = new JSONObject();
+            ad.put("accepted", accepted);
+            ad.put("tried", tried);
+            if (!accepted) ad.put("note", "Nicio versiune nu a acceptat fisierul; rezultatul este al versiunii curente");
+            out.put("autodetect", ad);
         }
+        p.chosen = chosen;
+        p.out = out;
+        return p;
     }
 
-    private static final class Attempt {
+    /** The validator options of a form version (for example warnings instead of some errors) and whether it takes a ZIP. */
+    @GET
+    @Path("/forms/{form}/options")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response options(@PathParam("form") String form, @QueryParam("version") String version) {
+        FormRegistry registry = FormRegistry.get();
+        FormRegistry.Version v = registry.find(form, blank(version) ? "latest" : version);
+        if (v == null) return error(404, "Formular sau versiune necunoscuta: " + form + " " + version);
+        JSONObject out = new JSONObject();
+        out.put("form", v.form);
+        out.put("version", v.id);
+        JSONArray list = new JSONArray();
+        try {
+            FormRegistry.Loaded loaded = registry.load(v);
+            dec.Options[] opts = loaded.newValidator().getOptions();
+            if (opts != null) {
+                for (dec.Options o : opts) {
+                    JSONObject j = new JSONObject();
+                    j.put("value", o._options);
+                    j.put("name", o._name);
+                    if (o._comments != null) j.put("comments", o._comments);
+                    list.put(j);
+                }
+            }
+            PdfCreation creator = loaded.newPdfCreator();
+            if (creator != null) {
+                int zip = creator.getZipOption();
+                out.put("zip", zip < 0 ? "not-allowed" : zip == 0 ? "optional" : "required");
+            }
+        } catch (Throwable e) {
+            return error(500, e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+        out.put("options", list);
+        return json(200, out);
+    }
+
+    static java.io.File saveTemp(InputStream in, String suffix) throws IOException {
+        if (in == null) return null;
+        java.io.File f = java.io.File.createTempFile("anaf", suffix);
+        java.nio.file.Files.copy(in, f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        if (f.length() == 0) {
+            f.delete();
+            return null;
+        }
+        return f;
+    }
+
+    static final class Attempt {
         FormRegistry.Version version;
         Result result;
         String validatorVersion, pdfVersion;
@@ -287,7 +392,8 @@ public class FormsWebService {
         return !a.failed && c > PERIOADA_RAPORTARE_ERONATA && c != TIP_DECLARATIE_NECUNOSCUT;
     }
 
-    private static Attempt attempt(FormRegistry registry, FormRegistry.Version v, String xml, boolean wantPdf, boolean auto) {
+    private static Attempt attempt(FormRegistry registry, FormRegistry.Version v, String xml, boolean wantPdf, boolean auto,
+                                   String zipPath, Long optionMask) {
         Attempt a = new Attempt();
         a.version = v;
         // While trying versions, a version is opened only for this request; the one used is kept open.
@@ -297,7 +403,8 @@ public class FormsWebService {
             PdfCreation creator = wantPdf ? loaded.newPdfCreator() : null;
             try { a.validatorVersion = validator.getLastVersion(); } catch (Throwable ignored) { }
             try { if (creator != null) a.pdfVersion = creator.getLastVersion(); } catch (Throwable ignored) { }
-            a.result = Result.fromXml(xml, v.form.toLowerCase(Locale.ROOT), validator, creator);
+            if (optionMask != null) validator.useOptions(optionMask);
+            a.result = Result.fromXml(xml, v.form.toLowerCase(Locale.ROOT), validator, creator, zipPath);
             a.failed = a.result.resultCode == Result.UNKNOWN_ERROR && a.result.pdfFile == null;
         } catch (Throwable e) {
             a.result = new Result(e.getClass().getSimpleName() + ": " + e.getMessage(), Result.UNKNOWN_ERROR);
@@ -311,7 +418,7 @@ public class FormsWebService {
         return a;
     }
 
-    private static boolean blank(String s) {
+    static boolean blank(String s) {
         return s == null || s.trim().isEmpty();
     }
 
@@ -323,7 +430,7 @@ public class FormsWebService {
         }
     }
 
-    private static String read(InputStream in) throws IOException {
+    static String read(InputStream in) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[65536];
         int n;
@@ -331,11 +438,11 @@ public class FormsWebService {
         return out.toString(StandardCharsets.UTF_8.name());
     }
 
-    private static Response json(int status, JSONObject body) {
+    static Response json(int status, JSONObject body) {
         return Response.status(status).entity(body.toString()).type(MediaType.APPLICATION_JSON).build();
     }
 
-    private static Response error(int status, String message) {
+    static Response error(int status, String message) {
         JSONObject o = new JSONObject();
         o.put("resultCode", Result.UNKNOWN_ERROR);
         o.put("message", message);

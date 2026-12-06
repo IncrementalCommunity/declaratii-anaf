@@ -317,6 +317,9 @@ public class Sign
             }
             catch(Throwable t)
             {
+                // declaratii-anaf: when the driver file is there but the JDK's internal PKCS11 wrapper cannot be
+                // reached (newer Java without --add-exports), let SunPKCS11 pick the first slot itself.
+                if(new File(_library).isFile() == false)
                 return "eroare acces driver: " + _library + " (Corectati parametrul library din fisierul dist\\config\\SMART_CARD.cfg astfel incat sa indice calea reala pe calculatorul dumneavoastra catre driverul corespunzator SMART_CARD-ului folosit)" + newLine + "       (" + t + ")";
             }
         }
@@ -327,8 +330,7 @@ public class Sign
             ByteArrayInputStream configStream = new ByteArrayInputStream(pkcs11configBytes);
             //blocaj cu driverul aladdin 2013-06-06:
 //            _etpkcs11 = new sun.security.pkcs11.SunPKCS11(configStream);
-            Constructor ct = Class.forName("sun.security.pkcs11.SunPKCS11").getConstructor(InputStream.class);
-            _etpkcs11 = (Provider) ct.newInstance(configStream);
+            _etpkcs11 = pkcs11Provider(_pkcs11config, configStream);
             Security.addProvider(_etpkcs11);
             // get user PIN
             pin = new KeyStore.PasswordProtection(inputPin.toCharArray());
@@ -450,6 +452,30 @@ public class Sign
             return ex.toString();
         }
         return null;
+    }
+
+    /**
+     * The PKCS#11 provider for this configuration. Java 9 and later removed the SunPKCS11(InputStream)
+     * constructor: the configuration is given inline ("--" + text) to the SunPKCS11 provider's configure().
+     * Java 8 and earlier keep the original constructor. (declaratii-anaf; not in ANAF's source.)
+     */
+    private static Provider pkcs11Provider(String config, InputStream configStream) throws Exception
+    {
+        Provider base = Security.getProvider("SunPKCS11");
+        if(base != null)
+        {
+            try
+            {
+                Method configure = Provider.class.getMethod("configure", String.class);
+                return (Provider) configure.invoke(base, "--" + config);
+            }
+            catch(NoSuchMethodException ex)
+            {
+                // Java 8: no Provider.configure
+            }
+        }
+        Constructor ct = Class.forName("sun.security.pkcs11.SunPKCS11").getConstructor(InputStream.class);
+        return (Provider) ct.newInstance(configStream);
     }
 
     private String analizaEroare(Throwable ex)
