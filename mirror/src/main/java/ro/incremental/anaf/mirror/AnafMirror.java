@@ -173,12 +173,15 @@ public final class AnafMirror {
         for (String p : KNOWN_UNLINKED) want(p, "known-unlinked", null);
 
         // 2. Declaration pages, crawled from the index, and every file they link.
+        System.out.println("ANAF mirror: crawling the declaration pages");
         crawlPages();
 
         // 3. Everything the manifests and pages list.
+        System.out.println("ANAF mirror: fetching what the manifests and pages list");
         runAll(entries.values().stream().filter(e -> e.wanted)
                 .map(e -> (Job) () -> fetch(e.path, null, null, mustRefresh(e), false)).toList());
 
+        System.out.println("ANAF mirror: fetching catalog files missing from lib/");
         // 3b. Whatever the catalog holds that is not in lib/ yet (a fresh clone, or a runner without the last mirror
         // image): fetched again from the address the catalog records.
         runAll(entries.values().stream().filter(e -> "ok".equals(e.status) && !new File(lib, e.path).exists())
@@ -196,8 +199,14 @@ public final class AnafMirror {
     }
 
     public int verify() throws Exception {
-        int bad = 0;
+        int bad = 0, n = 0;
+        long last = System.currentTimeMillis();
         for (Entry e : entries.values()) {
+            n++;
+            if (System.currentTimeMillis() - last > 20_000) {
+                last = System.currentTimeMillis();
+                System.out.println("ANAF mirror verify: " + n + "/" + entries.size() + " files, " + bad + " bad so far");
+            }
             if ("missing".equals(e.status)) continue;
             File f = new File(lib, e.path);
             if (!f.exists()) {
@@ -556,8 +565,10 @@ public final class AnafMirror {
                     if (target.exists()) {
                         keepHistory(known, target);
                         changed.incrementAndGet();
+                        System.out.println("  ~ " + path + " (" + kb(tmp.toFile().length()) + ", changed; old copy kept)");
                     } else {
                         downloaded.incrementAndGet();
+                        System.out.println("  + " + path + " (" + kb(tmp.toFile().length()) + ")");
                     }
                     target.getParentFile().mkdirs();
                     Files.move(tmp, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -638,6 +649,9 @@ public final class AnafMirror {
 
     void runAll(Collection<Job> jobs) throws InterruptedException {
         ExecutorService pool = Executors.newFixedThreadPool(THREADS);
+        int total = jobs.size();
+        java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicLong lastReport = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
         for (Job job : jobs) {
             pool.submit(() -> {
                 try {
@@ -646,10 +660,21 @@ public final class AnafMirror {
                     failures.incrementAndGet();
                     System.err.println("ANAF mirror: " + t);
                 }
+                // a progress line at most every 20 seconds, so a long run (CI logs) never looks stuck
+                int n = done.incrementAndGet();
+                long nowMs = System.currentTimeMillis(), last = lastReport.get();
+                if (n == total || (nowMs - last > 20_000 && lastReport.compareAndSet(last, nowMs))) {
+                    System.out.println("ANAF mirror: " + n + "/" + total + " checked; " + downloaded + " new, " + changed
+                            + " changed, " + unchanged + " unchanged, " + missing + " missing, " + failures + " failed");
+                }
             });
         }
         pool.shutdown();
         pool.awaitTermination(12, TimeUnit.HOURS);
+    }
+
+    private static String kb(long bytes) {
+        return bytes >= 1 << 20 ? String.format(Locale.ROOT, "%.1f MB", bytes / 1048576.0) : (bytes + 1023) / 1024 + " KB";
     }
 
     // ---------------------------------------------------------------- XML helpers
