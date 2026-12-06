@@ -1,54 +1,161 @@
-<html>
+<!DOCTYPE html>
+<html lang="ro">
 <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Anaf form validation</title>
-    <link rel='stylesheet prefetch' href='//cdnjs.cloudflare.com/ajax/libs/semantic-ui/2.1.7/semantic.css'>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Declarații ANAF: validare și PDF</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #888; --ok: #2e7d32; --warn: #b26a00; --err: #c62828; }
+  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.05rem; margin: 2rem 0 .5rem; }
+  p.lead { color: var(--muted); margin: 0 0 1.5rem; }
+  form { display: grid; gap: .75rem; grid-template-columns: 1fr 1fr; align-items: end; }
+  label { display: grid; gap: .25rem; font-size: .85rem; color: var(--muted); }
+  input, select, button { font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  .file { grid-column: 1 / -1; }
+  .actions { grid-column: 1 / -1; display: flex; gap: .5rem; }
+  button { cursor: pointer; }
+  button.primary { background: #1565c0; border-color: #1565c0; color: #fff; }
+  #result { margin-top: 1.25rem; border: 1px solid var(--line); border-radius: 8px; padding: 1rem; display: none; }
+  #result .code { font-weight: 600; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+  pre { white-space: pre-wrap; word-break: break-word; margin: .5rem 0 0; font-size: .85rem; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0 0; font-size: .9rem; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+  footer { margin-top: 2.5rem; color: var(--muted); font-size: .8rem; }
+</style>
 </head>
 <body>
+<h1>Declarații ANAF: validare și PDF</h1>
+<p class="lead">Validatoarele și generatoarele PDF publicate de ANAF pentru DUKIntegrator, în toate versiunile. Declarația și versiunea se recunosc din XML dacă nu le alegeți.</p>
 
-<div ng-app="declaratii" class='main'>
+<form id="form">
+  <label class="file">Fișier XML
+    <input type="file" id="file" accept=".xml,text/xml,application/xml" required>
+  </label>
+  <label>Declarația
+    <select id="decl"><option value="">recunoscută din XML</option></select>
+  </label>
+  <label>Versiunea
+    <select id="version"><option value="">recunoscută din XML</option></select>
+  </label>
+  <div class="actions">
+    <button type="submit" class="primary" data-action="validate">Validează</button>
+    <button type="submit" data-action="pdf">Validează și descarcă PDF</button>
+  </div>
+</form>
 
-    <div class="ui segment" ng-controller="mainController">
+<div id="result"></div>
 
-        <form class="ui form" name="newOrderForm" ng-submit="" novalidate>
+<h2 id="versions-title" hidden></h2>
+<table id="versions" hidden>
+  <thead><tr><th>Versiune</th><th>Publicată</th><th>Fișiere</th><th>Sursă</th></tr></thead>
+  <tbody></tbody>
+</table>
 
-            <div class="ui segment">
+<footer id="health"></footer>
 
-                <a href="https://github.com/IncrementalDevelopment/declaratii-anaf" class="ui red right ribbon label">
-                    Acest soft este in Beta - Click aici pentru a contribui
-                </a>
-                <!-- Form Name -->
-                <h4 class="ui dividing header">Declaratie JSON</h4>
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let action = "validate";
 
-                <!-- Textarea -->
-                <div class="field">
-                    <textarea class="form-control" placeholder="Scrie aici declarația in format JSON" ng-model="vm.decl106"></textarea>
-                </div>
-                <h4 class="ui dividing header">Raspuns</h4>
+  fetch("forms").then((r) => r.json()).then((forms) => {
+    for (const f of forms) {
+      const o = document.createElement("option");
+      o.value = f.form;
+      o.textContent = f.form + " (" + f.versions + " versiuni)";
+      $("decl").appendChild(o);
+    }
+  });
+  fetch("health").then((r) => r.json()).then((h) => {
+    $("health").textContent = h.forms + " declarații, " + h.versions + " versiuni, " + h.files +
+      " fișiere în oglinda static.anaf.ro; ultima sincronizare " + h.synced + ".";
+  });
 
-                <!-- Textarea -->
-                <div class="field">
-                    <div class="col-md-4">
-                        {{vm.response | json}}
-                    </div>
-                </div>
-            </div>
+  $("decl").addEventListener("change", () => {
+    const form = $("decl").value;
+    const sel = $("version");
+    sel.innerHTML = '<option value="">recunoscută din XML</option>';
+    $("versions").hidden = $("versions-title").hidden = !form;
+    if (!form) return;
+    fetch("forms/" + encodeURIComponent(form) + "/versions").then((r) => r.json()).then((versions) => {
+      const latest = document.createElement("option");
+      latest.value = "latest";
+      latest.textContent = "cea din manifestul curent";
+      sel.appendChild(latest);
+      const rows = [];
+      for (const v of versions.slice().reverse()) {
+        const o = document.createElement("option");
+        o.value = v.version;
+        o.textContent = v.version + (v.current ? " (curentă)" : "");
+        sel.appendChild(o);
+        const files = '<a href="' + esc(v.validator.slice(1)) + '">validator</a>' +
+          (v.pdf ? ' · <a href="' + esc(v.pdf.slice(1)) + '">PDF</a>' : "");
+        rows.push("<tr><td>" + esc(v.version) + (v.current ? " <b>curentă</b>" : "") + "</td><td>" +
+          esc(v.lastModified ? new Date(v.lastModified).toISOString().slice(0, 10) : "") + "</td><td>" + files +
+          "</td><td>" + esc(v.source) + "</td></tr>");
+      }
+      $("versions-title").textContent = "Versiunile " + form;
+      $("versions").querySelector("tbody").innerHTML = rows.join("");
+    });
+  });
 
+  for (const b of document.querySelectorAll("button[data-action]")) {
+    b.addEventListener("click", () => { action = b.dataset.action; });
+  }
 
-            <button name="add-stop" class="ui primary button" ng-click="vm.generate()">Generează declarația</button>
-            <a ng-show="vm.pdf" ng-href="/download/{{vm.pdf}}" name="add-stop" class="ui primary button">Download pdf</a>
+  $("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const file = $("file").files[0];
+    if (!file) return;
+    const params = new URLSearchParams();
+    if ($("decl").value) params.set("form", $("decl").value);
+    if ($("version").value) params.set("version", $("version").value);
+    const body = new FormData();
+    body.append("file", file);
+    const box = $("result");
+    box.style.display = "block";
+    box.textContent = "Se validează…";
+    try {
+      const r = await fetch("forms/" + action + (params.toString() ? "?" + params : ""), { method: "POST", body });
+      if ((r.headers.get("Content-Type") || "").startsWith("application/pdf")) {
+        const blob = await r.blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = (r.headers.get("X-Form") || "declaratie").toLowerCase() + ".pdf";
+        a.click();
+        show({ resultCode: Number(r.headers.get("X-Result-Code")), form: r.headers.get("X-Form"),
+               version: r.headers.get("X-Form-Version"), message: "PDF generat și descărcat.",
+               detected: { by: r.headers.get("X-Detected-By") } });
+      } else {
+        show(await r.json());
+      }
+    } catch (err) {
+      box.innerHTML = '<span class="err">Eroare: ' + esc(err.message) + "</span>";
+    }
+  });
 
-        </form>
-
-    </div>
-
-</div>
-
-<script src='//cdnjs.cloudflare.com/ajax/libs/jquery/2.1.3/jquery.min.js'></script>
-<script src='//cdnjs.cloudflare.com/ajax/libs/jqueryui/1.11.2/jquery-ui.min.js'></script>
-<script src='//cdnjs.cloudflare.com/ajax/libs/angular.js/1.3.14/angular.min.js'></script>
-<script src='//cdnjs.cloudflare.com/ajax/libs/semantic-ui/2.1.7/semantic.js'></script>
-<script src='./javascript.js'></script>
-
+  function show(d) {
+    const c = d.resultCode;
+    const cls = c === 0 ? "ok" : c > 0 ? "warn" : "err";
+    const label = c === 0 ? "valid" : c > 0 ? "valid, cu atenționări" : "erori";
+    let dl = "";
+    if (d.form) dl += "<dt>Declarația</dt><dd>" + esc(d.form) + (d.detected && d.detected.by ? " (" + esc(d.detected.by) + ")" : "") + "</dd>";
+    if (d.version) dl += "<dt>Versiunea</dt><dd>" + esc(d.version) + (d.validatorVersion ? " · validator " + esc(d.validatorVersion) : "") + (d.pdfVersion ? " · PDF " + esc(d.pdfVersion) : "") + "</dd>";
+    if (d.autodetect) dl += "<dt>Încercate</dt><dd>" + d.autodetect.tried.map((t) => esc(t.version) + " → " + esc(t.resultCode)).join(", ") + "</dd>";
+    if (d.detected && d.detected.namespace) dl += "<dt>Namespace</dt><dd>" + esc(d.detected.namespace) + "</dd>";
+    $("result").innerHTML = '<div class="code ' + cls + '">Cod ' + esc(c) + ": " + label + "</div>" +
+      (dl ? "<dl>" + dl + "</dl>" : "") + "<pre>" + esc(d.message) + "</pre>";
+  }
+})();
+</script>
 </body>
 </html>

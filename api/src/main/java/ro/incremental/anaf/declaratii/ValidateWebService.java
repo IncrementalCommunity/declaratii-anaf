@@ -21,27 +21,17 @@ import com.google.common.io.Files;
 public class ValidateWebService {
 
     private static final String indexHtml;
-    private static final String javascript;
 
     static {
         indexHtml = cacheResource("index.html");
-        javascript = cacheResource("javascript.js");
     }
 
     @GET
     @Path("/")
-    @Produces(MediaType.TEXT_HTML)
+    @Produces(MediaType.TEXT_HTML + ";charset=utf-8")
     public Response index() {
 
         return Response.ok(indexHtml).build();
-    }
-
-    @GET
-    @Path("/javascript.js")
-    @Produces(MediaType.TEXT_HTML)
-    public Response javascript() {
-
-        return Response.ok(javascript).build();
     }
 
     @GET
@@ -149,13 +139,13 @@ public class ValidateWebService {
     private static String cacheResource(String resource) {
         String line;
         InputStream indexHtmlStream = Thread.currentThread().getContextClassLoader().getResourceAsStream(resource);
-        BufferedReader htmlReader = new BufferedReader(new InputStreamReader(indexHtmlStream));
+        BufferedReader htmlReader = new BufferedReader(new InputStreamReader(indexHtmlStream, java.nio.charset.StandardCharsets.UTF_8));
 
         StringBuilder result = new StringBuilder();
 
         try {
             while ((line = htmlReader.readLine()) != null) {
-                result.append(line);
+                result.append(line).append('\n');
             }
         } catch (IOException e) {
             e.printStackTrace();
