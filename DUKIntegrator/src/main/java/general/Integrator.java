@@ -1,24 +1,25 @@
 /*
-This file is part of DUKIntegrator.
+ This file is part of DUKIntegrator.
 
-DUKIntegrator is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
+ DUKIntegrator is free software: you can redistribute it and/or modify
+ it under the terms of the GNU Affero General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
 
-DUKIntegrator is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.See the
-GNU Affero General Public License for more details.
+ DUKIntegrator is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.See the
+ GNU Affero General Public License for more details.
 
-You should have received a copy of the GNU Affero General Public License
-along with DUKIntegrator.  If not, see <http://www.gnu.org/licenses/>.
+ You should have received a copy of the GNU Affero General Public License
+ along with DUKIntegrator.  If not, see <http://www.gnu.org/licenses/>.
  */
 package general;
 
 import dec.Info;
 import dec.LogTrace;
 import dec.Options;
+import dec.Params;
 import java.io.File;
 import java.util.List;
 import pdf.PdfSuperCreator;
@@ -47,6 +48,76 @@ public class Integrator
     private int _inputType = 0;
     private String _extractedXmlFile = null;
     private String _extractedZipFile = null;
+    //2018-08-18 adaus pt. tratare AMEF
+    private String _extractedZipFileFortat = null;
+    private String _signatureDefinition = null;
+    //2014-10-18: cerinte pt. clasa SuperIntegrator
+    //1 - parsare xml/pdf (V)
+    //2 - creare pdf (P)
+    //3 - semnare pdf (S)
+    private int _tipApel = 0;
+    //-200 - eroare semnare PDF
+    //-100 - eroare de creare PDF
+    //daca validarea fisierului esueaza pot aparea erorile:
+    //-9 - exceptie neasteptata (nu ar trebui sa apara)
+    //-8 - declaratie necunoscuta
+    //-7 - exceptie InstantiationException sau IllegalAccessException (nu ar trebui sa apara)
+    //-6 - exceptie ClassNotFoundException (nu ar trebui sa apara)
+    //-5 - exceptie neasteptata (nu ar trebui sa apara)
+    //-3 - validare cu erori tehnice
+    //-2 - validare cu erori de structura
+    //-1 - validare cu erori de business
+    //0 - PDF prelucrat cu succes (V/P/S)
+    //1 - PDF prelucrat cu succes (V/P/S), dar atentionari in _fisierEroriParsare
+    private int _raspunsPrelucrare = 0;
+    //nenul pt. _raspunsPrelucrare != 0 si _raspunsPrelucrare > -100
+    private String _fisierEroriParsare = null;
+    //nenule pt. -100 < _raspunsPrelucrare < -3
+    private String _fisierLogErori = null;
+    private String _fisierTraceErori = null;
+    //nenul daca _tipApel > 1 si _raspunsPrelucrare >= 0
+    private String _fisierPdf = null;
+    private boolean _faraSemnatInNumePDF;
+
+    public void setFaraSemnatInNumePDF(boolean faraSemnatInNumePDF)
+    {
+        this._faraSemnatInNumePDF = faraSemnatInNumePDF;
+    }
+
+    public int getTipApel()
+    {
+        return _tipApel;
+    }
+
+    public int getRaspunsPrelucrare()
+    {
+        return _raspunsPrelucrare;
+    }
+
+    public String getFisierEroriParsare()
+    {
+        return _fisierEroriParsare;
+    }
+
+    public String getFisierLogErori()
+    {
+        return _fisierLogErori;
+    }
+
+    public String getFisierTraceErori()
+    {
+        return _fisierTraceErori;
+    }
+
+    public String getFisierPdf()
+    {
+        return _fisierPdf;
+    }
+
+    public void setSignatureDefinition(String signatureDefinition)
+    {
+        this._signatureDefinition = signatureDefinition;
+    }
 
     //constructor
     public Integrator()
@@ -55,7 +126,7 @@ public class Integrator
         _pdf = new PdfSuperCreator();
         _vPdf = new VPdf();
     }
-    
+
     //inainte de disponibilizarea obiectului Validator.
     //nu mai trebuie sa faceti semnari cu acest obiect
     //  dupa apelul releaseToken()
@@ -172,11 +243,24 @@ public class Integrator
     //  va fi xmlFile + ".err.txt"
     public int parseDocument(String xmlFile, String errFile)
     {
+        _tipApel = 1;
+        _fisierEroriParsare = null;
+        _fisierLogErori = null;
+        _fisierTraceErori = null;
         int ret = parseDocumentIntern(xmlFile, errFile);
         if(_inputType != 0 && _extractedXmlFile != null)
         {
             (new File(_extractedXmlFile)).delete();
             _extractedXmlFile = null;
+        }
+        //2018-08-18 adaus pt. tratare AMEF
+        if(_extractedZipFileFortat != null)
+        {
+            if((new File(_extractedZipFileFortat)).delete() == false)
+            {
+                (new File(_extractedZipFileFortat)).deleteOnExit();
+            }
+            _extractedZipFileFortat = null;
         }
         return ret;
     }
@@ -238,6 +322,8 @@ public class Integrator
         _extractedXmlFile = null;
         retValidare = -2;
         _finalMessage.append("     a. Verificare PDF: ").append(xmlFile).append(_newLine);
+        //2018-08-18 adaus pt. tratare AMEF
+        _extractedZipFileFortat = null;
         ret = verificarePdf(xmlFile);
         if(ret >= 0)
         {
@@ -245,11 +331,56 @@ public class Integrator
             raspuns = VPdf.extractFile(xmlFile, "xml", _extractedXmlFile);
             if(raspuns == null)
             {
-                _finalMessage.append("     b. Validare XML:").append(_newLine);
-                if(errFile == null || errFile.equals("") == true
-                    || errFile.equals("$") == true)
+                //2018-08-18 adaus pt. tratare AMEF
+                //daca parametrul FC extragereFortataZIP exista si contine numele declaratiei curente
+                //  (ex: '|A4200|X1000|' - unde '|' de la extreme sunt adaugate de program) atunci
+                //  se extrage fortat ZIP-ul (eroare daca nu exista) cu numele prefixat de
+                //  '__A4200__DUKIntegrator__' (exemplu pt A4200).
+                //  Acest fisier se va sterge la sfarsitul prelucrarii
+                if(("|" + Params.getProperty("extragereFortataZIP", "").trim() + "|").indexOf("|" + _declType + "|") >= 0)
                 {
-                    errFile = xmlFile + ".err.txt";
+                    File file = new File(xmlFile);
+                    _extractedZipFileFortat = padPath(file.getParent()) + "__" + _declType + "__DUKIntegrator__" + file.getName() + ".dukintegrator.zip";
+                    String rez = VPdf.extractFile(xmlFile, "zip", _extractedZipFileFortat);
+                    if(rez == null)
+                    {
+                        _finalMessage.append("A fost extras fisierul ZIP atasat pt. prelucrarea continutului").append(_newLine);
+                    }
+                    else
+                    {
+                        _extractedZipFileFortat = null;
+                        _finalMessage.append("Nu exista fisier ZIP atasat: prelucrarea este incerta").append(_newLine);
+                    }
+                }
+                _finalMessage.append("     b. Validare XML:").append(_newLine);
+//                if(errFile == null || errFile.equals("") == true
+//                        || errFile.equals("$") == true)
+//                {
+//                    errFile = xmlFile + ".err.txt";
+//                }
+                //adaus 2016-11-07: pastrarea fisierului de atentionari
+                //fisierul de erori sau placeholderul lui poate fi precedat de unul din prefixele de
+                //  mai jos. Daca la validare apar numai atentionari si fazele de
+                //  crearePDF / semnarePDF sunt OK prefixele au urmatorul efect:
+                //  '+' - marca 'ok' se va adauga la sfarsitul fisierului de erori
+                //  '!' - fisierul de erori va fi redenumit si marca 'ok' va aparea singura in
+                //      fisierul de erori specificat implicit sau explicit. Redenumirea se face dupa
+                //      regula:
+                //          - daca numele fisierului contine subsirul '.err.' (ca in cazul implicit)
+                //              redenumirea va schimba '.err.' in '.wrn.'
+                //          - altfel se va adauga la finalul numelui fisierului '.wrn.txt'
+                //  in lipsa prefixului atentionarile se vor pierde si marca 'ok' va aparea singura in
+                //      fisierul de erori specificat implicit sau explicit.
+                String prefixErrFile = "";
+                if(errFile != null && (errFile.startsWith("+") || errFile.startsWith("!")))
+                {
+                    prefixErrFile = errFile.substring(0, 1);
+                    errFile = errFile.substring(1);
+                }
+                if(errFile == null || errFile.equals("") == true
+                        || errFile.equals("$") == true)
+                {
+                    errFile = prefixErrFile + xmlFile + ".err.txt";
                 }
                 retValidare = parseDocumentXML(_extractedXmlFile, errFile);
             }
@@ -262,59 +393,107 @@ public class Integrator
         if(retValidare >= 0)
         {
             _finalMessage.append("     c. Verificare PDF vs. XML:").append(_newLine);
-            StringBuilder s = new StringBuilder();
-            if(!_validationInfo._an.equals(_vPdf.getAn_r()))
+            StringBuilder buff = new StringBuilder();
+            if(_validationInfo._an != null)
             {
-                s.append("an");
-            }
-            if(!_validationInfo._luna.equals(_vPdf.getLuna_r()))
-            {
-                if(s.length() > 0)
+//                if(!_validationInfo._an.equals(_vPdf.getAn_r()))
+                if(!_vPdf.checkAn(_validationInfo._an))
                 {
-                    s.append(", ");
+                    buff.append("an");
                 }
-                s.append("luna");
             }
-            if(!_validationInfo._cif.equals(_vPdf.getCif()))
+            else
             {
-                if(s.length() > 0)
-                {
-                    s.append(", ");
-                }
-                s.append("CUI");
+                _finalMessage.append("         Validatorul nu completeaza info._an").append(_newLine);
             }
-            if(!_validationInfo._sumaControl.equals(_vPdf.getTotalPlata_A()))
+            if(_validationInfo._luna != null)
             {
-                if(s.length() > 0)
+//                if(!_validationInfo._luna.equals(_vPdf.getLuna_r()))
+                if(!_vPdf.checkLuna(_validationInfo._luna))
                 {
-                    s.append(", ");
+                    if(buff.length() > 0)
+                    {
+                        buff.append(", ");
+                    }
+                    buff.append("luna");
                 }
-                s.append("sumaControl");
+            }
+            else
+            {
+                _finalMessage.append("         Validatorul nu completeaza info._luna").append(_newLine);
+            }
+            if(_validationInfo._cif != null)
+            {
+//                if(!_validationInfo._cif.equals(_vPdf.getCif()))
+                if(!_vPdf.checkCif(_validationInfo._cif))
+                {
+                    if(buff.length() > 0)
+                    {
+                        buff.append(", ");
+                    }
+                    buff.append("CUI");
+                }
+            }
+            else
+            {
+                _finalMessage.append("         Validatorul nu completeaza info._cif").append(_newLine);
+            }
+            String cifS = _validationInfo.getValue("cifS");
+            if(cifS != null && (cifS = cifS.trim()).length() != 0)
+            {
+                if(!_vPdf.checkCifS(cifS))
+                {
+                    if(buff.length() > 0)
+                    {
+                        buff.append(", ");
+                    }
+                    buff.append("cifS");
+                }
+            }
+//            else
+//            {
+//                _finalMessage.append("         Validatorul nu completeaza info._cif").append(_newLine);
+//            }
+            if(_validationInfo._sumaControl != null)
+            {
+//                if(!_validationInfo._sumaControl.equals(_vPdf.getTotalPlata_A()))
+                if(!_vPdf.checkSuma(_validationInfo._sumaControl))
+                {
+                    if(buff.length() > 0)
+                    {
+                        buff.append(", ");
+                    }
+                    buff.append("sumaControl");
+                }
+            }
+            else
+            {
+                _finalMessage.append("         Validatorul nu completeaza info._sumaControl").append(_newLine);
             }
             if(_validationInfo._rec != null)
             {
                 if(!_validationInfo._rec.equals(_vPdf.getD_rec().equals(" ")
-                    ? "0" : (_vPdf.getD_rec().equals("X") ? "1" : _vPdf.getD_rec())))
+                        ? "0" : (_vPdf.getD_rec().equals("X") ? "1" : _vPdf.getD_rec())))
                 {
-                    if(s.length() > 0)
+                    if(buff.length() > 0)
                     {
-                        s.append(", ");
+                        buff.append(", ");
                     }
-                    s.append("tipDeclaratie");
+                    buff.append("tipDeclaratie (Initiala/Rectificativa)");
                 }
             }
-            if(s.length() > 0)
+            if(buff.length() > 0)
             {
-                _finalMessage.append("Erori verificare valori PDF cu valori XML: ").append("Exista diferente la urmatoarele campuri :").append(s.toString()).append(_newLine);
+                _finalMessage.append("Erori verificare valori PDF cu valori XML: ").append("Exista diferente la urmatoarele campuri :").append(buff.toString()).append(_newLine);
             }
             if(_vPdf.getUniversalCode().equals(_declType) == false)
             {
                 _finalMessage.append("Tipul declaratiei (" + _declType
-                    + ") nu corespunde cu cel din PDF (" + _vPdf.getUniversalCode() + ")" + _newLine);
+                        + ") nu corespunde cu cel din PDF (" + _vPdf.getUniversalCode() + ")" + _newLine);
             }
             else
             {
-                if(s.length() == 0)
+                if(buff.length() == 0)
                 {
 //                    _finalMessage.append("Validare fara erori comparare valori fisier PDF cu valori fisier XML: ").append(_newLine);
                     _finalMessage.append("Valorile metadatelor din PDF corespund cu valorile din XML").append(_newLine);
@@ -330,14 +509,55 @@ public class Integrator
         int returns;
         try
         {
+//            if(errFile == null || errFile.equals("") == true
+//                    || errFile.equals("$") == true)
+//            {
+//                errFile = xmlFile + ".err.txt";
+//            }
+            //adaus 2016-11-07: pastrarea fisierului de atentionari
+            //fisierul de erori sau placeholderul lui poate fi precedat de unul din prefixele de
+            //  mai jos. Daca la validare apar numai atentionari si fazele de
+            //  crearePDF / semnarePDF sunt OK prefixele au urmatorul efect:
+            //  '+' - marca 'ok' se va adauga la sfarsitul fisierului de erori
+            //  '!' - fisierul de erori va fi redenumit si marca 'ok' va aparea singura in
+            //      fisierul de erori specificat implicit sau explicit. Redenumirea se face dupa
+            //      regula:
+            //          - daca numele fisierului contine subsirul '.err.' (ca in cazul implicit)
+            //              redenumirea va schimba '.err.' in '.wrn.'
+            //          - altfel se va adauga la finalul numelui fisierului '.wrn.txt'
+            //  in lipsa prefixului atentionarile se vor pierde si marca 'ok' va aparea singura in
+            //      fisierul de erori specificat implicit sau explicit.
+            String prefixErrFile = "";
+            if(errFile != null && (errFile.startsWith("+") || errFile.startsWith("!")))
+            {
+                prefixErrFile = errFile.substring(0, 1);
+                errFile = errFile.substring(1);
+            }
             if(errFile == null || errFile.equals("") == true
-                || errFile.equals("$") == true)
+                    || errFile.equals("$") == true)
             {
                 errFile = xmlFile + ".err.txt";
             }
-            LogTrace.init(xmlFile + ".log", xmlFile + ".trc", 0, 100, true);
+            String logFile = xmlFile + ".log";
+            String trcFile = xmlFile + ".trc";
+            LogTrace.init(logFile, trcFile, 0, 100, true);
             returns = _validator.parseDocument(_declType, xmlFile, errFile);
             LogTrace.close();
+            if((new File(logFile)).isFile())
+            {
+                _fisierLogErori = logFile;
+            }
+            if((new File(trcFile)).isFile())
+            {
+                _fisierTraceErori = trcFile;
+            }
+            if(returns != 0 && (new File(errFile)).isFile())    //returns >= -3)
+            {
+                _fisierEroriParsare = errFile;
+            }
+            _raspunsPrelucrare = returns;
+            ;
+            _fisierPdf = null;
             if(returns < 0)
             {
                 if(returns > -4)
@@ -360,8 +580,22 @@ public class Integrator
             }
             else if(returns > 0)
             {
+                String numeFisierErori = errFile;
+                if(prefixErrFile.equals("!"))
+                {
+                    if(numeFisierErori.contains(".err."))
+                    {
+                        numeFisierErori = numeFisierErori.replaceAll(".err.", ".wrn.");
+                    }
+                    else
+                    {
+                        numeFisierErori = numeFisierErori + ".wrn.txt";
+                    }
+                    new File(numeFisierErori).delete();
+                    (new File(errFile)).renameTo(new File(numeFisierErori));
+                }
                 _finalMessage.append("Atentionari la validare fisier: ").append(xmlFile).append(_newLine);
-                _finalMessage.append("       Atentionarile au fost scrise in fisierul: ").append(errFile).append(_newLine);
+                _finalMessage.append("       Atentionarile au fost scrise in fisierul: ").append(numeFisierErori).append(_newLine);
             }
             else
             {
@@ -415,7 +649,7 @@ public class Integrator
     //  se incearca recuperarea lui din fisierul pdf (attachment); daca nu
     //  se gaseste nimic aici sau daca xmlFile este un fisier xml atunci:
     //  daca este '$' fisierul deriva din xmlFile cu schimbarea extensiei
-    //  daca este sirul vid nu se ataseaza numic (zip optional)
+    //  daca este sirul vid nu se ataseaza nimic (zip optional)
     //  daca este null se incearca obtinerea unui fisier prin interfata
     //      CertificateChooser.chooseZipFile()
     //pdfFile indica numele complet al fisierului PDF sau poate fi
@@ -425,8 +659,9 @@ public class Integrator
     //  atasate vor fi <xmlFile>.dukintegrator.xml/zip. La fel, numele
     //  fisierului pdf creat va fi, prin lipsa, <xmlFile>.dukintegrator.pdf
     public int pdfCreation(String xmlFile, String errFile,
-        String zipFile, String pdfFile)
+            String zipFile, String pdfFile)
     {
+        _tipApel = 2;
         int ret = pdfCreationIntern(xmlFile, errFile, zipFile, pdfFile);
         if(_inputType != 0)
         {
@@ -441,12 +676,27 @@ public class Integrator
                 _extractedZipFile = null;
             }
         }
+        if(ret < 0)
+        {
+            //sterge fisier pdf daca exista -deja sters
+            _raspunsPrelucrare = ret;
+            _fisierPdf = null;
+        }
+        //2018-08-18 adaus pt. tratare AMEF
+        if(_extractedZipFileFortat != null)
+        {
+            if((new File(_extractedZipFileFortat)).delete() == false)
+            {
+                (new File(_extractedZipFileFortat)).deleteOnExit();
+            }
+            _extractedZipFileFortat = null;
+        }
         return ret;
     }
 
     //creare fisier pdf pornind de la un xml sau de la un pdf
     private int pdfCreationIntern(String xmlFile, String errFile,
-        String zipFile, String pdfFile)
+            String zipFile, String pdfFile)
     {
         int ret = 0;
         String rez = null;
@@ -470,7 +720,7 @@ public class Integrator
             ch = new CertificateChooserImpl(_chooserIndex);
         }
         if(pdfFile == null || pdfFile.equals("") == true
-            || pdfFile.equals("$") == true)
+                || pdfFile.equals("$") == true)
         {
             if(_inputType == 0)
             {
@@ -488,14 +738,15 @@ public class Integrator
                 pdfFile = xmlFile + ".dukintegrator.pdf";
             }
         }
+        _fisierPdf = pdfFile;
         if(zipFile != null && zipFile.equals("") == false
-            && zipFile.equals("$") == false && zipOption == -1)
+                && zipFile.equals("$") == false && zipOption == -1)
         {
             errPdf("fisier zip specificat dar nepermis in acest document");
             return -100;
         }
         if(zipFile == null || zipFile.equals("") == true
-            || zipFile.equals("$") == true)
+                || zipFile.equals("$") == true)
         {
             if(_inputType != 0 && zipOption >= 0)
             {
@@ -558,7 +809,7 @@ public class Integrator
             if((new File(zipFile)).length() > MAX_ZIP_LENGTH)
             {
                 errPdf("fisier ZIP mai lung de "
-                    + Long.toString(MAX_ZIP_LENGTH) + " bytes");
+                        + Long.toString(MAX_ZIP_LENGTH) + " bytes");
                 return -100;
             }
         }
@@ -590,7 +841,7 @@ public class Integrator
             }
         }
         if(zipFileFinal != null && zipFileFinal.equals("") == false
-            && zipFileFinal.toLowerCase().endsWith(".zip") == false)
+                && zipFileFinal.toLowerCase().endsWith(".zip") == false)
         {
             zipFileFinal = zipFileFinal + "_redenumit.zip";
             file = new File(zipFileFinal);
@@ -617,7 +868,7 @@ public class Integrator
             if(fileSou.renameTo(file) == false)
             {
                 xmlFileFinal = "fisierul " + xmlFile + " a fost redenumit "
-                    + xmlFileFinal + "; nu am reusit redenumirea inversa";
+                        + xmlFileFinal + "; nu am reusit redenumirea inversa";
             }
             else
             {
@@ -635,7 +886,7 @@ public class Integrator
             if(fileSou.renameTo(file) == false)
             {
                 zipFileFinal = "fisierul " + zipFile + " a fost redenumit "
-                    + zipFileFinal + "; nu am reusit redenumirea inversa";
+                        + zipFileFinal + "; nu am reusit redenumirea inversa";
             }
             else
             {
@@ -684,7 +935,7 @@ public class Integrator
                 rez += " fisier zip atasat)";
             }
             _finalMessage.append("Fisierul PDF a fost creat cu succes"
-                + rez + ":").append(_newLine);
+                    + rez + ":").append(_newLine);
             _finalMessage.append("       ").append(pdfFile).append(_newLine);
             if(xmlFileFinal != null)
             {
@@ -732,9 +983,9 @@ public class Integrator
     //desi este o functie de initializare a obiectului Integrator
     //  apelul este necesar numai in cazul in care se va apela
     //  metoda signPdf() a obiectului
-    public void setConfigPath(String _configPath)
+    public void setConfigPath(String configPath)
     {
-        this._configPath = _configPath;
+        this._configPath = configPath;
     }
 
     //daca un obiect Integrator se foloseste pt. semnarea mai multor
@@ -791,8 +1042,8 @@ public class Integrator
     //smartCard este numele smartCard-ului folosit pt. semnare
     //  (ex: "aladdin")
     public int signPdf(String xmlFile, String errFile,
-        String zipFile, String pdfFile,
-        String pin, String smartCard)
+            String zipFile, String pdfFile,
+            String pin, String smartCard)
     {
         String ret = null;
         String pdfTemp = xmlFile + ".pdf";
@@ -801,9 +1052,10 @@ public class Integrator
 
         if(_sign == null)
         {
-            _sign = new Sign();
+            _sign = new Sign(_signatureDefinition, _configPath);
         }
         rez = pdfCreation(xmlFile, errFile, zipFile, pdfTemp);
+        _tipApel = 3;
         if(rez < 0)
         {
             return rez;
@@ -813,19 +1065,22 @@ public class Integrator
             ch = new CertificateChooserImpl(_chooserIndex);
         }
         if(pdfFile == null || pdfFile.equals("") == true
-            || pdfFile.equals("$") == true)
+                || pdfFile.equals("$") == true)
         {
             if(xmlFile.toLowerCase().endsWith(".xml") == true)
             {
-                pdfFile = xmlFile.substring(0, xmlFile.length() - 4) + "-semnat.pdf";
+                pdfFile = xmlFile.substring(0, xmlFile.length() - 4)
+                        + ((_faraSemnatInNumePDF) ? "" : "-semnat") + ".pdf";
             }
             else
             {
-                pdfFile = xmlFile + "-semnat.pdf";
+                pdfFile = xmlFile
+                        + ((_faraSemnatInNumePDF) ? "" : "-semnat") + ".pdf";
             }
         }
+        _fisierPdf = pdfFile;
         ret = _sign.signPdf(pdfTemp, pdfFile, pin,
-            padPath(_configPath) + smartCard + ".cfg", ch);
+                padPath(_configPath) + smartCard + ".cfg", ch);
         File file = new File(pdfTemp);
         file.delete();
         if(ret != null && ret.equals("") == false)
@@ -837,12 +1092,15 @@ public class Integrator
 //            {
 //                _finalMessage.append("       ").append("Instalati java pe 32 biti. Semnarea nu functioneaza pe Windows cu java pe 64 biti").append(_newLine);
 //            }
+            _raspunsPrelucrare = -200;
+            _fisierPdf = null;
             return -200;
         }
         else
         {
             _finalMessage.append("Fisierul PDF a fost semnat cu succes:").append(_newLine);
             _finalMessage.append("       ").append(pdfFile).append(_newLine);
+            //_raspunsPrelucrare ramane >= 0, cel pus de parseDocumentXML()
             return 0;
         }
     }
@@ -873,7 +1131,7 @@ class CertificateChooserImpl implements CertificateChooser
 
     public CertAlias chooseCertificate(List col)
     {
-        return (CertAlias)col.get(_index);
+        return (CertAlias) col.get(_index);
     }
 
     //intoarce:

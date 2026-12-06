@@ -30,6 +30,8 @@ import java.io.OutputStreamWriter;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Timer;
+import java.util.TimerTask;
 import java.util.zip.ZipFile;
 import javax.swing.JOptionPane;
 import javax.swing.UIManager;
@@ -49,7 +51,8 @@ public class Main
     //  s = versiunea librariilor proprii (Validator.jar, DecValidation.jar, DUKIntegrator.jar)
     //  j = versiunea de compatibilitate intre interfata dec.Validation si jar-urile Validator
     //  p = versiunea de compatibilitate intre interfata dec.Pdf si jar-urile DxxxPdf
-    public static final String _version = "1.2.13.3.3";
+//    public static final String _version = "1.3.15.3.3";
+    public static final String _version = "1.4.17.3.3";
     //_mode = 0 - UI
     //_mode = 1 - batch
     public static final String _CURRENT_VERSIONS = "versiuniCurente.txt";
@@ -72,11 +75,14 @@ public class Main
     public static String _offLine = null;
     public static String _javaStartPrefix = null;
     public static String _javaVersion = null;
-
+    public static String _signatureDefinition = null;
+    public static final long MAX_WAIT_BEFORE_EXIT_MILIS = 1000;
+    public static long _maxWaitBeforeExitMillis = MAX_WAIT_BEFORE_EXIT_MILIS;
     //apel posibil:
     //  DUKIntegrator [-c configPath] [firstFile]
     //sau
     //  DUKIntegrator [-cconfigPath] [firstFile]
+
     private static void analyzeParams(String[] args)
     {
         int len = 0;
@@ -104,7 +110,7 @@ public class Main
                             try
                             {
                                 JOptionPane.showMessageDialog(null,//rootPane,
-                                    "linie comanda incorecta: parametru 'caleConfig' incomplet");
+                                        "linie comanda incorecta: parametru 'caleConfig' incomplet");
                             }
                             catch(Throwable e)
                             {
@@ -133,7 +139,7 @@ public class Main
                         try
                         {
                             JOptionPane.showMessageDialog(null,//rootPane,
-                                "parametru caleConfig incorect:" + _newLine + par);
+                                    "parametru caleConfig incorect:" + _newLine + par);
                         }
                         catch(Throwable e)
                         {
@@ -154,11 +160,11 @@ public class Main
             if(len < args.length)
             {
                 if(args[len].equals("-v") == true
-                    || args[len].equals("-p") == true
-                    || args[len].equals("-s") == true
-                    || args[len].equals("-d") == true
-                    || args[len].equals("-f") == true
-                    || args[len].equals("-F") == true)
+                        || args[len].equals("-p") == true
+                        || args[len].equals("-s") == true
+                        || args[len].equals("-d") == true
+                        || args[len].equals("-f") == true
+                        || args[len].equals("-F") == true)
                 {
                     _procType = args[len].substring(1);
                     if(_procType.equals("d") == true)
@@ -170,7 +176,7 @@ public class Main
                         _mode = 1;  //direct processing
                         len++;
                         if(_procType.equals("f") == true
-                            || _procType.equals("F") == true)
+                                || _procType.equals("F") == true)
                         {
                             return;
                         }
@@ -359,13 +365,13 @@ public class Main
                 }
                 //nu pot determina configPath
                 par = "folderul config nu poate fi determinat." + _newLine
-                    + "Incercati apelul:" + _newLine
-                    + "DUKIntegrator -c caleConfig";
+                        + "Incercati apelul:" + _newLine
+                        + "DUKIntegrator -c caleConfig";
                 try
                 {
                     JOptionPane.showMessageDialog(null,/*
-                         * rootPane,
-                         */ par);
+                             * rootPane,
+                             */ par);
                 }
                 catch(Throwable ex)
                 {
@@ -426,12 +432,12 @@ public class Main
                 }
                 //nu pot determina rootPath
                 par = "folderul principal nu poate fi determinat." + _newLine
-                    + "Download.jar.new trebuie redenumit ca Download.jar";
+                        + "Download.jar.new trebuie redenumit ca Download.jar";
                 try
                 {
                     JOptionPane.showMessageDialog(null,/*
-                         * rootPane,
-                         */ par);
+                             * rootPane,
+                             */ par);
                 }
                 catch(Throwable ex)
                 {
@@ -454,31 +460,44 @@ public class Main
         }
         try
         {
-//            Properties _props = new Properties();
-//            FileInputStream file = new FileInputStream(_configPath + "config.properties");
-//            _props.load(file);
-//            file.close();
             Params.init(_configPath + "config.properties");
             _urlVersiuni = Params.getProperty("urlVersiuni");
             if(_urlVersiuni != null && _urlVersiuni.equals("") == true)
             {
                 _urlVersiuni = null;
             }
-            _javaStartPrefix = Params.getProperty("javaStartPrefix");
+            _javaStartPrefix = Params.getPath("javaStartPrefix");
             if(_javaStartPrefix == null || _javaStartPrefix.equals("") == true)
             {
                 _javaStartPrefix = "java";
+            }
+            _javaVersion = Params.getProperty("maxWaitBeforeExitMillis");
+            if(_javaVersion != null && _javaVersion.equals("") == false)
+            {
+                try
+                {
+                    _maxWaitBeforeExitMillis = Long.parseLong(_javaVersion);
+                }
+                catch(Throwable ex)
+                {
+                    _maxWaitBeforeExitMillis = MAX_WAIT_BEFORE_EXIT_MILIS;
+                }
             }
             _javaVersion = Params.getProperty("javaVersion");
             if(_javaVersion != null && _javaVersion.equals("") == true)
             {
                 _javaVersion = "-version:"
-                    + System.getProperty("java.specification.version");
+                        + System.getProperty("java.specification.version");
             }
             _offLine = Params.getProperty("offLine");
             if(_offLine != null && _offLine.equals("Y") == false)
             {
                 _offLine = null;
+            }
+            _signatureDefinition = Params.getProperty("signatureDefinition");
+            if(_signatureDefinition != null && _signatureDefinition.equals("") == true)
+            {
+                _signatureDefinition = null;
             }
         }
         //catch exception in case properties file does not exist
@@ -513,7 +532,7 @@ public class Main
             String[] vldList = getListOfDeclarations();
             String pVers = null;
             String jVers = null;
-            for(String vldX: vldList)
+            for(String vldX : vldList)
             {
                 jVers = vld.getLastVersion(vldX);
                 if(jVers == null)
@@ -526,7 +545,16 @@ public class Main
                     continue;
                 }
                 str.write(_newLine);
-                str.write(vldX);
+                //modificare pt. tratare AMEF
+                //  declaratiile secundare nu apar in lista de declaratii selectabile
+                if(pVers.startsWith("X"))
+                {
+                    str.write("#" + vldX);
+                }
+                else
+                {
+                    str.write(vldX);
+                }
                 str.write(";");
                 str.write(jVers);
                 str.write(";");
@@ -566,7 +594,12 @@ public class Main
                     break;
                 }
                 cmp = line.split(";", 2);
-                list.add(cmp[0]);
+                //modificare pt. tratare AMEF
+                //  declaratiile secundare nu apar in lista de declaratii selectabile
+                if(cmp[0].startsWith("#") == false)
+                {
+                    list.add(cmp[0]);
+                }
             }
             str.close();
         }
@@ -591,7 +624,7 @@ public class Main
                 return arg1.endsWith(vld);
             }
         });
-        for(String jar: jars)
+        for(String jar : jars)
         {
             if(jar.length() <= vld.length())
             {
@@ -606,7 +639,7 @@ public class Main
     {
         String os = System.getProperty("os.name").toLowerCase();
         //linux or unix
-        return (os.indexOf("nix") >= 0 || os.indexOf("nux") >= 0);
+        return (os.indexOf("nix") >= 0 || os.indexOf("nux") >= 0 || os.indexOf("mac") >= 0);
     }
 
     //parseaza dupa separatori spatiu, dar ignora spatiu intre ' sau "
@@ -672,11 +705,24 @@ public class Main
 
 //-c E:\javaApp\DUKIntegrator\config -s D112 E:\javaApp\DUKValidator\XSD\DecUnicaV2.xml $ $ $ a5T6LYd5 athena 0
 //-c E:\javaApp\DUKIntegrator\config -s D112 E:\javaApp\DUKValidator\XSD\DecUnicaV2.xml $ $ $ 57443765 oberthur 1
+//-s D394 D:\fPartition\aDeclaratii\D394\teste_2016/D394_herea_l7.XML +$ 0 0 $ benedict epass3000
     public static void main(String args[])
     {
         String par = null;
         try
         {
+            //secventa pt. terminare proces (uneori ramane agatat)
+            Thread th = new Thread(new Runnable()
+            {
+                @Override
+                public void run()
+                {
+                    exit(0);
+                }
+            });
+            th.setDaemon(true);
+            Runtime.getRuntime().addShutdownHook(th);
+            //sfarsit secventa
             UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
             analyzeParams(args);
             if(_mode == -1)
@@ -685,8 +731,8 @@ public class Main
                 try
                 {
                     JOptionPane.showMessageDialog(null,/*
-                         * rootPane,
-                         */ par);
+                             * rootPane,
+                             */ par);
                 }
                 catch(Throwable ex)
                 {
@@ -694,11 +740,123 @@ public class Main
                 }
                 return;
             }
+            getConfigDefaults();
+            //finalizare download Download.jar
+            findRoot();
+            if(_mode >= 0)
+            {
+                boolean flag = true;
+                try
+                {
+                    File dwn = new File(_rootPath + "Download.jar.new");
+                    File dwnOld = new File(_rootPath + "Download.jar");
+                    if(dwn.exists() == true)
+                    {
+                        if(dwnOld.exists() == true)
+                        {
+                            //asteapta terminarea lui Download.jar
+                            for(int j = 0; j < 20; j++)
+                            {
+                                Thread.sleep(500);
+                                flag = dwnOld.delete();
+                                if(flag == true)
+                                {
+                                    break;
+                                }
+                            }
+                        }
+                        if(flag == true)
+                        {
+                            flag = dwn.renameTo(dwnOld);
+                        }
+                    }
+                }
+                catch(Throwable ex)
+                {
+                    flag = false;
+                }
+                if(flag == false)
+                {
+                    par = "Nu a reusit finalizarea downloadului lui Download.jar." + _newLine
+                            + "Download.jar.new trebuie redenumit ca Download.jar";
+                    JOptionPane.showMessageDialog(null, par);
+                }
+            }
+//            //secventa activa doar pt.versiunea de tranzitie 1.3.15.3.3
+//            //recupereaza vechiul FC inscriind un alt link pt. download
+//            File newFC = new File(_configPath + "config.properties");
+//            File oldFC = new File(_configPath + "config.properties.bck");
+//            if(oldFC.isFile() && newFC.isFile())
+//            {
+//                BufferedWriter fileW = null;
+//                BufferedReader fileR = null;
+//                String line = null;
+//                int ind = 0;
+//                String key = null;
+//                try
+//                {
+//                    //parcurge FC vechi si recreaza-l cu adausurile din fisierul descarcat
+//                    fileR = new BufferedReader(new FileReader(oldFC));
+//                    fileW = new BufferedWriter(new FileWriter(newFC));
+//                    do
+//                    {
+//                        line = fileR.readLine();
+//                        if(line == null)
+//                        {
+//                            break;
+//                        }
+//                        line = line.trim();
+//                        if(line.equals("") != true
+//                                && line.startsWith("#") != true
+//                                && (ind = line.indexOf('=')) >= 0)
+//                        {
+//                            key = line.substring(0, ind);
+//                            if(key.equals("urlVersiuni"))
+//                            {
+//                                fileW.write(key + "=" + "http://static.anaf.ro/static/10/Anaf/update5/versiuni.xml" + _newLine);
+//                            }
+//                            else
+//                            {
+//                                fileW.write(line + _newLine);
+//                            }
+//                        }
+//                        else
+//                        {
+//                            fileW.write(line + _newLine);
+//                        }
+//                    }
+//                    while(true);
+//                }
+//                catch(Throwable ex)
+//                {
+//                }
+//                finally
+//                {
+//                    try
+//                    {
+//                        if(fileR != null)
+//                        {
+//                            fileR.close();
+//                        }
+//                        if(fileW != null)
+//                        {
+//                            fileW.close();
+//                        }
+//                    }
+//                    catch(Throwable ex)
+//                    {
+//                    }
+//                }
+//                oldFC.delete();
+//                JOptionPane.showMessageDialog(null,//rootPane,
+//                        "Va rugam sa reporniti DUKIntegrator pentru finalizarea actualizarilor");
+//                exit(0);
+//            }
             if(_mode == 0)
             {
-                getConfigDefaults();
+//                getConfigDefaults();
                 if(_procType == null && _urlVersiuni != null
-                    && _offLine == null)
+                        && _offLine == null)
                 {
                     //apel Download
                     Runtime rt = Runtime.getRuntime();
@@ -720,49 +878,8 @@ public class Main
                 }
                 else
                 {
-                    //finalizare download Download.jar
-                    findRoot();
-                    if(_mode >= 0)
-                    {
-                        boolean flag = true;
-                        try
-                        {
-                            File dwn = new File(_rootPath + "Download.jar.new");
-                            File dwnOld = new File(_rootPath + "Download.jar");
-                            if(dwn.exists() == true)
-                            {
-                                if(dwnOld.exists() == true)
-                                {
-                                    //asteapta terminarea lui Download.jar
-                                    for(int j = 0; j < 20; j++)
-                                    {
-                                        Thread.sleep(500);
-                                        flag = dwnOld.delete();
-                                        if(flag == true)
-                                        {
-                                            break;
-                                        }
-                                    }
-                                }
-                                if(flag == true)
-                                {
-                                    flag = dwn.renameTo(dwnOld);
-                                }
-                            }
-                        }
-                        catch(Throwable ex)
-                        {
-                            flag = false;
-                        }
-                        if(flag == false)
-                        {
-                            par = "Nu a reusit finalizarea downloadului lui Download.jar." + _newLine
-                                + "Download.jar.new trebuie redenumit ca Download.jar";
-                            JOptionPane.showMessageDialog(null, par);
-                        }
-                    }
                     DUKFrame frm = new DUKFrame(_rootPath,
-                        _configPath, _xmlFile, _errFile);
+                            _configPath, _xmlFile, _errFile);
                     frm.setVisible(true);
                 }
             }
@@ -770,8 +887,8 @@ public class Main
             {
                 //batch processing
                 if(_procType.toLowerCase().equals("f") == false
-                    && (_xmlFile == null || _xmlFile.equals("") == true
-                    || (new File(_xmlFile)).isFile() == false))
+                        && (_xmlFile == null || _xmlFile.equals("") == true
+                        || (new File(_xmlFile)).isFile() == false))
                 {
                     par = "fisier XML incorect specificat";
                     System.out.println(par);
@@ -785,11 +902,11 @@ public class Main
                     integrator = new Integrator();
                     integrator.setConfigPath(_configPath);
                     if(_procType.equals("f") == true
-                        || _procType.equals("F") == true)
+                            || _procType.equals("F") == true)
                     {
                         _option = (_procType.equals("f") == true) ? 0 : 1;
                         returns = createVersionFile(integrator.getValidator(),
-                            integrator.getPdfSuperCreator(), _configPath, _option);
+                                integrator.getPdfSuperCreator(), _configPath, _option);
                         return;
                     }
                     integrator.setDeclType(_decType);
@@ -805,13 +922,15 @@ public class Main
                     else if(_procType.equals("p") == true)
                     {
                         returns = integrator.pdfCreation(_xmlFile, _errFile,
-                            _zipFile, _pdfFile);
+                                _zipFile, _pdfFile);
                     }
                     else //if(_procType.equals("s") == true)
                     {
                         integrator.setChooserIndex(_chooserIndex);
+//                        getConfigDefaults();
+                        integrator.setSignatureDefinition(_signatureDefinition);
                         returns = integrator.signPdf(_xmlFile, _errFile,
-                            _zipFile, _pdfFile, _pin, _smartCard);
+                                _zipFile, _pdfFile, _pin, _smartCard);
                         integrator.releaseToken();
                     }
                     if(returns == 0 || returns <= -100)
@@ -827,12 +946,44 @@ public class Main
                         }
                         try
                         {
+//                            if(_errFile == null || _errFile.equals("") == true
+//                                    || _errFile.equals("$") == true)
+//                            {
+//                                _errFile = _xmlFile + ".err.txt";
+//                            }
+                            //adaus 2016-11-07: pastrarea fisierului de atentionari
+                            //fisierul de erori sau placeholderul lui poate fi precedat de unul din prefixele de
+                            //  mai jos. Daca la validare apar numai atentionari si fazele de
+                            //  crearePDF / semnarePDF sunt OK prefixele au urmatorul efect:
+                            //  '+' - marca 'ok' se va adauga la sfarsitul fisierului de erori
+                            //  '!' - fisierul de erori va fi redenumit si marca 'ok' va aparea singura in
+                            //      fisierul de erori specificat implicit sau explicit. Redenumirea se face dupa
+                            //      regula:
+                            //          - daca numele fisierului contine subsirul '.err.' (ca in cazul implicit)
+                            //              redenumirea va schimba '.err.' in '.wrn.'
+                            //          - altfel se va adauga la finalul numelui fisierului '.wrn.txt'
+                            //  in lipsa prefixului atentionarile se vor pierde si marca 'ok' va aparea singura in
+                            //      fisierul de erori specificat implicit sau explicit.
+                            String prefixErrFile = "";
+                            if(_errFile != null && (_errFile.startsWith("+") || _errFile.startsWith("!")))
+                            {
+                                prefixErrFile = _errFile.substring(0, 1);
+                                _errFile = _errFile.substring(1);
+                            }
                             if(_errFile == null || _errFile.equals("") == true
-                                || _errFile.equals("$") == true)
+                                    || _errFile.equals("$") == true)
                             {
                                 _errFile = _xmlFile + ".err.txt";
                             }
-                            OutputStreamWriter _errorFile = new OutputStreamWriter(new FileOutputStream(_errFile), "UTF-8");
+                            OutputStreamWriter _errorFile = null;
+                            if(prefixErrFile.equals("+"))
+                            {
+                                _errorFile = new OutputStreamWriter(new FileOutputStream(_errFile, true), "UTF-8");
+                            }
+                            else
+                            {
+                                _errorFile = new OutputStreamWriter(new FileOutputStream(_errFile), "UTF-8");
+                            }
                             _errorFile.write(rez);
                             _errorFile.close();
                         }
@@ -851,6 +1002,36 @@ public class Main
         catch(Exception e)
         {
             return;
+        }
+    }
+
+    public static void exit(final int status)
+    {
+        try
+        {
+            // setup a timer, so if nice exit fails, the nasty exit happens
+            Timer timer = new Timer();
+            timer.schedule(new TimerTask()
+            {
+                @Override
+                public void run()
+                {
+                    Runtime.getRuntime().halt(status);
+                }
+            }, _maxWaitBeforeExitMillis);
+            // try to exit nicely
+            System.exit(status);
+
+        }
+        catch(Throwable ex)
+        {
+            // exit nastily if we have a problem
+            Runtime.getRuntime().halt(status);
+        }
+        finally
+        {
+            // should never get here
+            Runtime.getRuntime().halt(status);
         }
     }
 }
