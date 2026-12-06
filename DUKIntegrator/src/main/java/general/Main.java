@@ -151,6 +151,7 @@ public class Main
                 }
             }
             //daca parametrul -c lipseste incercam stabilirea lui _configPath
+            UserData.prepare();   // installed application: config and lib in the user's folder
             findConfig();
             if(_mode < 0)
             {
@@ -326,6 +327,19 @@ public class Main
 //                    System.out.println("cale KO:" + par);
                 }
 //                System.out.println("cale:" + par);
+                // built with Gradle the jar is <installation>/lib/gui-<version>.jar beside <installation>/config:
+                // read it as <installation>/DUKIntegrator.jar, so the launchers work from any working folder
+                File here = new File(par);
+                File up = here.getParentFile();
+                if(here.isFile() && up != null && up.getParentFile() != null
+                        && new File(up.getParentFile(), "config").isDirectory())
+                {
+                    par = up.getParentFile().getPath() + File.separator + "DUKIntegrator.jar";
+                }
+                else if(here.isFile() && up != null && new File(up, "config").isDirectory())
+                {
+                    par = up.getPath() + File.separator + "DUKIntegrator.jar";
+                }
                 len = par.indexOf("DUKIntegrator.jar");
                 if(len < 0)
                 {
@@ -507,7 +521,7 @@ public class Main
         }
     }
 
-    private static String padPath(String path)
+    static String padPath(String path)
     {
         if(path.endsWith("/") == false && path.endsWith("\\") == false)
         {

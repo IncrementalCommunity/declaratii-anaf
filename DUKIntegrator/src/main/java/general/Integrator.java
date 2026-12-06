@@ -125,6 +125,7 @@ public class Integrator
         _validator = new Validator();
         _pdf = new PdfSuperCreator();
         _vPdf = new VPdf();
+        UserData.redirectAnaf();   // installed application: the declarations' jars are in the user's folder
     }
 
     //inainte de disponibilizarea obiectului Validator.

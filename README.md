@@ -45,19 +45,21 @@ curl -F "file=@api/examples/D390.xml" http://localhost:8080/forms/pdf -o d390.pd
 
 ## Descărcare
 
-Fiecare [release](https://github.com/IncrementalCommunity/declaratii-anaf/releases) are două pachete pentru Windows (x64), macOS (Apple Silicon și Intel) și Linux (x64 și ARM), fiecare cu propriul Java 25 redus, deci fără nimic de instalat. Niciunul nu conține validatoarele ANAF: le aduce de pe static.anaf.ro prima dată când e nevoie de ele, cu verificare sha256, și le păstrează.
+Fiecare [release](https://github.com/IncrementalCommunity/declaratii-anaf/releases) are pachete pentru Windows (x64), macOS (Apple Silicon și Intel) și Linux (x64 și ARM), fiecare cu propriul Java 25 redus, deci fără nimic de instalat. Niciunul nu conține validatoarele ANAF: le aduce de pe static.anaf.ro prima dată când e nevoie de ele, cu verificare sha256, și le păstrează.
 
 | Pachet | Ce conține | Pornire |
 | --- | --- | --- |
 | `declaratii-anaf-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Serviciul și modul în lot | `declaratii-anaf` (Windows: `declaratii-anaf.cmd`) pornește serviciul pe http://127.0.0.1:5000; `declaratii-anaf batch <folder>` validează un folder ([În lot](#în-lot)) |
 | `DUKIntegrator-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Interfața grafică DUKIntegrator 1.4.18.3.3 | `DUKIntegrator` (Windows: `DUKIntegrator.cmd`, macOS: dublu clic pe `DUKIntegrator.command`); cu argumente, linia de comandă (`-v`, `-p`, `-s`) |
+| `DUKIntegrator-<versiune>.dmg` (macOS), `DUKIntegrator-<versiune>-windows-x64-app.zip` și `.msi` (Windows), `dukintegrator_<versiune>_<arh>.deb` (Linux) | Aceeași interfață grafică, ca aplicație | Dublu clic: pe macOS trageți `DUKIntegrator.app` în Applications; pe Windows `DUKIntegrator.exe` din arhivă sau instalați `.msi`; pe Linux instalați `.deb` și o găsiți în meniul de aplicații |
 
 - **Serviciul și lotul** folosesc catalogul din pachet ca [oglindă leneșă](#oglinda-leneșă), cu fișierele aduse păstrate în `%LOCALAPPDATA%\declaratii-anaf` (Windows), `~/Library/Caches/declaratii-anaf` (macOS) sau `~/.cache/declaratii-anaf` (Linux); `ANAF_CACHE` alege alt folder, `ANAF_MIRROR` o oglindă completă. Toate versiunile istorice sunt disponibile, nu doar cele curente.
 - **Interfața grafică** listează declarațiile curente; la alegerea uneia îi aduce validatorul și generatorul PDF în `lib/` din pachet. Pachetul trebuie deci despachetat într-un folder în care se poate scrie.
-- **macOS** blochează programele descărcate care nu sunt semnate de un dezvoltator Apple. O dată, după despachetare: `xattr -dr com.apple.quarantine <folderul pachetului>`, sau clic dreapta pe `DUKIntegrator.command` › Open.
+- **Aplicația** își ține configurarea (inclusiv fișierele `.cfg` ale cardurilor) și validatoarele aduse în folderul utilizatorului: `~/Library/Application Support/DUKIntegrator` (macOS), `%LOCALAPPDATA%\DUKIntegrator` (Windows), `~/.local/share/DUKIntegrator` (Linux), pentru că folderul aplicației nu poate fi modificat.
+- **Aplicațiile nu sunt semnate.** macOS blochează la prima pornire o aplicație descărcată care nu e semnată de un dezvoltator Apple: încercați o dată să o deschideți, apoi System Settings › Privacy & Security › Open Anyway (sau `xattr -dr com.apple.quarantine /Applications/DUKIntegrator.app`; pentru arhive, același `xattr` pe folderul despachetat). Windows poate afișa SmartScreen: More info › Run anyway.
 - **Semnarea cu cardul** are nevoie de driverul PKCS#11 al cardului; în `config/*.cfg` din pachet, `library` trebuie să indice driverul de pe sistemul dumneavoastră (pe Windows poate fi folosit și `algorithm=mscapi`, certificatul din Windows).
 
-Pachetele se construiesc cu `./gradlew portable -PanafBundleForms=false` pe sistemul pentru care sunt (în `build/portable`); workflow-ul `.github/workflows/release.yml` le construiește pe toate cinci și le atașează la release când se împinge o etichetă `v<versiune>`.
+Pachetele se construiesc cu `./gradlew portable -PanafBundleForms=false` pe sistemul pentru care sunt (în `build/portable`), aplicațiile cu `./gradlew appPackage -PanafBundleForms=false` (jpackage, în `build/app`); workflow-ul `.github/workflows/release.yml` le construiește pe toate cinci și le atașează la release când se împinge o etichetă `v<versiune>`.
 
 ## API
 

@@ -142,6 +142,7 @@ fun registerPackage(name: String, installTask: String, installDir: () -> File, l
     val stage = tasks.register<Sync>("stage$name") {
         dependsOn(installTask, portableRuntime)
         into(layout.buildDirectory.dir("portable/stage/$name"))
+        doFirst { delete(destinationDir) }   // jlink's legal/ files are read-only: copying over them fails
         from(provider { installDir() }) { exclude("bin/**") }
         from(portableRuntime) { into("runtime") }
         from("packaging") {
@@ -193,4 +194,67 @@ tasks.register("portable") {
             logger.warn("portable: run with -PanafBundleForms=false, so the GUI package fetches its forms instead of bundling them")
         }
     }
+}
+
+// The GUI as a double-click application, made with jpackage from the same trimmed runtime (unsigned):
+//   ./gradlew appPackage -PanafBundleForms=false [-PreleaseVersion=1.0.0]
+//   macOS: build/app/DUKIntegrator-<version>.dmg
+//   Windows: build/app/DUKIntegrator-<version>-windows-x64-app.zip (DUKIntegrator.exe), and .msi if WiX is installed
+//   Linux: build/app/dukintegrator_<version>_<arch>.deb
+// Started with -Dduk.installed=true: config and downloaded validators live in the user's folder (general.UserData).
+val appVersion = releaseVersion.takeIf { it.matches(Regex("""[1-9]\d*(\.\d+){0,2}""")) } ?: "1.0.0"
+val appDir = layout.buildDirectory.dir("app")
+val appInput = tasks.register<Sync>("appInput") {
+    dependsOn(":gui:installDist")
+    into(layout.buildDirectory.dir("app/input"))
+    from(provider { project(":gui").layout.buildDirectory.dir("install/gui/lib").get().asFile })
+    from(provider { project(":gui").layout.buildDirectory.dir("install/gui/config").get().asFile }) { into("config") }
+    from("LICENSE")
+}
+
+fun jpackage(type: String, extra: List<String> = emptyList()) = tasks.register<Exec>("jpackage" + type.replace("-", "").replaceFirstChar { it.uppercase() }) {
+    group = "distribution"
+    dependsOn(appInput, portableRuntime)
+    val tool = project(":api").extensions.getByType<JavaToolchainService>()
+        .launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }
+        .map { it.metadata.installationPath.file("bin/jpackage" + if (osId == "windows") ".exe" else "").asFile.absolutePath }
+    val out = appDir.get().dir(type).asFile
+    doFirst { delete(out) }
+    executable = tool.get()
+    argumentProviders.add(CommandLineArgumentProvider {
+        val mainJar = appInput.get().destinationDir.listFiles()!!.first { it.name.startsWith("gui-") && it.name.endsWith(".jar") }.name
+        listOf("--type", type, "--name", "DUKIntegrator", "--app-version", appVersion,
+            "--vendor", "Incremental Community", "--description", "DUKIntegrator: validare, PDF si semnare pentru declaratiile ANAF",
+            "--copyright", "ANAF; Incremental Community (AGPL)",
+            "--input", appInput.get().destinationDir.absolutePath, "--main-jar", mainJar, "--main-class", "general.Main",
+            "--runtime-image", portableRuntime.get().outputs.files.singleFile.absolutePath,
+            "--java-options", "-Xms512m -Xmx1024m -Dduk.installed=true " +
+                "--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11.wrapper=ALL-UNNAMED " +
+                "--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11=ALL-UNNAMED",
+            "--dest", out.absolutePath) + extra
+    })
+}
+
+val jpackageTasks = when (osId) {
+    "macos" -> listOf(jpackage("dmg", listOf("--mac-package-identifier", "ro.incremental.dukintegrator", "--mac-package-name", "DUKIntegrator")))
+    "windows" -> listOf(jpackage("app-image"), jpackage("msi", listOf("--win-menu", "--win-shortcut", "--win-per-user-install", "--win-dir-chooser",
+        "--win-upgrade-uuid", "6f1b8c3e-2d4a-4f7e-9a51-7c0e3b2d9f10")))
+    else -> listOf(jpackage("deb", listOf("--linux-shortcut", "--linux-menu-group", "Office", "--linux-package-name", "dukintegrator",
+        "--linux-app-category", "office")))
+}
+
+val appImageZip = tasks.register<Zip>("appImageZip") {
+    group = "distribution"
+    onlyIf { osId == "windows" }
+    dependsOn(jpackageTasks.first())
+    from(appDir.map { it.dir("app-image") })
+    useFileSystemPermissions()
+    archiveFileName.set("DUKIntegrator-$releaseVersion-windows-$archId-app.zip")
+    destinationDirectory.set(appDir)
+}
+
+tasks.register("appPackage") {
+    group = "distribution"
+    description = "The GUI as an application for this machine (dmg, exe in a zip and msi, or deb), in build/app"
+    dependsOn(if (osId == "windows") listOf(appImageZip) else jpackageTasks)
 }
