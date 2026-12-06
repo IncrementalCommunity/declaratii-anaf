@@ -178,7 +178,7 @@ public class SignWebService {
 
     /** Signs pdf into signed; null when it worked, else the answer to send. */
     /** A file the signing wrote, in memory or on disk. */
-    private static byte[] read(String path) throws IOException {
+    static byte[] read(String path) throws IOException {
         if (ro.incremental.anaf.memio.MemIO.isMem(path)) return ro.incremental.anaf.memio.MemIO.get(path);
         return Files.readAllBytes(java.nio.file.Path.of(path));
     }
@@ -187,7 +187,7 @@ public class SignWebService {
         return ro.incremental.anaf.memio.MemIO.file_isFile(new File(path));
     }
 
-    private static Response sign(String pdf, String signed, String pin, String token, String certificate, JsonObject out) {
+    static Response sign(String pdf, String signed, String pin, String token, String certificate, JsonObject out) {
         File cfg = new File(configDir(), token + ".cfg");
         Chooser chooser = new Chooser(certificate);
         String error;
@@ -227,7 +227,7 @@ public class SignWebService {
         }
     }
 
-    private static Response checkCard(String pin, String token) {
+    static Response checkCard(String pin, String token) {
         File dir = configDir();
         if (dir == null) return FormsWebService.error(500, "Nu gasesc folderul cu fisierele .cfg ale cardurilor (ANAF_SIGN_CONFIG)");
         if (FormsWebService.blank(token) || !token.matches("[A-Za-z0-9_.-]+") || !new File(dir, token + ".cfg").isFile()) {

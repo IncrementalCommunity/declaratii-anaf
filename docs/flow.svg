@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 624" width="1000" height="624" role="img" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
   <title>declaratii-anaf: de la static.anaf.ro la PDF</title>
-  <desc>ANAF publică manifeste, foldere numerotate cu validatoare și pagini cu PDF-uri inteligente, anexe și scheme XSD. Sincronizarea le oglindește în lib/ cu catalog.xml, build-ul le împachetează (jar-uri comune modificate, imagini Docker), iar serviciul încarcă fiecare versiune separat și validează în memorie declarațiile trimise de BusinessPilot, pagina web sau curl, întorcând PDF-ul.</desc>
+  <desc>ANAF publică manifeste, foldere numerotate cu validatoare și pagini cu PDF-uri inteligente, anexe și scheme XSD. Sincronizarea le oglindește în lib/ cu catalog.xml, build-ul le împachetează (jar-uri comune modificate, imagini Docker), iar serviciul încarcă fiecare versiune separat și validează în memorie declarațiile trimise din aplicații, pagina web, curl sau în lot, întorcând PDF-ul.</desc>
   <style>
     .bg { fill: #ffffff; stroke: #d0d7de; }
     .col { fill: #f6f8fa; stroke: #d0d7de; }
@@ -173,8 +173,8 @@
   <text class="h" x="40" y="466">5. Cine folosește serviciul</text>
   <g>
     <rect class="cli" x="40" y="490" width="190" height="56" rx="8"/>
-    <text class="t" x="52" y="512">BusinessPilot</text>
-    <text class="s" x="52" y="530">/upload?validateOnly=true</text>
+    <text class="t" x="52" y="512">Aplicații de contabilitate</text>
+    <text class="s" x="52" y="530">prin HTTP: /upload, /forms</text>
   </g>
   <g>
     <rect class="cli" x="246" y="490" width="190" height="56" rx="8"/>
@@ -183,8 +183,8 @@
   </g>
   <g>
     <rect class="cli" x="452" y="490" width="190" height="56" rx="8"/>
-    <text class="t" x="464" y="512">curl, scripturi</text>
-    <text class="s" x="464" y="530">XML simplu sau în ZIP</text>
+    <text class="t" x="464" y="512">curl, cron, în lot</text>
+    <text class="s" x="464" y="530">bin/batch pe un folder</text>
   </g>
   <g>
     <rect class="cli" x="658" y="490" width="190" height="56" rx="8"/>
