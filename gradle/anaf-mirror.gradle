@@ -74,7 +74,7 @@ class AnafMirror {
             def old = new JsonSlurper().parse(catalogFile, 'UTF-8')
             old.files.each { Map e ->
                 e.sources = new TreeSet(e.sources ?: [])
-                e.labels = new TreeSet(e.labels ?: [])
+                e.labels = new TreeSet((e.labels ?: []).collect { unescapeHtml(it) })
                 entries[e.path.toLowerCase()] = e
             }
             (old.current ?: [:]).each { k, v -> manifestForms[k] = v }
@@ -266,7 +266,7 @@ class AnafMirror {
                     try { url = new URI(ORIGIN + page).resolve(href.trim().replace(' ', '%20')).toString() } catch (ignored) { return }
                     String p = pathOf(url)
                     if (p == null) return
-                    String label = text.replaceAll(/<[^>]+>/, ' ').replaceAll(/&nbsp;/, ' ').replaceAll(/\s+/, ' ').trim()
+                    String label = unescapeHtml(text.replaceAll(/<[^>]+>/, ' ')).replaceAll(/\s+/, ' ').trim()
                     if (p.toLowerCase().startsWith(PAGES_DIR.toLowerCase()) && !p.substring(PAGES_DIR.length()).contains('/')
                             && p ==~ /(?i).*\.html?$/) {
                         found[p] = true
@@ -290,6 +290,16 @@ class AnafMirror {
             proc.waitFor()
         } catch (ignored) { }
         names
+    }
+
+    // Link text as a reader sees it: &#259; is ă, &nbsp; a space.
+    static String unescapeHtml(String s) {
+        s = s.replaceAll(/&#(\d+);/) { all, String n -> new String(Character.toChars(n as int)) }
+        s = s.replaceAll(/&#[xX]([0-9a-fA-F]+);/) { all, String n -> new String(Character.toChars(Integer.parseInt(n, 16))) }
+        [nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+         acirc: 'â', Acirc: 'Â', icirc: 'î', Icirc: 'Î', abreve: 'ă', Abreve: 'Ă', scedil: 'ş', Scedil: 'Ş', tcedil: 'ţ', Tcedil: 'Ţ']
+                .each { k, v -> s = s.replace("&${k};", v) }
+        s
     }
 
     // ---------------------------------------------------------------- files
