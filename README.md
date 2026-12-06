@@ -1,4 +1,4 @@
-# declaratii-anaf
+# DUKIntegrator
 
 Validare, PDF și semnare pentru declarațiile fiscale ANAF, printr-un serviciu HTTP și o pagină web, cu **toate versiunile** validatoarelor publicate de ANAF pentru DUKIntegrator, din 2011 până azi.
 
