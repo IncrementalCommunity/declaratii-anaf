@@ -1,5 +1,5 @@
-# Weekly: bring the ANAF mirror up to date, build and test, publish the mirror and service images, and commit the
-# catalog when ANAF published something new.
+# Weekly: bring the ANAF mirror up to date, build and test, publish the mirror and service images, and open a pull
+# request with the catalog when ANAF published something new.
 #   ghcr.io/<owner>/<repo>-mirror:<date>   data image, /anaf (one new layer per run on top of the previous one)
 #   ghcr.io/<owner>/<repo>:<date>          the service with the mirror inside
 name: ANAF mirror
@@ -12,6 +12,7 @@ on:
 permissions:
   contents: write
   packages: write
+  pull-requests: write
 
 concurrency:
   group: anaf-mirror
@@ -82,11 +83,41 @@ jobs:
           docker push "$image:lazy-$MIRROR_TAG"
           docker push "$image:lazy"
 
-      - name: Commit the catalog
+      # A pull request with the new catalog, only when ANAF published or changed something (a run that only
+      # rechecked the files changes nothing but lastChecked/synced, and opens nothing). Needs the repository setting
+      # "Allow GitHub Actions to create and approve pull requests". The images above are already published.
+      - name: Pull request with the catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git add lib/catalog.xml lib/history
-          if ! git diff --cached --quiet; then
-            git -c user.name="anaf-mirror" -c user.email="actions@users.noreply.github.com" \
-              commit -m "ANAF mirror $MIRROR_TAG"
-            git push
+          strip() { sed -E 's/ (lastChecked|synced)="[^"]*"//g'; }
+          if diff -q <(git show HEAD:lib/catalog.xml | strip) <(strip < lib/catalog.xml) >/dev/null \
+             && [ -z "$(git status --porcelain lib/history)" ]; then
+            echo "Nothing new on static.anaf.ro"; exit 0
           fi
+          old=$(mktemp); new=$(mktemp)
+          git show HEAD:lib/catalog.xml | grep -o '<file path="[^"]*" sha256="[^"]*"' | sort > "$old"
+          grep -o '<file path="[^"]*" sha256="[^"]*"' lib/catalog.xml | sort > "$new"
+          paths() { sed 's/ sha256=.*//' "$@" | sort; }
+          added=$(comm -13 <(paths "$old") <(paths "$new") | sed -E 's/<file path="([^"]*)"/- `\1`/')
+          changed=$(comm -12 <(comm -13 "$old" "$new" | paths) <(paths "$old") | sed -E 's/<file path="([^"]*)"/- `\1`/')
+          branch="anaf-mirror/$MIRROR_TAG"
+          git switch -c "$branch"
+          git add lib/catalog.xml lib/history
+          git -c user.name="anaf-mirror" -c user.email="actions@users.noreply.github.com" commit -q -m "ANAF mirror $MIRROR_TAG"
+          git push -u origin "$branch"
+          {
+            echo "Fișiere noi sau schimbate pe static.anaf.ro, găsite de rularea din $MIRROR_TAG."
+            echo
+            echo "Imaginile \`$MIRROR_TAG\` (oglinda, serviciul și \`lazy\`) sunt deja publicate cu ele."
+            echo
+            echo "### Noi"; echo "${added:-nimic}" | head -200
+            echo
+            echo "### Schimbate la același URL (vechea versiune e în lib/history)"; echo "${changed:-nimic}" | head -200
+          } > body.md
+          # an earlier run's pull request not merged yet holds a subset of this one: close it in favour of this one
+          for n in $(gh pr list --state open --json number,headRefName --jq '.[] | select(.headRefName | startswith("anaf-mirror/")) | .number'); do
+            gh pr close "$n" --delete-branch --comment "Înlocuit de rularea din $MIRROR_TAG."
+          done
+          gh pr create --base "${{ github.event.repository.default_branch }}" --head "$branch" \
+            --title "ANAF a publicat fișiere noi ($MIRROR_TAG)" --body-file body.md

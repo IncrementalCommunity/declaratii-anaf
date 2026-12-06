@@ -127,7 +127,7 @@ mkdir -p ~/anaf && cp lib/catalog.xml ~/anaf/
 ANAF_MIRROR=~/anaf api/build/install/api/bin/api
 ```
 
-Workflow-ul `.github/workflows/anaf-mirror.yml` face toate acestea săptămânal: sincronizează, verifică, rulează testele, publică ambele imagini (eticheta cu data și `latest`) și comite catalogul dacă ANAF a publicat ceva nou.
+Workflow-ul `.github/workflows/anaf-mirror.yml` face toate acestea săptămânal: sincronizează, verifică, rulează testele, publică ambele imagini (eticheta cu data și `latest`) și, dacă ANAF a publicat ceva nou, deschide un pull request cu catalogul și lista fișierelor noi sau schimbate (unul singur: cel din săptămâna trecută, dacă nu a fost unit, este închis în favoarea celui nou). Pentru asta, în setările repository-ului trebuie bifat „Allow GitHub Actions to create and approve pull requests”.
 
 ## Fișiere doar în memorie
 
