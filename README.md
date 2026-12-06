@@ -240,6 +240,13 @@ Proiectul are [zece fork-uri](https://github.com/IncrementalCommunity/declaratii
 
 Celelalte fork-uri ([adrian-dks](https://github.com/adrian-dks/declaratii-anaf), [csfercoci](https://github.com/csfercoci/declaratii-anaf), [danniel](https://github.com/danniel/declaratii-anaf), [danymdany](https://github.com/danymdany/declaratii-anaf), [didansan](https://github.com/didansan/declaratii-anaf), [netdava](https://github.com/netdava/declaratii-anaf), [radubalanpro](https://github.com/radubalanpro/declaratii-anaf)) nu au commit-uri în afara celor deja aici.
 
+Alte proiecte înrudite, care nu sunt fork-uri:
+
+| Proiect | Ce aduce | Față de acest proiect |
+| --- | --- | --- |
+| [mihaikelemen/DUKIntegrator](https://github.com/mihaikelemen/DUKIntegrator) | DUKIntegrator într-o imagine Docker: montați folderul cu XML-uri, dați tipul declarației (`ID`) și primiți PDF-ul; pentru D100, D106, D112, D390 și D394. Pornit de la acest proiect. | Aici: toate declarațiile și versiunile, recunoaștere automată, folder întreg cu `api batch` sau din imagine. |
+| [SkipTheDragon/DUKIntegrator-MAC](https://github.com/SkipTheDragon/DUKIntegrator-MAC) | DUKIntegrator 1.4.18.3.3 gata configurat pentru macOS (testat cu SafeNet pe ARM): scripturi `.command` în loc de `.bat`, configurare de card cu driverul SafeNet din `/usr/local/lib/libeTPkcs11.dylib`, validatoarele D112 și D230 incluse. | Aici: aceeași versiune a interfeței, construită pentru orice sistem cu Java 25 (vezi [Interfața grafică pe Mac și Linux](#interfața-grafică-dukintegrator-pe-mac-și-linux)), cu toate declarațiile. |
+
 ## Licență
 
 iText 5.0.4, folosit de DUKIntegrator și de validatoarele ANAF, este sub AGPL, deci și acest cod este sub [AGPL](LICENSE).
