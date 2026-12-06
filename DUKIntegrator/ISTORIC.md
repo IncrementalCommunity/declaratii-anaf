@@ -4,7 +4,7 @@ Analiză din 2026-12-06 pe baza oglinzii din `lib/` (toate căile de mai jos sun
 
 ## Sursa din acest repository
 
-`DUKIntegrator/src/main/java` este sursa ANAF a versiunii **1.2.13.3.3** (septembrie 2013), adusă în repository la primul commit (2016-03-17) și nemodificată de atunci, în afară de mutarea în modulul `gui`. Îi lipsește `general/SuperIntegrator.java`, apărut în 1.2.14.
+Până la 2026-12-06, `DUKIntegrator/src/main/java` a fost sursa ANAF a versiunii **1.2.13.3.3** (septembrie 2013), adusă la primul commit (2016-03-17). De atunci este sursa 1.4.17.3.3 publicată de ANAF, plus modificarea din 1.4.18.3.3 portată din bytecode (vezi mai jos), adică versiunea pe care ANAF o distribuie azi.
 
 ANAF publică astăzi o singură arhivă de surse, legată ca „sursele” din [descarcare_declaratii.htm](https://static.anaf.ro/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm): `Declaratii_R/AplicatiiDec/src_DUKIntegrator_20180911.zip`, versiunea **1.4.17.3.3** (Last-Modified 2018-09-11). Față de sursa din repository: Main, Integrator, Sign, VPdf și DUKFrame diferă (circa 1.500 de linii schimbate), Ajutor și Istoric sunt identice, iar SuperIntegrator există.
 
