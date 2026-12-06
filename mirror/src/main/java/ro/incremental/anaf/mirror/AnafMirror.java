@@ -62,6 +62,11 @@ public final class AnafMirror {
     static final Pattern FILE_EXT = Pattern.compile("(?i).*\\.(pdf|zip|xsd|xml|xlsx?|docx?|txt|rar|jar|chm|cfg|properties|rtf)$");
     static final Pattern URL_TEXT = Pattern.compile("(?i)https?://static\\.anaf\\.ro/.+");
     static final Pattern LINK = Pattern.compile("(?is)<a\\b[^>]*?href\\s*=\\s*[\"']([^\"'#]+)[\"'][^>]*>(.*?)</a>");
+    /**
+     * Files ANAF serves but no manifest or page links any more, found elsewhere: the DUKIntegrator source of
+     * 2014-05-05 (named in a fork of this project, IncrementalCommunity/declaratii-anaf by jemish-virani).
+     */
+    static final List<String> KNOWN_UNLINKED = List.of("static/10/Anaf/Declaratii_R/AplicatiiDec/src_20140505.zip");
     /** Numbered folders past the last one known: how many misses in a row end the search. */
     static final int PROBE_MISSES = 5;
     static final int THREADS = 8;
@@ -161,6 +166,8 @@ public final class AnafMirror {
                 rememberSeries(series, "static/10/Anaf/update5/" + form + "/" + name);
             }
         }
+
+        for (String p : KNOWN_UNLINKED) want(p, "known-unlinked", null);
 
         // 2. Declaration pages, crawled from the index, and every file they link.
         crawlPages();
@@ -546,6 +553,7 @@ public final class AnafMirror {
                     }
                     target.getParentFile().mkdirs();
                     Files.move(tmp, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    readableByAll(target);
                     known.sha256 = sha;
                     known.size = target.length();
                     known.lastChanged = now;
@@ -558,6 +566,15 @@ public final class AnafMirror {
             return known;
         } finally {
             Files.deleteIfExists(tmp);
+        }
+    }
+
+    /** Temporary files are created owner-only; a mirrored file is readable by everyone, like the rest of lib/. */
+    static void readableByAll(File f) {
+        try {
+            Files.setPosixFilePermissions(f.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+        } catch (UnsupportedOperationException | IOException ignored) {
+            // not a POSIX file system
         }
     }
 

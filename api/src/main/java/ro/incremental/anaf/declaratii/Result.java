@@ -155,8 +155,54 @@ public class Result {
         }
     }
 
+    /**
+     * One validation or PDF at a time: ANAF's validators and its shared DecValidation/DecPdf keep state in static
+     * fields, which concurrent requests could mix up (reported by a fork of this project). Fair, so requests run in
+     * the order they came; a request that waits longer than ANAF_LOCK_TIMEOUT seconds (default 120) is refused.
+     */
+    private static final java.util.concurrent.locks.ReentrantLock ANAF = new java.util.concurrent.locks.ReentrantLock(true);
+    private static final long LOCK_TIMEOUT_SECONDS = longEnv("ANAF_LOCK_TIMEOUT", 120);
+
+    private static long longEnv(String name, long fallback) {
+        try {
+            return Long.parseLong(System.getenv(name));
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    /** Runs other ANAF code (DUKIntegrator's PDF check) under the same one-at-a-time rule. */
+    static <T> T withAnafLock(java.util.concurrent.Callable<T> work) throws Exception {
+        if (!ANAF.tryLock(LOCK_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) {
+            throw new IllegalStateException("Serviciul este ocupat cu alte declaratii; reincercati in cateva minute");
+        }
+        try {
+            return work.call();
+        } finally {
+            ANAF.unlock();
+        }
+    }
+
     private static Result run(Validation validator, PdfCreation pdfCreation, String xmlPath, String declName,
                               String zip, String folder, boolean inMemory) {
+        boolean locked = false;
+        try {
+            locked = ANAF.tryLock(LOCK_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+            if (!locked) {
+                return new Result("Serviciul este ocupat cu alte declaratii; reincercati in cateva minute", UNKNOWN_ERROR,
+                        declName, inMemory, null, folder);
+            }
+            return runLocked(validator, pdfCreation, xmlPath, declName, zip, folder, inMemory);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new Result("Validarea a fost intrerupta", UNKNOWN_ERROR, declName, inMemory, null, folder);
+        } finally {
+            if (locked) ANAF.unlock();
+        }
+    }
+
+    private static Result runLocked(Validation validator, PdfCreation pdfCreation, String xmlPath, String declName,
+                                    String zip, String folder, boolean inMemory) {
         String errPath = xmlPath + ".err.txt";
         String pdfPath = xmlPath + ".pdf";
         try {

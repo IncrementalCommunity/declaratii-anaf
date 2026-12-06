@@ -35,6 +35,13 @@ public class ValidateWebService {
     }
 
     @GET
+    @Path("/robots.txt")
+    @Produces(MediaType.TEXT_PLAIN)
+    public String robots() {
+        return "User-agent: *\nDisallow: /\n";
+    }
+
+    @GET
     @Path("/available")
     @Produces(MediaType.TEXT_PLAIN)
     public String available() {

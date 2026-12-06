@@ -179,7 +179,7 @@ public class SignWebService {
             Integrator integrator = new Integrator();
             if (cfg != null) integrator.setConfigPath(cfg.getAbsolutePath() + File.separator);
             integrator.setDeclType(decl.toUpperCase(Locale.ROOT));
-            int code = integrator.parseDocument(pdf.getAbsolutePath(), pdf.getAbsolutePath() + ".err.txt");
+            int code = Result.withAnafLock(() -> integrator.parseDocument(pdf.getAbsolutePath(), pdf.getAbsolutePath() + ".err.txt"));
             out.put("form", decl.toUpperCase(Locale.ROOT));
             out.put("resultCode", code);
             out.put("message", integrator.getFinalMessage());

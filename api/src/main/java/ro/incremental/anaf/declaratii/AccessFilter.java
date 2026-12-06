@@ -38,7 +38,17 @@ public class AccessFilter implements ContainerRequestFilter {
     public void filter(ContainerRequestContext ctx) {
         String path = ctx.getUriInfo().getPath();
         if (path.startsWith("/")) path = path.substring(1);
-        if (path.isEmpty() || path.equals("available")) return;   // the page itself and the liveness check
+
+        // A web page from another site may not drive this service through the visitor's browser (the browser on this
+        // machine counts as "this machine" below): only the service's own page and ANAF_ALLOWED_ORIGINS may.
+        String origin = ctx.getHeaderString("Origin");
+        if (origin != null && !origin.equals("null") && !CORSFilter.ALLOWED.contains(origin) && !sameOrigin(origin, ctx)) {
+            ctx.abortWith(deny(403, "Pagina " + origin + " nu are voie sa foloseasca serviciul (ANAF_ALLOWED_ORIGINS)").build());
+            return;
+        }
+        if (ctx.getMethod().equalsIgnoreCase("OPTIONS")) return;   // CORS preflight
+
+        if (path.isEmpty() || path.equals("available") || path.equals("robots.txt")) return;   // the page, liveness, robots
         boolean remote = !isLoopback(request == null ? null : request.getRemoteAddr());
         boolean signing = path.equals("forms/sign") || path.equals("pdf/sign") || path.startsWith("sign/");
 
@@ -51,6 +61,17 @@ public class AccessFilter implements ContainerRequestFilter {
         }
         if (TOKEN == null && remote && signing) {
             ctx.abortWith(deny(403, "Semnarea de pe alt calculator cere ca serviciul sa aiba setat ANAF_TOKEN").build());
+        }
+    }
+
+    private static boolean sameOrigin(String origin, ContainerRequestContext ctx) {
+        try {
+            java.net.URI o = java.net.URI.create(origin);
+            String host = ctx.getHeaderString("Host");
+            String self = host != null ? host : ctx.getUriInfo().getBaseUri().getAuthority();
+            return o.getAuthority() != null && o.getAuthority().equalsIgnoreCase(self);
+        } catch (Exception e) {
+            return false;
         }
     }
 
