@@ -11,7 +11,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.Locale;
 
 /**
@@ -60,10 +59,11 @@ public class ValidateWebService {
         }
         try {
             if (validateOnly) return json(200, result);
-            if (result.pdfFile == null || !result.pdfFile.isFile()) return json(422, result);
-            return Response.ok(Files.readAllBytes(result.pdfFile.toPath()), "application/pdf")
+            if (!result.hasPdf()) return json(422, result);
+            return Response.ok(result.pdf(), "application/pdf")
                     .header("Content-Disposition", "attachment; filename=\"" + name + ".pdf\"")
                     .header("X-Result-Code", result.resultCode)
+                    .header("X-Files", result.inMemory ? "memory" : "disk")
                     // URL-encoded: the validator's report has line breaks, which a header cannot carry
                     .header("X-Validation-Message", URLEncoder.encode(result.message, StandardCharsets.UTF_8))
                     .build();

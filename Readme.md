@@ -173,7 +173,13 @@ curl -F "file=@examples/D106.xml" -F "decName=d106" "http://localhost:8080/uploa
 # numai validare, fără PDF: {"resultCode":0,"message":"Validare fara erori \n","decName":"d106"}
 ```
 
-Serviciul nu păstrează nimic: fișierele fiecărei cereri (XML, erori, PDF) stau într-un folder privat sub `ANAF_WORKDIR` (implicit folderul temporar al sistemului) și se șterg înainte de răspuns. Validatoarele și generatoarele ANAF lucrează numai cu căi de fișiere, așa că pentru ca nimic să nu ajungă pe disc `ANAF_WORKDIR` poate fi un disc în memorie: `tmpfs` pe Linux și în Docker (`docker-compose.yaml` montează unul), un RAM disk pe Mac.
+Serviciul nu păstrează nimic și, implicit, nu scrie nimic pe disc: XML-ul, raportul de erori și PDF-ul fiecărei cereri există doar în memoria procesului (antetul `X-Files: memory`, câmpul `files` în JSON).
+
+Validatoarele și generatoarele ANAF lucrează cu căi de fișiere. Modulul `memio` le dă fișiere în memorie: căile de sub `/anaf-mem/` nu ajung niciodată pe disc, celelalte merg pe disc ca înainte.
+- Jar-urile comune ANAF (`DecValidation`, `DecPdf`, `Validator`) sunt folosite ca copii modificate, scrise la build în `build/anaf-patched/` (task-ul `patchAnafShared`, cu sha256 în `patched.txt`); oglinda din `lib/` rămâne identică cu ce publică ANAF.
+- Jar-urile fiecărei versiuni de declarație sunt modificate la încărcare, în class loader-ul versiunii: `FileOutputStream`, `FileInputStream`, `FileReader`, `FileWriter`, `File.exists/delete/length/...`, `SAXParser.parse`, `DocumentBuilder.parse` și `PdfFileSpecification.fileEmbedded` din iText trec prin `memio` (JDK ClassFile API). Toate cele 2.033 de versiuni din oglindă sunt acoperite.
+- O versiune care ar folosi alt acces la fișiere rulează automat pe disc, într-un folder privat sub `ANAF_WORKDIR` (implicit folderul temporar al sistemului; poate fi `tmpfs` sau un RAM disk), șters înainte de răspuns. `ANAF_IN_MEMORY=false` oprește modul în memorie.
+- Semnarea lucrează tot în memorie. Verificarea unui PDF (`/pdf/check`, codul DUKIntegrator) folosește încă un folder privat, șters la final.
 
 Fiecare versiune se încarcă într-un class loader propriu (toate versiunile unei declarații folosesc aceleași pachete Java, de ex. `d300validator`); interfețele comune `dec.Validation` și `pdf.PdfCreation`, iText și BouncyCastle vin din aplicație. Răspunsul spune declarația și versiunea folosite (`form`, `version`, `validatorVersion`), cum a fost recunoscută declarația (`detected`) și versiunile încercate (`autodetect`). Cel mult `ANAF_AUTODETECT_MAX` versiuni (implicit 60) sunt încercate.
 

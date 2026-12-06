@@ -3,37 +3,38 @@ package ro.incremental.anaf.declaratii;
 import dec.Validation;
 import org.json.JSONObject;
 import pdf.PdfCreation;
+import ro.incremental.anaf.memio.MemIO;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Locale;
 import java.util.stream.Stream;
 
 /**
- * One validation (and PDF) of one declaration. ANAF's validators and PDF creators read and write files, so each
- * request gets its own private folder under the work folder (ANAF_WORKDIR, else the system temp folder); cleanup()
- * deletes it. Nothing is kept after the answer is sent.
+ * One validation (and PDF) of one declaration.
+ *
+ * ANAF's validators and PDF creators work with file paths. When the version allows it (see FormRegistry.Loaded
+ * #inMemory) those paths are in memory (memio): the XML, the error report and the PDF never reach the disk. Otherwise
+ * each request gets its own private folder under the work folder (ANAF_WORKDIR, else the system temp folder).
+ * Either way cleanup() drops everything; nothing is kept after the answer is sent.
  *
  * Created by Alex Proca <alex.proca@gmail.com> on 14/04/16.
  */
-@SuppressWarnings("unchecked")
 public class Result {
     public final String message;
     public final String decName;
-    public final File pdfFile;
-    public final File xmlFile;
-    public final File errFile;
     public final int resultCode;
-    private final File folder;
+    /** true when this request's files were only in memory */
+    public final boolean inMemory;
+    /** the PDF's path (in memory or on disk), or null when no PDF was made */
+    public final String pdfPath;
+    /** the request's folder (in memory or on disk), or null */
+    public final String folder;
 
     private static final int PERIOADA_RAPORTARE_ERONATA = -4;
     private static final int FISIER_VALID = 0;
@@ -41,58 +42,44 @@ public class Result {
 
     public static final int UNKNOWN_ERROR = -9;
 
-    // The current manifest's validators and PDF creators, by form (d300), from packages.txt.
-    private static final Map<String, Class<PdfCreation>> creators = new HashMap<>();
-    private static final Map<String, Class<Validation>> validators = new HashMap<>();
-
-    static {
-        InputStream packages = Thread.currentThread().getContextClassLoader().getResourceAsStream("packages.txt");
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(packages, StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                line = line.trim();
-                if (line.isEmpty()) continue;
-                try {
-                    creators.put(line, (Class<PdfCreation>) Class.forName(line + ".PdfCreator"));
-                    validators.put(line, (Class<Validation>) Class.forName(line + "validator.Validator"));
-                } catch (ClassNotFoundException e) {
-                    System.err.println("packages.txt: no validator or PDF creator for " + line);
-                }
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
-
     public Result(String message, int resultCode) {
-        this(message, resultCode, null, null, null, "", null);
+        this(message, resultCode, "", false, null, null);
     }
 
-    private Result(String message, int resultCode, File pdfFile, File xmlFile, File errFile, String decName, File folder) {
+    private Result(String message, int resultCode, String decName, boolean inMemory, String pdfPath, String folder) {
         this.message = message;
         this.resultCode = resultCode;
-        this.pdfFile = pdfFile;
-        this.xmlFile = xmlFile;
-        this.errFile = errFile;
         this.decName = decName;
+        this.inMemory = inMemory;
+        this.pdfPath = pdfPath;
         this.folder = folder;
     }
 
-    private Result withMessage(String message, int resultCode) {
-        return new Result(message, resultCode, null, xmlFile, errFile, decName, folder);
+    public boolean hasPdf() {
+        if (pdfPath == null) return false;
+        return inMemory ? MemIO.get(pdfPath) != null : new File(pdfPath).isFile();
     }
 
-    /** Deletes everything this request wrote. */
+    public byte[] pdf() throws IOException {
+        if (pdfPath == null) return null;
+        return inMemory ? MemIO.get(pdfPath) : Files.readAllBytes(Path.of(pdfPath));
+    }
+
+    /** Drops everything this request wrote, in memory or on disk. */
     public void cleanup() {
         if (folder == null) return;
-        try (Stream<Path> files = Files.walk(folder.toPath())) {
+        if (inMemory) {
+            MemIO.release(folder);
+            return;
+        }
+        try (Stream<Path> files = Files.walk(Path.of(folder))) {
             files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
         } catch (IOException ignored) {
             // already gone
         }
     }
 
-    /** The folder for per-request files: ANAF_WORKDIR (for example a RAM disk or tmpfs), else the system temp folder. */
+    /** The folder for per-request files on disk: ANAF_WORKDIR (for example a RAM disk or tmpfs), else the system temp folder. */
     static Path workDir() throws IOException {
         String env = System.getenv("ANAF_WORKDIR");
         Path dir = env == null || env.isBlank() ? Path.of(System.getProperty("java.io.tmpdir")) : Path.of(env.trim());
@@ -123,57 +110,61 @@ public class Result {
 
     @Override
     public String toString() {
-        return "Result{Message=" + message + ", DecName=" + decName + ", ResultCode=" + resultCode + "}";
+        return "Result{Message=" + message + ", DecName=" + decName + ", ResultCode=" + resultCode + ", inMemory=" + inMemory + "}";
     }
 
     /** With the current manifest's version of the form (d300). createPdf=false only validates. */
     public static Result current(String xml, String declName, boolean createPdf) {
-        Class<Validation> v = validators.get(declName);
-        Class<PdfCreation> p = creators.get(declName);
-        if (v == null || p == null) {
-            return new Result("Tip declaratie necunoscut \"" + declName + "\"", TIP_DECLARATIE_NECUNOSCUT);
-        }
+        FormRegistry registry = FormRegistry.get();
+        FormRegistry.Version v = registry.find(declName, "latest");
+        if (v == null) return new Result("Tip declaratie necunoscut \"" + declName + "\"", TIP_DECLARATIE_NECUNOSCUT);
         try {
-            return fromXml(xml, declName, v.getDeclaredConstructor().newInstance(),
-                    createPdf ? p.getDeclaredConstructor().newInstance() : null, null);
-        } catch (ReflectiveOperationException e) {
+            FormRegistry.Loaded loaded = registry.load(v);
+            return fromXml(xml, declName.toLowerCase(Locale.ROOT), loaded.newValidator(),
+                    createPdf ? loaded.newPdfCreator() : null, null, loaded.inMemory());
+        } catch (ReflectiveOperationException | RuntimeException e) {
             return new Result(e.toString(), UNKNOWN_ERROR);
         }
     }
 
-    public static Result fromXml(String xml, String declName, Validation validator, PdfCreation pdfCreation) {
-        return fromXml(xml, declName, validator, pdfCreation, null);
-    }
-
     /**
-     * Writes the XML into a new private folder, validates it and, unless it has errors and a creator is given, makes
-     * the PDF there. zipFile: a ZIP to attach to the PDF (some forms take one), or null. Call cleanup() when done.
+     * Validates the XML and, unless it has errors and a creator is given, makes the PDF. zipFile (a file on disk, or
+     * null) is attached to the PDF. inMemory: the version's code was rewritten to memio, so its files can be in
+     * memory. Call cleanup() when done.
      */
-    public static Result fromXml(String xml, String declName, Validation validator, PdfCreation pdfCreation, String zipFile) {
-        File folder = null;
+    public static Result fromXml(String xml, String declName, Validation validator, PdfCreation pdfCreation, String zipFile,
+                                 boolean inMemory) {
+        String folder = null;
         try {
-            folder = newFolder();
-            File xmlFile = new File(folder, declName + ".xml");
-            Files.writeString(xmlFile.toPath(), xml, StandardCharsets.UTF_8);
-            return validateAndCreatePdf(validator, pdfCreation, xmlFile, declName, zipFile, folder);
+            byte[] xmlBytes = xml.getBytes(StandardCharsets.UTF_8);
+            String zip = zipFile == null ? "" : zipFile;
+            if (inMemory) {
+                folder = MemIO.newRoot();
+                MemIO.put(folder + declName + ".xml", xmlBytes);
+                if (zipFile != null) {
+                    zip = folder + new File(zipFile).getName();
+                    MemIO.put(zip, Files.readAllBytes(Path.of(zipFile)));
+                }
+            } else {
+                folder = newFolder().getAbsolutePath() + File.separator;
+                Files.write(Path.of(folder + declName + ".xml"), xmlBytes);
+            }
+            return run(validator, pdfCreation, folder + declName + ".xml", declName, zip, folder, inMemory);
         } catch (Throwable e) {
             e.printStackTrace();
-            Result r = new Result(String.valueOf(e.getMessage()), UNKNOWN_ERROR, null, null, null, declName, folder);
-            return r;
+            return new Result(String.valueOf(e.getMessage()), UNKNOWN_ERROR, declName, inMemory, null, folder);
         }
     }
 
-    private static Result validateAndCreatePdf(Validation validator, PdfCreation pdfCreation, File xml, String declName,
-                                               String zipFile, File folder) {
-        String xmlFilePath = xml.getAbsolutePath();
-        File errFile = new File(xmlFilePath + ".err.txt");
-        File pdfFile = new File(xmlFilePath + ".pdf");
-        Result base = new Result("", UNKNOWN_ERROR, null, xml, errFile, declName, folder);
+    private static Result run(Validation validator, PdfCreation pdfCreation, String xmlPath, String declName,
+                              String zip, String folder, boolean inMemory) {
+        String errPath = xmlPath + ".err.txt";
+        String pdfPath = xmlPath + ".pdf";
         try {
             String finalMessage = "";
             String newLine = System.lineSeparator();
 
-            int returnCode = validator.parseDocument(xmlFilePath, errFile.getAbsolutePath());
+            int returnCode = validator.parseDocument(xmlPath, errPath);
 
             switch (returnCode) {
                 case PERIOADA_RAPORTARE_ERONATA:
@@ -186,21 +177,13 @@ public class Result {
                     finalMessage += "Validare fara erori " + newLine;
                     break;
                 default:
-                    StringBuilder errorBuffer = new StringBuilder();
-                    if (errFile.exists()) {
-                        try (BufferedReader reader = Files.newBufferedReader(errFile.toPath(), StandardCharsets.UTF_8)) {
-                            String line;
-                            while ((line = reader.readLine()) != null) {
-                                errorBuffer.append(line).append(newLine);
-                            }
-                        }
-                    }
+                    String errors = readText(errPath, inMemory);
                     if (returnCode > FISIER_VALID) {
-                        finalMessage += "Atentionari la validare fisier " + newLine + errorBuffer;
+                        finalMessage += "Atentionari la validare fisier " + newLine + errors;
                         break;
                     }
                     if (returnCode > PERIOADA_RAPORTARE_ERONATA) {
-                        finalMessage += "Erori la validare fisier " + newLine + errorBuffer;
+                        finalMessage += "Erori la validare fisier " + newLine + errors;
                         break;
                     }
                     finalMessage += "Erori la validare fisier; cod eroare=" + returnCode + newLine;
@@ -208,18 +191,30 @@ public class Result {
             }
 
             if (returnCode >= FISIER_VALID && pdfCreation != null) {
-                String pdfError = pdfCreation.createPdf(validator.getInfo(), pdfFile.getAbsolutePath(), xmlFilePath,
-                        zipFile == null ? "" : zipFile);
+                String pdfError = pdfCreation.createPdf(validator.getInfo(), pdfPath, xmlPath, zip);
                 if (pdfError != null && !pdfError.isEmpty()) {
                     finalMessage += "Eroare la crearea PDF: " + pdfError + newLine;
-                    return base.withMessage(finalMessage, returnCode);
+                    return new Result(finalMessage, returnCode, declName, inMemory, null, folder);
                 }
-                return new Result(finalMessage, returnCode, pdfFile, xml, errFile, declName, folder);
+                return new Result(finalMessage, returnCode, declName, inMemory, pdfPath, folder);
             }
-            return base.withMessage(finalMessage, returnCode);
+            return new Result(finalMessage, returnCode, declName, inMemory, null, folder);
         } catch (Throwable e) {
             e.printStackTrace();
-            return base.withMessage(String.valueOf(e.getMessage()), UNKNOWN_ERROR);
+            return new Result(String.valueOf(e.getMessage()), UNKNOWN_ERROR, declName, inMemory, null, folder);
         }
+    }
+
+    /** The validator's error report, one line per finding, each ending in a line break. */
+    private static String readText(String path, boolean inMemory) throws IOException {
+        byte[] bytes = inMemory ? MemIO.get(path) : (new File(path).isFile() ? Files.readAllBytes(Path.of(path)) : null);
+        if (bytes == null || bytes.length == 0) return "";
+        StringBuilder out = new StringBuilder();
+        for (String line : new String(bytes, StandardCharsets.UTF_8).split("\\r?\\n", -1)) {
+            out.append(line).append(System.lineSeparator());
+        }
+        // split leaves one empty piece after a final line break
+        String s = out.toString();
+        return s.endsWith(System.lineSeparator() + System.lineSeparator()) ? s.substring(0, s.length() - System.lineSeparator().length()) : s;
     }
 }

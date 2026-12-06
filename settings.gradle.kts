@@ -1,4 +1,4 @@
 rootProject.name = "declaratii-anaf"
 
-include("mirror", "api", "gui")
+include("memio", "mirror", "api", "gui")
 project(":gui").projectDir = file("DUKIntegrator")

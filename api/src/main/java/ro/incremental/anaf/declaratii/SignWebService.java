@@ -96,17 +96,15 @@ public class SignWebService {
             if (p.error != null) return p.error;
             try {
                 Result r = p.chosen.result;
-                if (r.pdfFile == null || !r.pdfFile.isFile()) {
+                if (!r.hasPdf()) {
                     return FormsWebService.json(422, p.out);
                 }
-                File signed = new File(r.pdfFile.getParentFile(), p.chosen.version.form.toLowerCase(Locale.ROOT) + "-semnat.pdf");
-                try {
-                    Response failed = sign(r.pdfFile, signed, pin, token, certificate, p.out);
-                    if (failed != null) return failed;
-                    return FormsWebService.pdfResponse(Files.readAllBytes(signed.toPath()), p, signed.getName());
-                } finally {
-                    signed.delete();
-                }
+                // the signed PDF goes next to the PDF: in memory when the request is, else in its private folder
+                String name = p.chosen.version.form.toLowerCase(Locale.ROOT) + "-semnat.pdf";
+                String signed = r.folder + name;
+                Response failed = sign(r.pdfPath, signed, pin, token, certificate, p.out);
+                if (failed != null) return failed;
+                return FormsWebService.pdfResponse(read(signed), p, name);
             } finally {
                 p.chosen.result.cleanup();
             }
@@ -126,20 +124,20 @@ public class SignWebService {
         if (file == null) return FormsWebService.error(400, "Lipseste fisierul PDF");
         Response bad = checkCard(pin, token);
         if (bad != null) return bad;
-        File pdf = null, signed = null;
+        // the PDF and its signed copy only ever exist in memory
+        String root = ro.incremental.anaf.memio.MemIO.newRoot();
         try {
-            pdf = FormsWebService.saveTemp(file, ".pdf");
-            if (pdf == null) return FormsWebService.error(400, "Fisierul PDF este gol");
-            signed = new File(pdf.getPath().replaceAll("\\.pdf$", "") + "-semnat.pdf");
-            Response failed = sign(pdf, signed, pin, token, certificate, new JSONObject());
+            byte[] bytes = file.readAllBytes();
+            if (bytes.length == 0) return FormsWebService.error(400, "Fisierul PDF este gol");
+            ro.incremental.anaf.memio.MemIO.put(root + "declaratie.pdf", bytes);
+            Response failed = sign(root + "declaratie.pdf", root + "declaratie-semnat.pdf", pin, token, certificate, new JSONObject());
             if (failed != null) return failed;
-            return Response.ok(Files.readAllBytes(signed.toPath()), "application/pdf")
+            return Response.ok(read(root + "declaratie-semnat.pdf"), "application/pdf")
                     .header("Content-Disposition", "attachment; filename=\"declaratie-semnat.pdf\"").build();
         } catch (IOException e) {
             return FormsWebService.error(400, "Fisierul nu poate fi citit: " + e.getMessage());
         } finally {
-            if (pdf != null) pdf.delete();
-            if (signed != null) signed.delete();
+            ro.incremental.anaf.memio.MemIO.release(root);
         }
     }
 
@@ -150,10 +148,14 @@ public class SignWebService {
     @Produces(MediaType.APPLICATION_JSON)
     public Response check(@QueryParam("form") String form, @FormDataParam("file") InputStream file) {
         if (file == null) return FormsWebService.error(400, "Lipseste fisierul PDF");
-        File pdf = null;
+        // DUKIntegrator's check writes next to the PDF (the extracted XML, its errors, a log): a private folder,
+        // deleted whole when done
+        File folder = null;
         try {
-            pdf = FormsWebService.saveTemp(file, ".pdf");
-            if (pdf == null) return FormsWebService.error(400, "Fisierul PDF este gol");
+            folder = Result.newFolder();
+            File pdf = new File(folder, "declaratie.pdf");
+            Files.copy(file, pdf.toPath());
+            if (pdf.length() == 0) return FormsWebService.error(400, "Fisierul PDF este gol");
             VPdf v = new VPdf();
             int structure = v.citirePdf(pdf);
             String universal = v.getUniversalCode();
@@ -187,8 +189,12 @@ public class SignWebService {
         } catch (Throwable e) {
             return FormsWebService.error(500, e.getClass().getSimpleName() + ": " + e.getMessage());
         } finally {
-            if (pdf != null) {
-                for (File f : new File[]{pdf, new File(pdf + ".err.txt"), new File(pdf + ".dukintegrator.xml")}) f.delete();
+            if (folder != null) {
+                try (var walk = Files.walk(folder.toPath())) {
+                    walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+                } catch (IOException ignored) {
+                    // already gone
+                }
             }
         }
     }
@@ -196,14 +202,24 @@ public class SignWebService {
     // ------------------------------------------------------------------
 
     /** Signs pdf into signed; null when it worked, else the answer to send. */
-    private static Response sign(File pdf, File signed, String pin, String token, String certificate, JSONObject out) {
+    /** A file the signing wrote, in memory or on disk. */
+    private static byte[] read(String path) throws IOException {
+        if (ro.incremental.anaf.memio.MemIO.isMem(path)) return ro.incremental.anaf.memio.MemIO.get(path);
+        return Files.readAllBytes(java.nio.file.Path.of(path));
+    }
+
+    private static boolean exists(String path) {
+        return ro.incremental.anaf.memio.MemIO.file_isFile(new File(path));
+    }
+
+    private static Response sign(String pdf, String signed, String pin, String token, String certificate, JSONObject out) {
         File cfg = new File(configDir(), token + ".cfg");
         Chooser chooser = new Chooser(certificate);
         String error;
         synchronized (CARD) {
             Sign s = new Sign(null, configDir().getAbsolutePath() + File.separator);
             try {
-                error = s.signPdf(pdf.getAbsolutePath(), signed.getAbsolutePath(), pin, cfg.getAbsolutePath(), chooser);
+                error = s.signPdf(pdf, signed, pin, cfg.getAbsolutePath(), chooser);
             } finally {
                 try { s.releaseToken(); } catch (Throwable ignored) { }
             }
@@ -216,7 +232,7 @@ public class SignWebService {
             out.put("certificates", chooser.choices);
             return FormsWebService.json(409, out);
         }
-        if (error != null && !error.isEmpty() || !signed.isFile()) {
+        if (error != null && !error.isEmpty() || !exists(signed)) {
             out.put("resultCode", -200);
             out.put("message", "Eroare semnare PDF: " + (error == null ? "PDF-ul semnat nu a fost creat" : error));
             return FormsWebService.json(422, out);

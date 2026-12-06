@@ -8,6 +8,8 @@ version = "1.4.18.3.3"
 dependencies {
     // ANAF's jars of the current manifest (DecValidation, DecPdf, iText, BouncyCastle, validators), from ../lib
     implementation(rootProject.extra["anafJars"] as FileCollection)
+    // in-memory files for ANAF's patched jars
+    implementation(project(":memio"))
 }
 
 application {

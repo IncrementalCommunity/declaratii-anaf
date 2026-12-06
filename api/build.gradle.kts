@@ -8,6 +8,8 @@ val jersey = "4.0.3"
 dependencies {
     // ANAF's validators and PDF creators of the current manifest, read from the mirror in ../lib
     implementation(rootProject.extra["anafJars"] as FileCollection)
+    // in-memory files for ANAF's patched jars
+    implementation(project(":memio"))
     // DUKIntegrator's signing (pdf.Sign) and PDF check (general.Integrator, pdf.VPdf)
     implementation(project(":gui"))
 

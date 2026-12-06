@@ -191,8 +191,8 @@ public class FormsWebService {
             if (p.error != null) return p.error;
             try {
                 Result r = p.chosen.result;
-                if (wantPdf && r.pdfFile != null && r.pdfFile.isFile()) {
-                    byte[] pdf = java.nio.file.Files.readAllBytes(r.pdfFile.toPath());
+                if (wantPdf && r.hasPdf()) {
+                    byte[] pdf = r.pdf();
                     return pdfResponse(pdf, p, p.chosen.version.form.toLowerCase(Locale.ROOT) + ".pdf");
                 }
                 if (wantPdf && p.chosen.version.pdfJar == null && r.resultCode >= 0) {
@@ -216,6 +216,7 @@ public class FormsWebService {
                 .header("X-Form-Version", p.chosen.version.id)
                 .header("X-Detected-By", p.out.optJSONObject("detected") == null ? "" : p.out.getJSONObject("detected").optString("by"))
                 .header("X-Result-Code", p.chosen.result.resultCode)
+                .header("X-Files", p.chosen.result.inMemory ? "memory" : "disk")
                 .build();
     }
 
@@ -319,6 +320,7 @@ public class FormsWebService {
         if (optionMask != null) out.put("options", optionMask);
         out.put("resultCode", chosen.result.resultCode);
         out.put("message", chosen.result.message);
+        out.put("files", chosen.result.inMemory ? "memory" : "disk");
         out.put("detected", detected);
         if (auto) {
             JSONObject ad = new JSONObject();
@@ -404,8 +406,8 @@ public class FormsWebService {
             try { a.validatorVersion = validator.getLastVersion(); } catch (Throwable ignored) { }
             try { if (creator != null) a.pdfVersion = creator.getLastVersion(); } catch (Throwable ignored) { }
             if (optionMask != null) validator.useOptions(optionMask);
-            a.result = Result.fromXml(xml, v.form.toLowerCase(Locale.ROOT), validator, creator, zipPath);
-            a.failed = a.result.resultCode == Result.UNKNOWN_ERROR && a.result.pdfFile == null;
+            a.result = Result.fromXml(xml, v.form.toLowerCase(Locale.ROOT), validator, creator, zipPath, loaded.inMemory());
+            a.failed = a.result.resultCode == Result.UNKNOWN_ERROR && !a.result.hasPdf();
         } catch (Throwable e) {
             a.result = new Result(e.getClass().getSimpleName() + ": " + e.getMessage(), Result.UNKNOWN_ERROR);
             a.failed = true;

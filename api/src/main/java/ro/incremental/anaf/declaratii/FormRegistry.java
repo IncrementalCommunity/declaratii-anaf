@@ -7,6 +7,7 @@ import pdf.PdfCreation;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -88,6 +89,20 @@ public final class FormRegistry {
         public Validation newValidator() throws ReflectiveOperationException {
             String pkg = version.form.toLowerCase(Locale.ROOT) + "validator";
             return (Validation) Class.forName(pkg + ".Validator", true, loader).getDeclaredConstructor().newInstance();
+        }
+
+        /**
+         * Whether this version's validator and PDF creator can run on in-memory files: every class that touches files
+         * was rewritten to go through memio, the shared ANAF jars are the patched copies, and ANAF_IN_MEMORY is not
+         * "false". Otherwise the request uses a private folder on disk.
+         */
+        public boolean inMemory() {
+            return IN_MEMORY && loader instanceof FormClassLoader f && f.unsupported.isEmpty();
+        }
+
+        /** File access in this version that the rewrite does not cover (why it is not run in memory). */
+        public Set<String> notInMemory() {
+            return loader instanceof FormClassLoader f ? f.unsupported : Set.of("not loaded by the form class loader");
         }
 
         public PdfCreation newPdfCreator() throws ReflectiveOperationException {
@@ -239,13 +254,30 @@ public final class FormRegistry {
 
     private static ClassLoader classLoader(Version v) {
         List<URL> urls = new ArrayList<>();
+        List<File> jars = new ArrayList<>();
         try {
             urls.add(v.validatorJar.toURI().toURL());
-            if (v.pdfJar != null) urls.add(v.pdfJar.toURI().toURL());
+            jars.add(v.validatorJar);
+            if (v.pdfJar != null) {
+                urls.add(v.pdfJar.toURI().toURL());
+                jars.add(v.pdfJar);
+            }
         } catch (MalformedURLException ex) {
             throw new IllegalStateException(ex);
         }
-        return new FormClassLoader(urls.toArray(new URL[0]), FormRegistry.class.getClassLoader());
+        return new FormClassLoader(urls.toArray(new URL[0]), jars, FormRegistry.class.getClassLoader());
+    }
+
+    /** ANAF_IN_MEMORY=false turns the in-memory files off; they also need the patched shared jars on the class path. */
+    static final boolean IN_MEMORY = !"false".equalsIgnoreCase(System.getenv("ANAF_IN_MEMORY")) && sharedJarsPatched();
+
+    private static boolean sharedJarsPatched() {
+        try (InputStream in = FormRegistry.class.getClassLoader().getResourceAsStream("dec/DECValidatorRoot.class")) {
+            return in != null && new String(in.readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1)
+                    .contains("ro/incremental/anaf/memio/");
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     /** The order versions are tried in when none is given: the current manifest's, then newest to oldest. */
@@ -344,11 +376,44 @@ public final class FormRegistry {
     static final class FormClassLoader extends URLClassLoader {
         private static final String[] SHARED = {
                 "java.", "javax.", "jdk.", "sun.", "com.sun.", "dec.", "pdf.", "validator.",
-                "com.itextpdf.", "com.lowagie.", "org.bouncycastle.", "org.w3c.", "org.xml.", "org.json."
+                "com.itextpdf.", "com.lowagie.", "org.bouncycastle.", "org.w3c.", "org.xml.", "org.json.",
+                "ro.incremental.anaf.memio."
         };
 
-        FormClassLoader(URL[] urls, ClassLoader parent) {
+        /** Classes rewritten so their file access goes through memio, by class name. */
+        private final Map<String, byte[]> rewritten = new HashMap<>();
+        /** File access the rewrite does not cover; empty when the version can run on in-memory files. */
+        final Set<String> unsupported = new TreeSet<>();
+
+        FormClassLoader(URL[] urls, List<File> jars, ClassLoader parent) {
             super(urls, parent);
+            if (!IN_MEMORY) return;
+            for (File jar : jars) {
+                try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(jar)) {
+                    for (java.util.zip.ZipEntry e : Collections.list(z.entries())) {
+                        if (!e.getName().endsWith(".class")) continue;
+                        byte[] bytes;
+                        try (InputStream in = z.getInputStream(e)) {
+                            bytes = in.readAllBytes();
+                        }
+                        ro.incremental.anaf.memio.Rewriter.Outcome o = ro.incremental.anaf.memio.Rewriter.rewrite(bytes);
+                        unsupported.addAll(o.unsupported());
+                        if (o.changed()) {
+                            String name = e.getName().substring(0, e.getName().length() - 6).replace('/', '.');
+                            rewritten.putIfAbsent(name, o.bytes());
+                        }
+                    }
+                } catch (Exception ex) {
+                    unsupported.add(jar.getName() + ": " + ex);
+                }
+            }
+        }
+
+        @Override
+        protected Class<?> findClass(String name) throws ClassNotFoundException {
+            byte[] b = rewritten.get(name);
+            if (b != null) return defineClass(name, b, 0, b.length);
+            return super.findClass(name);
         }
 
         @Override

@@ -478,6 +478,29 @@ public class Sign
         return (Provider) ct.newInstance(configStream);
     }
 
+    // declaratii-anaf: PDFs under ro.incremental.anaf.memio.MemIO.ROOT stay in memory (iText keeps its own
+    // temporary data in memory when given no temp file); other paths are files, as before.
+    private static PdfReader reader(String path) throws IOException
+    {
+        return ro.incremental.anaf.memio.MemIO.isMem(path)
+                ? new PdfReader(ro.incremental.anaf.memio.MemIO.get(path)) : new PdfReader(path);
+    }
+
+    private static OutputStream output(String path) throws IOException
+    {
+        return new ro.incremental.anaf.memio.MemFileOutputStream(path);
+    }
+
+    private static File tempFile(String path)
+    {
+        return ro.incremental.anaf.memio.MemIO.isMem(path) ? null : new File(path);
+    }
+
+    private static void delete(String path)
+    {
+        ro.incremental.anaf.memio.MemIO.file_delete(new File(path));
+    }
+
     private String analizaEroare(Throwable ex)
     {
         String text = ex.toString();
@@ -832,10 +855,9 @@ public class Sign
     {
         try
         {
-            PdfReader reader = new PdfReader(pdfFile);
-            FileOutputStream fout = new FileOutputStream(pdfFileSigned);
-            PdfStamper stp = PdfStamper.createSignature(reader, fout, '\0',
-                    new File(pdfFileSigned + ".tmp"));
+            PdfReader reader = reader(pdfFile);
+            OutputStream fout = output(pdfFileSigned);
+            PdfStamper stp = PdfStamper.createSignature(reader, fout, '\0', tempFile(pdfFileSigned + ".tmp"));
             PdfSignatureAppearance sap = stp.getSignatureAppearance();
             sap.setCrypto(null, _chain, null, PdfSignatureAppearance.SELF_SIGNED);
             sap.setReason(_signatureReason);
@@ -855,7 +877,7 @@ public class Sign
             PdfDictionary dic = new PdfDictionary();
             dic.put(PdfName.CONTENTS, new PdfString(sig.getEncodedPKCS1()).setHexWriting(true));
             sap.close(dic);
-            new File(pdfFileSigned + ".tmp").delete();
+            delete(pdfFileSigned + ".tmp");
 
         }
         catch(FileNotFoundException ex)
@@ -1203,7 +1225,7 @@ public class Sign
         String fileName = null;
         try
         {
-            _pdfReader = new PdfReader(pdfIn);
+            _pdfReader = reader(pdfIn);
             //Eliminare usage rights din PDF. Dispare eroarea:
             //  "this document enabled extended features in adobe reader. the document has been changed since..."
 //            _pdfReader.removeUsageRights();
@@ -1214,8 +1236,7 @@ public class Sign
 //                && _signatureFieldNames.length > 0)
             {
                 fileName = pdfOut + ".tmp";
-                _pdfStamper = new PdfStamper(_pdfReader,
-                        new FileOutputStream(fileName));
+                _pdfStamper = new PdfStamper(_pdfReader, output(fileName));
                 //modificare PDF in mod append. Dispare eroarea:
                 //  "this document enabled extended features in adobe reader. the document has been changed since..."
 //                _pdfStamper = new PdfStamper(_pdfReader,
@@ -1231,11 +1252,10 @@ public class Sign
                 _pdfStamper.addAnnotation(sig, _nrPageSig);
                 _pdfStamper.close();
                 _pdfReader.close();
-                _pdfReader = new PdfReader(fileName);
+                _pdfReader = reader(fileName);
             }
             // adaugare semnatura
-            _pdfStamper = PdfStamper.createSignature(_pdfReader,
-                    new FileOutputStream(pdfOut), '\0', new File(pdfOut + ".dmp"));
+            _pdfStamper = PdfStamper.createSignature(_pdfReader, output(pdfOut), '\0', tempFile(pdfOut + ".dmp"));
             PdfSignatureAppearance appearance = _pdfStamper.getSignatureAppearance();
 //            if(_signatureFieldNames != null
 //                && _signatureFieldNames.length > 0)
@@ -1258,9 +1278,9 @@ public class Sign
             _pdfReader.close();
             if(fileName != null)
             {
-                (new File(fileName)).delete();
+                delete(fileName);
             }
-            (new File(pdfOut + ".dmp")).delete();
+            delete(pdfOut + ".dmp");
         }
         catch(Throwable e)
         {

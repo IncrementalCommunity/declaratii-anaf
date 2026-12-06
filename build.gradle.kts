@@ -31,7 +31,28 @@ fun anafCurrentJars(): List<File> {
     return urls.mapNotNull { anafPath(it) }.map { lib.resolve(it) }.filter { it.isFile }
 }
 
-extra["anafJars"] = files(provider { anafCurrentJars() })
+// ANAF's shared jars (DecValidation, DecPdf, Validator) are used as patched copies whose file access goes through
+// memio, so validation and PDF creation can run on in-memory files. The mirror itself is never changed.
+val sharedAnafJars = listOf("DecValidation.jar", "DecPdf.jar", "Validator.jar")
+val patchedDir = layout.buildDirectory.dir("anaf-patched")
+
+evaluationDependsOn(":memio")
+val patchAnafShared = tasks.register<JavaExec>("patchAnafShared") {
+    group = "anaf"
+    description = "Writes patched copies of ANAF's shared jars (file access through memio) to build/anaf-patched"
+    val originals = provider { anafCurrentJars().filter { it.name in sharedAnafJars } }
+    inputs.files(originals)
+    outputs.dir(patchedDir)
+    classpath = project(":memio").extensions.getByType<SourceSetContainer>()["main"].runtimeClasspath
+    mainClass.set("ro.incremental.anaf.memio.PatchJars")
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(patchedDir.get().asFile.absolutePath) + originals.get().map { it.absolutePath }
+    })
+}
+
+extra["anafJars"] = files(provider {
+    anafCurrentJars().map { if (it.name in sharedAnafJars) patchedDir.get().file(it.name).asFile else it }
+}).builtBy(patchAnafShared)
 
 subprojects {
     repositories {

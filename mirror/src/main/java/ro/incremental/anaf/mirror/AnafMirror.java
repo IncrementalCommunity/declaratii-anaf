@@ -752,17 +752,14 @@ public final class AnafMirror {
         Files.writeString(catalogFile.toPath(), Json.write(out), StandardCharsets.UTF_8);
     }
 
-    /** The lists the API reads: forms in the current update5 manifest and their versions. */
+    /** api/config/versiuniCurente.txt: forms in the current update5 manifest and their versions. */
     void writeCurrentLists() throws IOException {
         if (manifestForms.isEmpty()) return;
         StringBuilder versions = new StringBuilder("Declaratie;VersiuneJ;VersiuneP\n");
-        StringBuilder packages = new StringBuilder();
         for (Map.Entry<String, Map<String, Object>> f : manifestForms.entrySet()) {
             versions.append(f.getKey()).append(';').append(f.getValue().get("versiuneJ")).append(';')
                     .append(f.getValue().get("versiuneP")).append('\n');
-            packages.append(f.getKey().toLowerCase(Locale.ROOT)).append('\n');
         }
         Files.writeString(new File(root, "api/config/versiuniCurente.txt").toPath(), versions, StandardCharsets.UTF_8);
-        Files.writeString(new File(root, "api/src/main/resources/packages.txt").toPath(), packages, StandardCharsets.UTF_8);
     }
 }
