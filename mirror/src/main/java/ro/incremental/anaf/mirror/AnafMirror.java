@@ -547,6 +547,23 @@ public final class AnafMirror {
                 System.err.println("ANAF mirror: HTTP " + code + " for " + path);
                 return known;
             }
+            // ANAF's firewall answers some bad links (e.g. ".../AplicatiiDec/.xsd") with 200 and a "Request Rejected"
+            // page that changes on every request: that is a dead link, not a file
+            if (Files.size(tmp) < 4096 && Files.readString(tmp, StandardCharsets.ISO_8859_1).contains("The requested URL was rejected")) {
+                if (known == null) return null;
+                synchronized (known) {
+                    File old = new File(lib, known.path);
+                    if (old.isFile() && Files.size(old.toPath()) < 4096
+                            && Files.readString(old.toPath(), StandardCharsets.ISO_8859_1).contains("The requested URL was rejected")) {
+                        Files.delete(old.toPath());   // an earlier sync kept the rejection page as if it were the file
+                    }
+                    known.status = new File(lib, known.path).exists() ? "gone" : "missing";
+                    known.httpStatus = code;
+                    known.lastChecked = now;
+                }
+                missing.incrementAndGet();
+                return known;
+            }
 
             if (known == null) {
                 known = entry(path);
