@@ -116,7 +116,8 @@ ANAF publică pentru DUKIntegrator două lucruri, iar sincronizarea (`./gradlew 
 | --- | --- | --- |
 | Manifestele DUKIntegrator `update1`…`update5/versiuni.xml` și fișierele listate (iText, BouncyCastle, DecValidation, DecPdf, configurări de carduri, documentație) | `lib/static/10/Anaf/update5/…` | `update5` este manifestul folosit azi de DUKIntegrator. |
 | Toate folderele numerotate ale fiecărei declarații: `update5/D300`, `D300_1` … `D300_27` | `lib/static/10/Anaf/update5/D300_27/…` | Singurul loc unde ANAF păstrează versiunile vechi: validator, generator PDF și istoric pentru fiecare. |
-| Paginile declarațiilor din `Declaratii_R` și tot ce leagă: PDF-uri inteligente (soft A), arhive soft J, anexe de validări, scheme XSD, un XLSX | `lib/static/10/Anaf/Declaratii_R/…` | 543 de pagini; legăturile moarte de pe ANAF sunt notate ca `missing`. |
+| Paginile declarațiilor din `Declaratii_R` (cu subfolderele, de ex. situațiile financiare) și tot ce leagă: PDF-uri inteligente (soft A), arhive soft J, anexe de validări, scheme XSD, instrucțiuni și ghiduri (PDF, DOC, RTF, CHM), XLSX | `lib/static/10/Anaf/Declaratii_R/…` | 655 de pagini; legăturile moarte de pe ANAF sunt notate ca `missing`. |
+| Pagina ANAF a DUKIntegrator și kitul pentru Windows cu Java inclus | `lib/static/DUKIntegrator/…` | |
 | Fișiere pe care ANAF le-a suprascris la același URL | `lib/history/…/nume@dată_sha8.ext` | Inclusiv jar-urile din istoricul acestui repository care nu mai există pe ANAF. |
 
 `lib/catalog.xml` descrie fiecare fișier: URL, sha256, mărime, Last-Modified, când a apărut și când s-a schimbat, ce manifest sau pagină îl listează. `./gradlew verifyAnafMirror` recalculează sha256 pentru tot. Nimic nu se șterge din oglindă; o sincronizare fără noutăți durează câteva secunde.

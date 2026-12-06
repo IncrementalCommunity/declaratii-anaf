@@ -59,7 +59,10 @@ public final class AnafMirror {
             .map(u -> "static/10/Anaf/" + u + "/versiuni.xml").toList();
     static final String PAGES_DIR = "static/10/Anaf/Declaratii_R/";
     static final String PAGES_INDEX = PAGES_DIR + "descarcare_declaratii.htm";
-    static final Pattern FILE_EXT = Pattern.compile("(?i).*\\.(pdf|zip|xsd|xml|xlsx?|docx?|txt|rar|jar|chm|cfg|properties|rtf)$");
+    /** ANAF's own DUKIntegrator page (the Windows kit with Java included). */
+    static final String DUK_DIR = "static/DUKIntegrator/";
+    static final String DUK_INDEX = DUK_DIR + "DUKIntegrator.htm";
+    static final Pattern FILE_EXT = Pattern.compile("(?i).*\\.(pdf|zip|xsd|xml|xlsx?|docx?|odt|ods|csv|txt|rar|7z|jar|chm|cfg|properties|rtf|exe|msi)$");
     static final Pattern URL_TEXT = Pattern.compile("(?i)https?://static\\.anaf\\.ro/.+");
     static final Pattern LINK = Pattern.compile("(?is)<a\\b[^>]*?href\\s*=\\s*[\"']([^\"'#]+)[\"'][^>]*>(.*?)</a>");
     /**
@@ -272,7 +275,7 @@ public final class AnafMirror {
     }
 
     void crawlPages() throws Exception {
-        Deque<String> queue = new ArrayDeque<>(List.of(PAGES_INDEX));
+        Deque<String> queue = new ArrayDeque<>(List.of(PAGES_INDEX, DUK_INDEX));
         Set<String> seen = new HashSet<>();
         while (!queue.isEmpty()) {
             List<String> batch = new ArrayList<>();
@@ -286,7 +289,7 @@ public final class AnafMirror {
                 if (e == null || !"ok".equals(e.status)) return;
                 // a few pages are not valid UTF-8: decode leniently, links are ASCII
                 String html = new String(Files.readAllBytes(new File(lib, e.path).toPath()), StandardCharsets.UTF_8);
-                String pageName = page.substring(PAGES_DIR.length());
+                String pageName = page.startsWith(PAGES_DIR) ? page.substring(PAGES_DIR.length()) : page;
                 Matcher m = LINK.matcher(html);
                 while (m.find()) {
                     String href = m.group(1).trim().replace(" ", "%20");
@@ -300,7 +303,8 @@ public final class AnafMirror {
                     if (p == null) continue;
                     String label = unescapeHtml(m.group(2).replaceAll("<[^>]+>", " ")).replaceAll("\\s+", " ").trim();
                     String lower = p.toLowerCase(Locale.ROOT);
-                    if (lower.startsWith(PAGES_DIR.toLowerCase(Locale.ROOT)) && !p.substring(PAGES_DIR.length()).contains("/")
+                    // every page under Declaratii_R (subfolders too: situatiifinanciare/...) and under static/DUKIntegrator
+                    if ((lower.startsWith(PAGES_DIR.toLowerCase(Locale.ROOT)) || lower.startsWith(DUK_DIR.toLowerCase(Locale.ROOT)))
                             && lower.matches(".*\\.html?$")) {
                         found.add(p);
                     } else if (FILE_EXT.matcher(p).matches()) {
