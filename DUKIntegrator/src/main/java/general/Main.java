@@ -52,7 +52,7 @@ public class Main
     //  j = versiunea de compatibilitate intre interfata dec.Validation si jar-urile Validator
     //  p = versiunea de compatibilitate intre interfata dec.Pdf si jar-urile DxxxPdf
 //    public static final String _version = "1.3.15.3.3";
-    public static final String _version = "1.4.17.3.3";
+    public static final String _version = "1.4.18.3.3";
     //_mode = 0 - UI
     //_mode = 1 - batch
     public static final String _CURRENT_VERSIONS = "versiuniCurente.txt";

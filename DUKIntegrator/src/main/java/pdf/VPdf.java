@@ -213,7 +213,16 @@ public class VPdf
             {
                 rez = citirePdfXfa(form);
             }
-            universalCode = universalCode.substring(0, Math.max(universalCode.indexOf("_"), Math.min(4, universalCode.length())));
+            // 1.4.18.3.3: keep the code before "_", or drop a leading "_"; a code without "_" stays whole
+            int underscore = universalCode.indexOf("_");
+            if (underscore == 0)
+            {
+                universalCode = universalCode.substring(1);
+            }
+            else if (underscore > 0)
+            {
+                universalCode = universalCode.substring(0, underscore);
+            }
         }
         catch(Throwable e)
         {
