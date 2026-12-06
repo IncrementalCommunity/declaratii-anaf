@@ -34,7 +34,9 @@ final class AccessFilter {
         }
         if (r.method.equals("OPTIONS")) return null;   // CORS preflight
 
-        if (path.isEmpty() || path.equals("available") || path.equals("robots.txt")) return null;   // page, liveness, robots
+        // the page, its help (ANAF's DUKIntegrator help as HTML), liveness and robots are public
+        if (path.isEmpty() || path.equals("available") || path.equals("robots.txt") || path.equals("ajutor")
+                || path.startsWith("ajutor/")) return null;
         boolean remote = !isLoopback(r.remoteAddress());
         boolean signing = path.equals("forms/sign") || path.equals("pdf/sign") || path.startsWith("sign/");
 

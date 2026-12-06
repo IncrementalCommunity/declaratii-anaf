@@ -72,7 +72,7 @@ jobs:
 
       - name: Commit the catalog
         run: |
-          git add lib/catalog.xml lib/history api/config/versiuniCurente.txt
+          git add lib/catalog.xml lib/history
           if ! git diff --cached --quiet; then
             git -c user.name="anaf-mirror" -c user.email="actions@users.noreply.github.com" \
               commit -m "ANAF mirror $MIRROR_TAG"

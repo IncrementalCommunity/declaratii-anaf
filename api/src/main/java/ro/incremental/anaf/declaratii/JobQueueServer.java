@@ -54,6 +54,8 @@ public class JobQueueServer {
         route("GET", "/", r -> page.index());
         route("GET", "/robots.txt", r -> Response.ok(page.robots(), MediaType.TEXT_PLAIN + ";charset=utf-8").build());
         route("GET", "/available", r -> Response.ok(page.available(), MediaType.TEXT_PLAIN + ";charset=utf-8").build());
+        route("GET", "/ajutor", r -> Response.status(302).header("Location", "/ajutor/_K2R54.html").build());
+        route("GET", "/ajutor/{path...}", r -> page.help(r.p("path")));
         route("POST", "/upload", r -> page.upload(Uploads.xml(r.file("file")), r.field("decName"), r.flag("validateOnly")));
 
         route("GET", "/health", r -> forms.health());

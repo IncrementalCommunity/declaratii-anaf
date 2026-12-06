@@ -181,7 +181,6 @@ public final class AnafMirror {
         runAll(series.values().stream().map(s -> (Job) () -> probeSeries(s)).toList());
 
         writeCatalog();
-        writeCurrentLists();
         String summary = "ANAF mirror: " + downloaded + " new, " + changed + " changed (old copy kept in lib/history), "
                 + unchanged + " unchanged, " + missing + " missing on ANAF; " + entries.size() + " files in lib/catalog.xml";
         if (failures.get() > 0) summary += "; " + failures + " downloads failed, run again to retry them";
@@ -698,13 +697,4 @@ public final class AnafMirror {
         c.write(catalogFile);
     }
 
-    /** api/config/versiuniCurente.txt: forms in the current update5 manifest and their versions. */
-    void writeCurrentLists() throws IOException {
-        if (manifestForms.isEmpty()) return;
-        StringBuilder versions = new StringBuilder("Declaratie;VersiuneJ;VersiuneP\n");
-        for (Catalog.CurrentForm f : manifestForms.values()) {
-            versions.append(f.name()).append(';').append(f.versiuneJ()).append(';').append(f.versiuneP()).append('\n');
-        }
-        Files.writeString(new File(root, "api/config/versiuniCurente.txt").toPath(), versions, StandardCharsets.UTF_8);
-    }
 }

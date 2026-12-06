@@ -35,17 +35,6 @@ application {
     )
 }
 
-distributions {
-    main {
-        contents {
-            duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-            from("config") { into("config") }
-            from("examples") { into("examples") }
-            from("ajutor") { into("ajutor") }
-        }
-    }
-}
-
 tasks.register("stage") {
     dependsOn("installDist")
 }

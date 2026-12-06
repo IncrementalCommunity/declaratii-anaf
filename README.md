@@ -1,0 +1,150 @@
+# declaratii-anaf
+
+Validare, PDF și semnare pentru declarațiile fiscale ANAF, printr-un serviciu HTTP și o pagină web, cu **toate versiunile** validatoarelor publicate de ANAF pentru DUKIntegrator, din 2011 până azi.
+
+> Proiect **neoficial**, întreținut de [Incremental Community](http://incrementalcommunity.ro). Validatoarele, generatoarele PDF și documentația aparțin ANAF și sunt preluate neschimbate de pe [static.anaf.ro](https://static.anaf.ro/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm).
+
+![Cum circulă o declarație: de la ce publică ANAF, prin oglindă și împachetare, până la serviciu și înapoi la cine a trimis-o](docs/flow.svg)
+
+## Ce face
+
+- **Validează** un XML de declarație și întoarce raportul validatorului ANAF, sau **creează PDF-ul inteligent** gata de depus.
+- **Recunoaște singur** declarația (din namespace-ul sau elementul rădăcină al XML-ului) și versiunea potrivită, sau folosește versiunea cerută, de exemplu `D300_5`.
+- **Semnează** PDF-ul cu un certificat calificat (card sau token PKCS#11) și **verifică** un PDF semnat: structură, atașament, semnătură, XML-ul din el.
+- **Nu scrie nimic pe disc**: XML-ul, raportul de erori și PDF-ul există doar în memoria procesului, pe durata cererii.
+- Ține o **oglindă completă** a ce publică ANAF pentru DUKIntegrator: manifeste, 2.034 de versiuni de validatoare, PDF-uri inteligente, anexe de validare și scheme XSD.
+
+## Pornire rapidă
+
+Cu Docker (imaginea conține și oglinda ANAF):
+
+```bash
+docker run -p 8080:8080 --tmpfs /tmp/anaf ghcr.io/incrementalcommunity/declaratii-anaf
+```
+
+Din surse (Java 25):
+
+```bash
+./gradlew :api:installDist
+cd api && PORT=8080 build/install/api/bin/api
+```
+
+Deschideți http://localhost:8080 sau trimiteți o declarație:
+
+```bash
+curl -F "file=@api/examples/D390.xml" http://localhost:8080/forms/pdf -o d390.pdf
+```
+
+## API
+
+| Metodă și cale | Ce face |
+| --- | --- |
+| `POST /forms/validate` | Validează. Declarația și versiunea se recunosc din XML; `?form=D390` și `?version=D390_5` (sau `5`, sau `latest`) le forțează; `?options=` alege opțiunea validatorului. Răspuns JSON. |
+| `POST /forms/pdf` | Validează și întoarce PDF-ul; cu erori, 422 și raportul în JSON. Câmpul `zip` atașează o arhivă la PDF, pentru declarațiile care o cer. |
+| `POST /forms/sign` | Validează, creează PDF-ul și îl semnează: câmpurile `token` (cardul), `pin`, opțional `certificate`. |
+| `POST /forms/{form}/validate`, `/forms/{form}/pdf` | La fel, cu declarația în cale. |
+| `POST /upload` | Versiunea curentă, declarația dată de `decName`: întoarce PDF-ul sau, cu erori, 422 și motivul; `?validateOnly=true` nu creează PDF. |
+| `POST /pdf/check`, `POST /pdf/sign` | Verifică, respectiv semnează, un PDF. |
+| `GET /forms`, `/forms/{form}/versions`, `/forms/{form}/options`, `/forms/{form}/documents` | Declarațiile, versiunile fiecăreia, opțiunile validatorului, ce publică ANAF pentru declarație (soft A, soft J, anexe, XSD). |
+| `GET /anaf/{cale}` | Orice fișier din oglindă, la calea lui de pe static.anaf.ro (antet `X-Sha256`). |
+| `GET /sign/tokens`, `/health`, `/available`, `/ajutor` | Cardurile configurate, starea oglinzii, verificare de funcționare, ajutorul DUKIntegrator. |
+
+Fișierul se trimite ca `multipart/form-data` (câmpul `file`) sau, la `/forms/…`, direct în corpul cererii; poate fi și o arhivă ZIP care conține un singur XML (sau PDF, pentru `/pdf/…`). Codurile de rezultat sunt cele ale validatoarelor ANAF: `0` fără erori, peste 0 doar atenționări, sub 0 erori.
+
+## Cum împachetăm ce publică ANAF
+
+ANAF publică pentru DUKIntegrator două lucruri, iar sincronizarea (`./gradlew updateFromANAF`) le aduce pe amândouă în `lib/`, la aceeași cale ca pe server (`lib/<cale>` = `https://static.anaf.ro/<cale>`):
+
+| Ce publică ANAF | Unde ajunge | Observații |
+| --- | --- | --- |
+| Manifestele DUKIntegrator `update1`…`update5/versiuni.xml` și fișierele listate (iText, BouncyCastle, DecValidation, DecPdf, configurări de carduri, documentație) | `lib/static/10/Anaf/update5/…` | `update5` este manifestul folosit azi de DUKIntegrator. |
+| Toate folderele numerotate ale fiecărei declarații: `update5/D300`, `D300_1` … `D300_27` | `lib/static/10/Anaf/update5/D300_27/…` | Singurul loc unde ANAF păstrează versiunile vechi: validator, generator PDF și istoric pentru fiecare. |
+| Paginile declarațiilor din `Declaratii_R` și tot ce leagă: PDF-uri inteligente (soft A), arhive soft J, anexe de validări, scheme XSD, un XLSX | `lib/static/10/Anaf/Declaratii_R/…` | 543 de pagini; legăturile moarte de pe ANAF sunt notate ca `missing`. |
+| Fișiere pe care ANAF le-a suprascris la același URL | `lib/history/…/nume@dată_sha8.ext` | Inclusiv jar-urile din istoricul acestui repository care nu mai există pe ANAF. |
+
+`lib/catalog.xml` descrie fiecare fișier: URL, sha256, mărime, Last-Modified, când a apărut și când s-a schimbat, ce manifest sau pagină îl listează. `./gradlew verifyAnafMirror` recalculează sha256 pentru tot. Nimic nu se șterge din oglindă; o sincronizare fără noutăți durează câteva secunde.
+
+La build, oglinda rămâne neatinsă și se împachetează astfel:
+
+- **Jar-urile comune ANAF** (`DecValidation`, `DecPdf`, `Validator`) sunt folosite ca copii modificate, scrise în `build/anaf-patched/` (task-ul `patchAnafShared`, cu sha256 în `patched.txt`), în care accesul la fișiere trece prin modulul `memio`.
+- **Jar-urile fiecărei versiuni de declarație** sunt modificate la încărcare, în class loader-ul propriu versiunii, cu JDK ClassFile API. Așa, versiuni diferite ale aceleiași declarații (toate folosesc aceleași pachete Java, de ex. `d300validator`) rulează alături.
+- **Imaginea oglinzii** (`ghcr.io/incrementalcommunity/declaratii-anaf-mirror`) conține `lib/` la `/anaf`; fiecare actualizare adaugă un singur strat, cu fișierele schimbate (`docker/build-mirror-image.sh`).
+- **Imaginea serviciului** (`ghcr.io/incrementalcommunity/declaratii-anaf`) adaugă serviciul și un runtime Java 25 de 54 MB, construit cu `jlink` numai din modulele JDK folosite (`docker/runtime-modules.txt`).
+
+Workflow-ul `.github/workflows/anaf-mirror.yml` face toate acestea săptămânal: sincronizează, verifică, rulează testele, publică ambele imagini (eticheta cu data și `latest`) și comite catalogul dacă ANAF a publicat ceva nou.
+
+## Fișiere doar în memorie
+
+Validatoarele și generatoarele ANAF lucrează cu căi de fișiere. Modulul `memio` le dă fișiere în memorie: o cale de sub `/anaf-mem/` nu ajunge niciodată pe disc, orice altă cale merge pe disc ca înainte. Apelurile ANAF la `FileOutputStream`, `FileInputStream`, `FileReader`, `FileWriter`, `File.exists/delete/length/…`, `SAXParser.parse`, `DocumentBuilder.parse` și `PdfFileSpecification.fileEmbedded` sunt redirecționate acolo. Toate cele 2.033 de versiuni din oglindă sunt acoperite; o versiune care ar folosi alt acces la fișiere rulează automat într-un folder privat sub `ANAF_WORKDIR`, șters înainte de răspuns. Antetul `X-Files` (sau câmpul `files` din JSON) spune cum a rulat cererea.
+
+Cererile rulează pe rând (validatoarele ANAF țin stare în câmpuri statice), în ordinea sosirii.
+
+## Semnare și acces de pe alt calculator
+
+Semnarea rulează pe calculatorul la care este conectat cardul, adică acolo unde rulează serviciul. Cardurile sunt descrise de fișierele `.cfg` din `DUKIntegrator/config` (sau din `ANAF_SIGN_CONFIG`): `library` este driverul PKCS#11 al cardului (pe Mac o bibliotecă `.dylib` a producătorului; fișierele ANAF au căi Windows și trebuie corectate), `algorithm` poate fi `sunpkcs11` (implicit), `mscapi` (Windows) sau `p12` (un fișier `.p12` lângă `.cfg`). Dacă pe card sunt mai multe certificate, răspunsul este 409 cu lista lor, iar alegerea se face cu `certificate` (alias, serie sau o parte din subiect).
+
+Implicit serviciul ascultă doar pe `127.0.0.1`. Pentru un card conectat la un calculator și folosit de pe altul:
+
+```bash
+HOST=0.0.0.0 ANAF_TOKEN=$(openssl rand -hex 24) ANAF_TLS_KEYSTORE=server.p12 ANAF_TLS_PASSWORD=… build/install/api/bin/api
+```
+
+Apelurile de pe alt calculator trimit atunci `Authorization: Bearer <token>`; fără `ANAF_TOKEN`, semnarea de pe alt calculator este refuzată. O pagină web de pe alt site nu poate folosi serviciul prin browserul unui vizitator, decât dacă e în `ANAF_ALLOWED_ORIGINS`.
+
+## Configurare
+
+| Variabilă | Implicit | Rol |
+| --- | --- | --- |
+| `PORT`, `HOST` | `5000`, `127.0.0.1` | Unde ascultă serviciul. |
+| `ANAF_MIRROR` | primul `lib/catalog.xml` găsit în sus de folderul curent | Oglinda ANAF. |
+| `ANAF_TOKEN`, `ANAF_TOKEN_SCOPE` | –, `remote` | Token pentru apelurile de pe alte calculatoare; `all` îl cere și local. |
+| `ANAF_TLS_KEYSTORE`, `ANAF_TLS_PASSWORD` | – | HTTPS, cu un keystore PKCS#12 sau JKS. |
+| `ANAF_ALLOWED_ORIGINS` | – | Paginile web (de pe alte site-uri) care pot folosi serviciul din browser. |
+| `ANAF_SIGN_CONFIG` | `DUKIntegrator/config` | Fișierele `.cfg` ale cardurilor. |
+| `ANAF_IN_MEMORY` | `true` | `false` lucrează cu fișiere pe disc în loc de memorie. |
+| `ANAF_WORKDIR` | folderul temporar al sistemului | Folderul privat al cererilor care nu rulează în memorie. |
+| `ANAF_AUTODETECT_MAX` | `60` | Câte versiuni se încearcă la recunoașterea versiunii. |
+| `ANAF_LOCK_TIMEOUT` | `120` | Câte secunde așteaptă o cerere la coadă. |
+| `ANAF_MAX_UPLOAD_MB` | `64` | Mărimea maximă a unui fișier trimis (și a conținutului unei arhive). |
+
+## Structura proiectului
+
+| Modul | Ce conține |
+| --- | --- |
+| `mirror` | Sincronizarea cu static.anaf.ro și `catalog.xml`; rulează și singur: `java -jar mirror.jar sync\|verify\|import-history`. |
+| `memio` | Fișierele în memorie și rescrierea jar-urilor ANAF. |
+| `api` | Serviciul HTTP (serverul HTTP din JDK, un fir virtual pe cerere), pagina web și ajutorul DUKIntegrator. |
+| `gui` (folderul `DUKIntegrator`) | Interfața grafică DUKIntegrator 1.4.18.3.3, din sursele publicate de ANAF; [istoricul ei](DUKIntegrator/ISTORIC.md). |
+| `lib` | Oglinda ANAF și `catalog.xml`. |
+| `docker` | Imaginile oglinzii și serviciului, lista de module JDK. |
+
+La rulare nu există alte biblioteci în afara celor ANAF (iText 5.0.4, BouncyCastle 1.45, DecValidation, DecPdf, Validator).
+
+## Dezvoltare
+
+```bash
+./gradlew build                    # compilare și teste
+./gradlew updateFromANAF           # sincronizare cu static.anaf.ro (prima dată ~3,3 GB)
+./gradlew updateFromANAF -PanafRecheck   # re-verifică și fișierele istorice
+./gradlew verifyAnafMirror         # sha256 pentru tot ce e în lib/
+./gradlew :api:jlinkRuntime        # api/build/jre, runtime Java de ~54 MB
+./gradlew :gui:installDist         # interfața grafică: DUKIntegrator/build/install/gui/bin/gui
+```
+
+Imaginile local:
+
+```bash
+./gradlew :api:installDist
+docker/build-mirror-image.sh declaratii-anaf-mirror:local
+docker build -f docker/service.Dockerfile --build-arg MIRROR=declaratii-anaf-mirror:local -t declaratii-anaf .
+```
+
+Pentru interfața grafică Swing din `gui` este util Apache NetBeans, care deschide formularele `.form` în modul Design.
+
+## Licență
+
+iText 5.0.4, folosit de DUKIntegrator și de validatoarele ANAF, este sub AGPL, deci și acest cod este sub [AGPL](LICENSE).
+
+## Contribuții
+
+Problemele și propunerile sunt în [registrul de probleme](https://github.com/IncrementalCommunity/declaratii-anaf/issues); pull request-urile sunt binevenite.

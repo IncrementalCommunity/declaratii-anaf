@@ -60,6 +60,21 @@ public class ValidateWebService {
         }
     }
 
+    /** DUKIntegrator's help (ajutor.chm, ANAF 2012, as HTML) from the class path. */
+    public Response help(String path) throws IOException {
+        if (path == null || path.contains("..") || path.startsWith("/")) return FormsWebService.error(404, "Nu exista");
+        InputStream in = ValidateWebService.class.getClassLoader().getResourceAsStream("ajutor/" + path);
+        if (in == null) return FormsWebService.error(404, "Nu exista /ajutor/" + path);
+        byte[] bytes;
+        try (in) {
+            bytes = in.readAllBytes();
+        }
+        String lower = path.toLowerCase(Locale.ROOT);
+        String type = lower.endsWith(".html") ? MediaType.TEXT_HTML + ";charset=utf-8" : lower.endsWith(".css") ? "text/css"
+                : lower.endsWith(".png") ? "image/png" : lower.endsWith(".jpg") ? "image/jpeg" : MediaType.APPLICATION_OCTET_STREAM;
+        return Response.ok(bytes, type).build();
+    }
+
     private static Response json(int status, Result r) {
         return Response.status(status).entity(r.toJSON()).type(MediaType.APPLICATION_JSON).build();
     }
