@@ -20,10 +20,18 @@ concurrency:
 jobs:
   mirror:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     env:
       MIRROR_IMAGE: ghcr.io/${{ github.repository }}-mirror
       SERVICE_IMAGE: ghcr.io/${{ github.repository }}
     steps:
+      # The mirror (~3.3 GB) and two images need more room than the runner leaves free
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af
+          df -h /
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-java@v4
