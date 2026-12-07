@@ -62,6 +62,7 @@ Unelte:
 | `validate_xml`, `create_pdf` | Orice formular: validare și PDF dintr-un XML scris de asistent. |
 | `watched_folder_info`, `submit_to_watched_folder`, `watched_folder_result` | Calea prin [folderul monitorizat](#folder-monitorizat-aplicația-din-tray): asistentul scrie XML-ul (și ZIP-ul) acolo și citește rezultatul (`nume.ok.txt` sau `nume.err.txt`); aplicația din tray face PDF-ul și îl semnează dacă are cardul și PIN-ul. Serviciul rămâne pentru documentație și validare. |
 | `list_forms`, `form_info`, `get_schema`, `get_structure`, `read_document` | Orice formular din mirror: versiunea curentă, documentele ANAF (instrucțiuni, structura, schema XSD, PDF-ul inteligent, istoricul versiunilor) citite ca text, regulile fiecărui câmp. Așa asistentul poate completa și alte formulare decât cele două de mai sus. |
+| `smart_pdf_fields`, `fill_smart_pdf` | Formularele pe care ANAF le publică doar ca PDF inteligent, fără validator Java (de exemplu Z017, chestionarul pentru rezidența fiscală la plecarea din România, sau Z015): câmpurile se citesc din scriptul PDF-ului (`fnXML`), iar asistentul completează PDF-ul ANAF cu datele persoanei. Persoana îl deschide în Adobe Reader, apasă Validare (care atașează XML-ul și cere arhiva ZIP), apoi îl depune în SPV. |
 
 Totul rulează pe calculatorul persoanei: datele nu pleacă nicăieri în afară de asistentul ales; serviciul ascultă doar pe `127.0.0.1` și refuză paginile web de pe alte site-uri. Asistentul nu dă sfaturi fiscale; sumele le verifică persoana.
 

@@ -174,6 +174,8 @@ final class McpServer {
                 case "get_schema" -> getSchema(args);
                 case "get_structure" -> getStructure(args);
                 case "read_document" -> readDocument(args);
+                case "smart_pdf_fields" -> SmartPdf.describe(need(args, "form").toUpperCase(Locale.ROOT), SmartPdf.fields(SmartPdf.pdfOf(need(args, "form").toUpperCase(Locale.ROOT))));
+                case "fill_smart_pdf" -> fillSmartPdf(args);
                 case "watched_folder_info" -> watchedFolderInfo();
                 case "submit_to_watched_folder" -> submitToWatchedFolder(args);
                 case "watched_folder_result" -> watchedFolderResult(args);
@@ -227,6 +229,18 @@ final class McpServer {
                 props(p("xml", "string", "Continutul XML"), p("form", "string", "Optional: codul formularului"),
                         arr("attachments", "Optional: cai catre fisiere de atasat (PDF, JPG...) sau o arhiva .zip"),
                         p("file_name", "string", "Optional: numele PDF-ului, fara cale")), List.of("xml")));
+
+        // forms ANAF publishes only as a smart PDF (Z015, Z017...)
+        tools.add(tool("smart_pdf_fields", "Campurile PDF-ului inteligent",
+                "Pentru un formular fara validator (doar PDF inteligent, de exemplu Z017): ce camp al PDF-ului da fiecare atribut XML, tipul, eticheta si valorile permise, "
+                        + "citite din scriptul PDF-ului (fnXML). Folositi-le cu fill_smart_pdf; regulile sunt in read_document (anexa de validari).",
+                props(p("form", "string", "Codul formularului, de exemplu Z017")), List.of("form")));
+        tools.add(tool("fill_smart_pdf", "Completeaza PDF-ul inteligent",
+                "Completeaza PDF-ul inteligent ANAF al formularului cu valorile date (pe numele atributelor XML din smart_pdf_fields, sau pe calea campului pentru campurile pe care scriptul le combina) "
+                        + "si il salveaza in folderul de iesire. Persoana il deschide in Adobe Reader, verifica, apasa Validare (care ataseaza XML-ul si cere arhiva ZIP daca formularul o cere) si il depune.",
+                props(p("form", "string", "Codul formularului"),
+                        o("values", "Valorile: atribut XML (sau cale de camp) -> valoare; datele ca zz.ll.aaaa", props()),
+                        p("file_name", "string", "Optional: numele PDF-ului")), List.of("form", "values")));
 
         // the tray app's watched folder
         tools.add(tool("watched_folder_info", "Folderul monitorizat",
@@ -363,7 +377,12 @@ final class McpServer {
             b.append(form).append(v == null ? "" : " (" + v.id + ")").append('\n');
             n++;
         }
-        return n == 0 ? "Niciun formular nu contine \"" + filter + "\"" : n + " formulare:\n" + b;
+        StringBuilder pdfOnly = new StringBuilder();
+        for (var e : FormRegistry.get().pdfOnlyForms().entrySet()) {
+            if (filter.isEmpty() || e.getKey().contains(filter)) pdfOnly.append(e.getKey()).append(" (doar PDF inteligent)\n");
+        }
+        if (n == 0 && pdfOnly.length() == 0) return "Niciun formular nu contine \"" + filter + "\"";
+        return n + " formulare cu validator:\n" + b + (pdfOnly.length() == 0 ? "" : "\nFormulare fara validator, doar ca PDF inteligent (form_info, read_document, fill_smart_pdf):\n" + pdfOnly);
     }
 
     private static String need(JsonObject a, String key) {
@@ -375,11 +394,17 @@ final class McpServer {
     private static String formInfo(JsonObject a) {
         String form = need(a, "form").toUpperCase(Locale.ROOT);
         FormRegistry.Version v = FormRegistry.get().find(form, "latest");
-        if (v == null) throw new IllegalArgumentException("Formular necunoscut: " + form);
-        int zip = FormsWebService.zipOption(v);
+        JsonArray docs = FormRegistry.get().documents(form);
+        if (v == null && docs.isEmpty()) throw new IllegalArgumentException("Formular necunoscut: " + form);
         StringBuilder b = new StringBuilder();
-        b.append(form).append(", versiunea curenta ").append(v.id).append('\n');
-        b.append("Arhiva ZIP la PDF: ").append(zip < 0 ? "nu se ataseaza" : zip == 0 ? "optionala" : "obligatorie").append('\n');
+        if (v == null) {
+            b.append(form).append(": ANAF il publica doar ca PDF inteligent (soft A), fara validator Java, deci DUKIntegrator nu il poate valida. ")
+                    .append("Unealta fill_smart_pdf completeaza PDF-ul inteligent cu datele; persoana il deschide in Adobe Reader, apasa Validare, ataseaza ce cere formularul si il depune.\n");
+        } else {
+            int zip = FormsWebService.zipOption(v);
+            b.append(form).append(", versiunea curenta ").append(v.id).append('\n');
+            b.append("Arhiva ZIP la PDF: ").append(zip < 0 ? "nu se ataseaza" : zip == 0 ? "optionala" : "obligatorie").append('\n');
+        }
         b.append("Documente ANAF (cele mai noi primele):\n");
         for (Object d : FormRegistry.get().documents(form)) {
             JsonObject o = (JsonObject) d;
@@ -424,8 +449,8 @@ final class McpServer {
 
     private static String readDocument(JsonObject a) throws IOException {
         String form = need(a, "form").toUpperCase(Locale.ROOT);
-        if (FormRegistry.get().versions(form).isEmpty()) throw new IllegalArgumentException("Formular necunoscut: " + form);
         JsonArray docs = FormRegistry.get().documents(form);
+        if (FormRegistry.get().versions(form).isEmpty() && docs.isEmpty()) throw new IllegalArgumentException("Formular necunoscut: " + form);
         String history = historyPath(form);
         String name = blankToNull(a.optString("name"));
         if (name == null) {
@@ -596,6 +621,48 @@ final class McpServer {
         if (!Files.exists(dir.resolve(name + ".xml"))) return "Nu exista " + dir.resolve(name + ".xml");
         return "IN ASTEPTARE: " + dir.resolve(name + ".xml") + " nu a fost inca prelucrat"
                 + (watcherSettings().active() ? "; intrebati din nou in cateva secunde." : "; monitorizarea nu este pornita (tray > Folder monitorizat > Activ).");
+    }
+
+    private static String fillSmartPdf(JsonObject a) throws IOException {
+        String form = need(a, "form").toUpperCase(Locale.ROOT);
+        File pdf = SmartPdf.pdfOf(form);
+        java.util.Map<String, Object> values = new java.util.LinkedHashMap<>();
+        if (a.get("values") instanceof JsonObject v) for (var e : v.entrySet()) if (e.getValue() != null) values.put(e.getKey(), plain(e.getValue()));
+        if (values.isEmpty()) throw new IllegalArgumentException("Lipsesc valorile ('values')");
+        List<String> unplaced = new ArrayList<>();
+        byte[] bytes;
+        try {
+            bytes = SmartPdf.fill(pdf, values, unplaced);
+        } catch (IOException | IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException(e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+        }
+        String name = blankToNull(a.optString("file_name"));
+        if (name == null) name = form + "_" + LocalDate.now() + ".pdf";
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".pdf")) name += ".pdf";
+        Path out = uniqueFile(outputDir().resolve(name.replaceAll("[\\\\/:*?\"<>|]", "_")));
+        Files.write(out, bytes);
+        return "PDF inteligent completat: " + out + " (din " + pdf.getName() + ")\n"
+                + (unplaced.isEmpty() ? "" : "Nu am gasit campuri pentru: " + String.join(", ", unplaced) + " (vedeti smart_pdf_fields)\n")
+                + "Pasii persoanei: deschide PDF-ul in Adobe Reader (nu in alt cititor), verifica datele, apasa Validare; formularul ataseaza XML-ul si, daca o cere, arhiva ZIP; apoi il depune "
+                + "(pentru " + form + " prin SPV). DUKIntegrator nu are validator pentru acest formular: regulile le aplica PDF-ul.";
+    }
+
+    /** JSON values as plain Java: arrays as lists, objects as maps, the rest as text. */
+    private static Object plain(Object v) {
+        if (v instanceof JsonObject o) {
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+            for (var e : o.entrySet()) if (e.getValue() != null) m.put(e.getKey(), plain(e.getValue()));
+            return m;
+        }
+        if (v instanceof Iterable<?> it) {
+            List<Object> l = new ArrayList<>();
+            for (Object x : it) l.add(plain(x));
+            return l;
+        }
+        if (v instanceof Number n) return new java.math.BigDecimal(n.toString()).stripTrailingZeros().toPlainString();
+        return String.valueOf(v);
     }
 
     private static String validateXml(JsonObject a) {

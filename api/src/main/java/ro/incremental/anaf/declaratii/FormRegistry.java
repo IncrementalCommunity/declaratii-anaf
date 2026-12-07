@@ -273,6 +273,23 @@ public final class FormRegistry {
         return forms.keySet();
     }
 
+    /**
+     * Forms ANAF publishes only as a smart PDF (no Java validator, so not in forms()): the codes of the declaration
+     * pages in the mirror (Declaratii_R/Z017.html -> Z017), with the page's title.
+     */
+    public Map<String, String> pdfOnlyForms() {
+        Map<String, String> out = new TreeMap<>();
+        Pattern page = Pattern.compile("static/10/Anaf/Declaratii_R/([A-Za-z]{0,2}\\d{3,4}[A-Za-z]?)\\.html?");
+        for (Catalog.FileEntry e : files.values()) {
+            Matcher m = page.matcher(e.path);
+            if (!m.matches()) continue;
+            String code = m.group(1).toUpperCase(Locale.ROOT);
+            boolean known = forms.containsKey(code) || forms.containsKey("D" + code) || forms.containsKey("C" + code);
+            if (!known) out.put(code, e.path);
+        }
+        return out;
+    }
+
     public List<Version> versions(String form) {
         return forms.getOrDefault(form.toUpperCase(Locale.ROOT), Collections.emptyList());
     }

@@ -62,6 +62,8 @@ public final class AnafMirror {
     /** ANAF's own DUKIntegrator page (the Windows kit with Java included). */
     static final String DUK_DIR = "static/DUKIntegrator/";
     static final String DUK_INDEX = DUK_DIR + "DUKIntegrator.htm";
+    /** ANAF's list of all forms: it also links pages that descarcare_declaratii.htm does not (Z015, Z017...). */
+    static final String ALL_FORMS_INDEX = "static/10/Anaf/AsistentaContribuabili_r/toate_formularele.htm";
     static final Pattern FILE_EXT = Pattern.compile("(?i).*\\.(pdf|zip|xsd|xml|xlsx?|docx?|odt|ods|csv|txt|rar|7z|jar|chm|cfg|properties|rtf|exe|msi)$");
     static final Pattern URL_TEXT = Pattern.compile("(?i)https?://static\\.anaf\\.ro/.+");
     static final Pattern LINK = Pattern.compile("(?is)<a\\b[^>]*?href\\s*=\\s*[\"']([^\"'#]+)[\"'][^>]*>(.*?)</a>");
@@ -295,7 +297,7 @@ public final class AnafMirror {
     }
 
     void crawlPages() throws Exception {
-        Deque<String> queue = new ArrayDeque<>(List.of(PAGES_INDEX, DUK_INDEX));
+        Deque<String> queue = new ArrayDeque<>(List.of(PAGES_INDEX, DUK_INDEX, ALL_FORMS_INDEX));
         Set<String> seen = new HashSet<>();
         while (!queue.isEmpty()) {
             List<String> batch = new ArrayList<>();
