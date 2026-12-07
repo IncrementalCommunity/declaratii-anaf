@@ -610,14 +610,17 @@ public final class AnafMirror {
                         System.out.println("  ~ " + path + " (" + kb(tmp.toFile().length()) + ", changed; old copy kept)");
                     } else {
                         downloaded.incrementAndGet();
-                        System.out.println("  + " + path + " (" + kb(tmp.toFile().length()) + ")");
+                        System.out.println("  + " + path + " (" + kb(tmp.toFile().length()) + (sha.equals(known.sha256) ? ", restored" : "") + ")");
                     }
+                    // a file missing here but with the catalog's content (a runner restored from an older image) is
+                    // a restore, not a change on ANAF's side: its lastChanged stays
+                    boolean sameAsCatalog = sha.equals(known.sha256);
                     target.getParentFile().mkdirs();
                     Files.move(tmp, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
                     readableByAll(target);
                     known.sha256 = sha;
                     known.size = target.length();
-                    known.lastChanged = now;
+                    if (!sameAsCatalog || known.lastChanged == null) known.lastChanged = now;
                 }
                 if (lastModified != null) known.lastModified = lastModified;
                 known.status = "ok";

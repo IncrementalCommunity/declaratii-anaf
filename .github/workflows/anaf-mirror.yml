@@ -114,6 +114,9 @@ jobs:
           paths() { sed 's/ sha256=.*//' "$@" | sort; }
           added=$(comm -13 <(paths "$old") <(paths "$new") | sed -E 's/<file path="([^"]*)"/- `\1`/')
           changed=$(comm -12 <(comm -13 "$old" "$new" | paths) <(paths "$old") | sed -E 's/<file path="([^"]*)"/- `\1`/')
+          if [ -z "$added" ] && [ -z "$changed" ] && [ -z "$(git status --porcelain lib/history)" ]; then
+            echo "No file was added or changed on static.anaf.ro (only catalog bookkeeping): no pull request"; exit 0
+          fi
           branch="anaf-mirror/$MIRROR_TAG"
           git switch -c "$branch"
           git add lib/catalog.xml lib/history
