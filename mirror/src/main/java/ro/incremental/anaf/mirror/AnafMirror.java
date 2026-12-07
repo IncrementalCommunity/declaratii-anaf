@@ -109,6 +109,10 @@ public final class AnafMirror {
     String about;
     final AtomicInteger downloaded = new AtomicInteger(), changed = new AtomicInteger(),
             unchanged = new AtomicInteger(), missing = new AtomicInteger(), failures = new AtomicInteger();
+    /** How the unchanged files were confirmed: by headers alone (304, or a HEAD with the same Last-Modified and size),
+     * or by downloading them again and comparing the sha256; and how many bytes this run downloaded. */
+    final AtomicInteger sameByHeaders = new AtomicInteger(), sameByContent = new AtomicInteger();
+    final java.util.concurrent.atomic.AtomicLong bytesDownloaded = new java.util.concurrent.atomic.AtomicLong();
 
     public AnafMirror(File root, boolean recheck) throws IOException {
         this.root = root;
@@ -194,6 +198,8 @@ public final class AnafMirror {
         writeCatalog();
         String summary = "ANAF mirror: " + downloaded + " new, " + changed + " changed (old copy kept in lib/history), "
                 + unchanged + " unchanged, " + missing + " missing on ANAF; " + entries.size() + " files in lib/catalog.xml";
+        summary += "; " + kb(bytesDownloaded.get()) + " downloaded, " + sameByHeaders + " unchanged by headers alone, "
+                + sameByContent + " downloaded again to find them unchanged";
         if (failures.get() > 0) summary += "; " + failures + " downloads failed, run again to retry them";
         return summary;
     }
@@ -497,6 +503,8 @@ public final class AnafMirror {
         }
         File target = new File(lib, known != null ? known.path : path);
         if (known != null && "ok".equals(known.status) && target.exists() && !refresh) return known;
+        // already checked by this run (a manifest file is wanted in step 3 and probed again in step 4)
+        if (known != null && "ok".equals(known.status) && target.exists() && now.equals(known.lastChecked)) return known;
 
         String encoded = Arrays.stream(path.split("/"))
                 .map(s -> URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20"))
@@ -504,7 +512,19 @@ public final class AnafMirror {
         HttpRequest.Builder req = HttpRequest.newBuilder(new URI(ORIGIN + encoded))
                 .timeout(Duration.ofMinutes(5))
                 .header("User-Agent", "declaratii-anaf mirror");
-        if (known != null && known.lastModified != null && target.exists()) req.header("If-Modified-Since", known.lastModified);
+        if (known != null && known.lastModified != null && target.exists()) {
+            req.header("If-Modified-Since", known.lastModified);
+            // headers first: a file already mirrored is downloaded again only when ANAF says it changed, whether or not
+            // the server honours If-Modified-Since on a GET
+            if ("ok".equals(known.status) && unchangedByHeaders(req, known)) {
+                synchronized (known) {
+                    known.lastChecked = now;
+                }
+                unchanged.incrementAndGet();
+                sameByHeaders.incrementAndGet();
+                return known;
+            }
+        }
 
         lib.mkdirs();
         Path tmp = Files.createTempFile(lib.toPath(), "anaf", ".part");
@@ -524,7 +544,9 @@ public final class AnafMirror {
                 Thread.sleep(2000L * attempt);
             }
             int code = resp.statusCode();
+            if (code == 200) bytesDownloaded.addAndGet(Files.size(tmp));
             if (code == 304) {
+                sameByHeaders.incrementAndGet();
                 synchronized (known) {
                     known.lastChecked = now;
                     known.status = "ok";
@@ -578,6 +600,7 @@ public final class AnafMirror {
                 if (target.exists() && known.sha256 == null) known.sha256 = sha256(target);
                 if (target.exists() && sha.equals(known.sha256)) {
                     unchanged.incrementAndGet();
+                    sameByContent.incrementAndGet();
                 } else {
                     if (target.exists()) {
                         keepHistory(known, target);
@@ -602,6 +625,24 @@ public final class AnafMirror {
             return known;
         } finally {
             Files.deleteIfExists(tmp);
+        }
+    }
+
+    /**
+     * A HEAD request with the GET's headers: true when ANAF answers 304, or 200 with the Last-Modified and size the
+     * catalog already records. Anything else (an error, a 404, other headers) leaves the decision to the GET.
+     */
+    boolean unchangedByHeaders(HttpRequest.Builder get, Entry known) {
+        try {
+            HttpResponse<Void> head = http.send(get.copy().method("HEAD", HttpRequest.BodyPublishers.noBody()).build(),
+                    HttpResponse.BodyHandlers.discarding());
+            if (head.statusCode() == 304) return true;
+            if (head.statusCode() != 200) return false;
+            String lastModified = head.headers().firstValue("Last-Modified").orElse(null);
+            long length = head.headers().firstValueAsLong("Content-Length").orElse(-1);
+            return known.lastModified.equals(lastModified) && known.size != null && length == known.size;
+        } catch (Exception e) {
+            return false;
         }
     }
 
