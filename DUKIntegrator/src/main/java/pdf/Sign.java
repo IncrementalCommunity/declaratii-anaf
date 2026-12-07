@@ -151,6 +151,23 @@ public class Sign
 //        }
     }
 
+    /** Uses this driver: as _library and in the SunPKCS11 configuration built from the .cfg file. */
+    private void useDriver(String driver)
+    {
+        if(driver.equals(_library))
+        {
+            return;
+        }
+        System.err.println("DUKIntegrator: driverul cardului " + driver + " (in loc de " + _library + ")");
+        StringBuilder cfg = new StringBuilder();
+        for(String l : _pkcs11config.split("\\R"))
+        {
+            cfg.append(l.trim().startsWith("library") && l.contains("=") ? "library=" + driver : l).append(newLine);
+        }
+        _pkcs11config = cfg.toString();
+        _library = driver;
+    }
+
     private String initSignPdf(String inputPin, String cfgFile, CertificateChooser chooser, String algorithm)
     {
         _pkcs11config = "";
@@ -304,10 +321,49 @@ public class Sign
 //                PKCS11 p11 = PKCS11.getInstance(_library, "C_GetFunctionList", initArgs, false);
                 _p11Class = Class.forName("sun.security.pkcs11.wrapper.PKCS11");
                 Method mth = _p11Class.getMethod("getInstance", String.class, String.class, initArgsClass, boolean.class);
-                _p11 = mth.invoke(null, _library, "C_GetFunctionList", initArgs, false);
-//                slots = p11.C_GetSlotList(true);
-                mth = _p11Class.getMethod("C_GetSlotList", boolean.class);
-                slots = (long[]) mth.invoke(_p11, true);
+                Method slotList = _p11Class.getMethod("C_GetSlotList", boolean.class);
+                // declaratii-anaf: the configured driver, else the drivers found on this computer (Pkcs11Drivers);
+                // the first one that sees a card is used
+                List<String> drivers = Pkcs11Drivers.candidates(_library, new File(cfgFile).getName().replaceAll("(?i)\\.cfg$", ""));
+                if(drivers.isEmpty())
+                {
+                    drivers = java.util.Collections.singletonList(_library);
+                }
+                Throwable last = null;
+                String firstLoaded = null;
+                slots = null;
+                for(String driver : drivers)
+                {
+                    try
+                    {
+                        Object p11 = mth.invoke(null, driver, "C_GetFunctionList", initArgs, false);
+                        long[] found = (long[]) slotList.invoke(p11, true);
+                        if(firstLoaded == null)
+                        {
+                            firstLoaded = driver;
+                            _p11 = p11;
+                        }
+                        if(found != null && found.length > 0)
+                        {
+                            _p11 = p11;
+                            slots = found;
+                            useDriver(driver);
+                            break;
+                        }
+                    }
+                    catch(Throwable t)
+                    {
+                        last = t;
+                    }
+                }
+                if(slots == null && firstLoaded != null)
+                {
+                    useDriver(firstLoaded);   // a driver loads but sees no card: the error comes later, with this driver
+                }
+                if(slots == null && firstLoaded == null && last != null)
+                {
+                    throw last;
+                }
 //                info = p11.C_GetSlotInfo(slots[0]);
                 if(slots != null && slots.length > 0)
                 {
@@ -320,7 +376,8 @@ public class Sign
                 // declaratii-anaf: when the driver file is there but the JDK's internal PKCS11 wrapper cannot be
                 // reached (newer Java without --add-exports), let SunPKCS11 pick the first slot itself.
                 if(new File(_library).isFile() == false)
-                return "eroare acces driver: " + _library + " (Corectati parametrul library din fisierul dist\\config\\SMART_CARD.cfg astfel incat sa indice calea reala pe calculatorul dumneavoastra catre driverul corespunzator SMART_CARD-ului folosit)" + newLine + "       (" + t + ")";
+                return "eroare acces driver: " + _library + " nu exista, si niciun driver PKCS#11 al cardului nu a fost gasit pe acest calculator."
+                        + " Instalati driverul cardului (de exemplu SafeNet Authentication Client) sau scrieti calea lui in parametrul library din " + cfgFile + newLine + "       (" + t + ")";
             }
         }
         try

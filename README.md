@@ -263,7 +263,7 @@ Cererile rulează pe rând (validatoarele ANAF țin stare în câmpuri statice),
 
 ## Semnare și acces de pe alt calculator
 
-Semnarea rulează pe calculatorul la care este conectat cardul, adică acolo unde rulează serviciul. Cardurile sunt descrise de fișierele `.cfg` din `DUKIntegrator/config` (sau din `ANAF_SIGN_CONFIG`): `library` este driverul PKCS#11 al cardului (pe Mac o bibliotecă `.dylib` a producătorului; fișierele ANAF au căi Windows și trebuie corectate), `algorithm` poate fi `sunpkcs11` (implicit), `mscapi` (Windows) sau `p12` (un fișier `.p12` lângă `.cfg`). Dacă pe card sunt mai multe certificate, răspunsul este 409 cu lista lor, iar alegerea se face cu `certificate` (alias, serie sau o parte din subiect).
+Semnarea rulează pe calculatorul la care este conectat cardul, adică acolo unde rulează serviciul. Driverul cardului se găsește singur: fișierele `.cfg` venite de la ANAF au căi Windows (`C:\WINDOWS\system32\eTPKCS11.dll`…), iar dacă driverul din `.cfg` nu există pe calculator, DUKIntegrator caută în locurile obișnuite driverele PKCS#11 (SafeNet/Thales eToken și IDPrime, Gemalto Classic Client, Bit4id, Athena, Oberthur/IDEMIA, OpenSC; pe macOS `/usr/local/lib`, `/Library/Frameworks/eToken.framework`, pe Linux `/usr/lib…`, pe Windows `System32` și `Program Files`) și îl folosește pe primul care vede cardul. Cardurile sunt descrise de fișierele `.cfg` din `DUKIntegrator/config` (sau din `ANAF_SIGN_CONFIG`): `library` este driverul PKCS#11 al cardului (se poate scrie explicit, dacă detectarea nu alege driverul potrivit), `algorithm` poate fi `sunpkcs11` (implicit), `mscapi` (Windows) sau `p12` (un fișier `.p12` lângă `.cfg`). Dacă pe card sunt mai multe certificate, răspunsul este 409 cu lista lor, iar alegerea se face cu `certificate` (alias, serie sau o parte din subiect).
 
 Implicit serviciul ascultă doar pe `127.0.0.1`. Pentru un card conectat la un calculator și folosit de pe altul:
 
@@ -350,7 +350,7 @@ bin/gui -s D112 /cale/D112.xml $ $ 0 $ <pin> gemalto  # validare, PDF și semnar
 Ce e diferit față de varianta oficială:
 
 - **Actualizările automate sunt oprite** (`xurlVersiuni` în `config/config.properties`). Construită din surse, include validatoarele curente găsite în mirror-ul din `lib/`; în pachetele descărcate (sau cu `-PanafBundleForms=false`) le aduce pe fiecare de pe static.anaf.ro când declarația e aleasă prima dată, după lista `config/formulare.txt`.
-- **Semnarea cu cardul** are nevoie de driverul PKCS#11 al producătorului pentru sistemul dumneavoastră. Fișierele `config/*.cfg` vin de la ANAF cu căi Windows; corectați `library` (pe Mac o bibliotecă `.dylib`, pe Linux `.so`). Semnarea folosește noul API Java pentru PKCS#11, deci merge și pe Java 9+.
+- **Semnarea cu cardul** are nevoie de driverul PKCS#11 al producătorului, instalat pe calculator; DUKIntegrator îl găsește singur chiar dacă `config/*.cfg` are calea Windows de la ANAF. Semnarea folosește noul API Java pentru PKCS#11, deci merge și pe Java 9+.
 - **Ajutorul** (`ajutor.chm`, doar pentru Windows) este disponibil ca HTML la `/ajutor` în serviciu.
 
 ## Istoric
