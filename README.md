@@ -20,10 +20,12 @@ Aplicațiile nu sunt semnate: la prima pornire macOS și Windows cer o confirmar
 
 ## Pentru persoane fizice: C168 și D212
 
-Două formulare pe care le depune o persoană fizică obișnuită, nu o firmă, și pe care DUKIntegrator le validează, le transformă în PDF și le semnează:
+Două formulare pe care le depune o persoană fizică obișnuită, nu o firmă, și pe care DUKIntegrator le validează și le transformă în PDF:
 
 - **C168, cererea de înregistrare a contractului de închiriere.** Proprietarul care închiriază o locuință (sau alt bun) înregistrează contractul la ANAF în 30 de zile de la semnare, la fel orice modificare și încetarea lui (OPANAF 161/2025). La cerere se atașează contractul: în PDF-ul C168 intră, pe lângă XML, o arhivă ZIP cu contractul scanat.
 - **D212, declarația unică.** O depune cine are venituri pe care nu i le declară angajatorul: chirii, activități independente sau PFA, drepturi de autor, investiții, venituri din străinătate, sau cine vrea să-și plătească singur asigurarea de sănătate (CASS). Pentru veniturile unui an se depune până la 25 mai a anului următor.
+
+**Nu e nevoie de semnătură electronică.** O persoană fizică depune PDF-ul nesemnat în Spațiul Privat Virtual (SPV) propriu, în care intră cu utilizator și parolă: autentificarea în SPV ține loc de semnătură. Certificatul calificat (cardul) rămâne necesar doar pentru depunerea pe e-guvernare.ro, de exemplu de către firme sau contabili.
 
 Cele două merg împreună pentru o chirie: C168 când se semnează contractul, D212 în anul următor pentru chiria încasată. Exemplele din `api/examples` arată exact acest caz, pentru o persoană inventată:
 
@@ -36,6 +38,8 @@ Cele două merg împreună pentru o chirie: C168 când se semnează contractul, 
 curl -F file=@api/examples/C168.xml -F zip=@api/examples/C168.zip http://localhost:8080/forms/pdf -o c168.pdf
 curl -F file=@api/examples/D212.xml http://localhost:8080/forms/pdf -o d212.pdf
 ```
+
+PDF-urile rezultate se încarcă așa cum sunt în SPV, la depunerea de declarații.
 
 Sumele sunt doar un exemplu, nu un sfat fiscal; regulile și pragurile se schimbă de la an la an. Testele `NaturalPersonsTest` verifică exemplele cu validatoarele ANAF curente.
 
