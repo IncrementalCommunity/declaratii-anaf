@@ -60,6 +60,7 @@ Unelte:
 | `create_c168` | Înregistrarea contractului de închiriere: proprietar, contract, chiriași și contractul scanat (atașat ca ZIP); și actul adițional (`amendment`), încetarea (`termination`) sau cererea rectificativă (`correction`). |
 | `create_d212_rent` | Declarația unică pentru chirii: calculează venitul net (20% cheltuieli forfetare) și impozitul (10%); refuză, cu explicație, cazurile cu CASS. |
 | `validate_xml`, `create_pdf` | Orice formular: validare și PDF dintr-un XML scris de asistent. |
+| `watched_folder_info`, `submit_to_watched_folder`, `watched_folder_result` | Calea prin [folderul monitorizat](#folder-monitorizat-aplicația-din-tray): asistentul scrie XML-ul (și ZIP-ul) acolo și citește rezultatul (`nume.ok.txt` sau `nume.err.txt`); aplicația din tray face PDF-ul și îl semnează dacă are cardul și PIN-ul. Serviciul rămâne pentru documentație și validare. |
 | `list_forms`, `form_info`, `get_schema`, `get_structure`, `read_document` | Orice formular din mirror: versiunea curentă, documentele ANAF (instrucțiuni, structura, schema XSD, PDF-ul inteligent, istoricul versiunilor) citite ca text, regulile fiecărui câmp. Așa asistentul poate completa și alte formulare decât cele două de mai sus. |
 
 Totul rulează pe calculatorul persoanei: datele nu pleacă nicăieri în afară de asistentul ales; serviciul ascultă doar pe `127.0.0.1` și refuză paginile web de pe alte site-uri. Asistentul nu dă sfaturi fiscale; sumele le verifică persoana.

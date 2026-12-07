@@ -156,7 +156,9 @@ final class McpServer {
                 din chirii foloseste create_d212_rent. Intreaba pe rand doar ce lipseste (nume, CNP, adrese, date contract, \
                 chirie), confirma datele cu persoana inainte de a genera, apoi spune-i unde a fost salvat PDF-ul: il incarca \
                 asa cum este in Spatiul Privat Virtual (SPV), fara semnatura electronica. Pentru alte formulare: list_forms, \
-                form_info, get_structure (semnificatia campurilor), get_schema, validate_xml si create_pdf. \
+                form_info, read_document, get_structure (semnificatia campurilor), get_schema, validate_xml si create_pdf. \
+                Daca persoana are folderul monitorizat pornit (watched_folder_info), XML-ul poate fi pus acolo (submit_to_watched_folder) \
+                si rezultatul citit cu watched_folder_result; aplicatia il semneaza automat daca are cardul si PIN-ul. \
                 Nu da sfaturi fiscale; sumele si regulile le verifica persoana.""");
         return r;
     }
@@ -172,6 +174,9 @@ final class McpServer {
                 case "get_schema" -> getSchema(args);
                 case "get_structure" -> getStructure(args);
                 case "read_document" -> readDocument(args);
+                case "watched_folder_info" -> watchedFolderInfo();
+                case "submit_to_watched_folder" -> submitToWatchedFolder(args);
+                case "watched_folder_result" -> watchedFolderResult(args);
                 case "validate_xml" -> validateXml(args);
                 case "create_pdf" -> createPdf(args);
                 case "create_c168" -> createC168(args);
@@ -222,6 +227,22 @@ final class McpServer {
                 props(p("xml", "string", "Continutul XML"), p("form", "string", "Optional: codul formularului"),
                         arr("attachments", "Optional: cai catre fisiere de atasat (PDF, JPG...) sau o arhiva .zip"),
                         p("file_name", "string", "Optional: numele PDF-ului, fara cale")), List.of("xml")));
+
+        // the tray app's watched folder
+        tools.add(tool("watched_folder_info", "Folderul monitorizat",
+                "Unde este folderul monitorizat de aplicatia DUKIntegrator din tray, daca e pornit, daca semnarea automata are un card ales, si regulile: "
+                        + "nume.xml (cu nume.zip alaturi pentru atasamente) devine nume.pdf sau nume-semnat.pdf plus nume.ok.txt, ori nume.err.txt cu motivul. "
+                        + "O cale alternativa la create_pdf: XML-ul se scrie in folder (submit_to_watched_folder sau cu uneltele de fisiere ale asistentului) si se asteapta rezultatul.",
+                props(), List.of()));
+        tools.add(tool("submit_to_watched_folder", "Pune un XML in folderul monitorizat",
+                "Scrie XML-ul (si optional fisierele de atasat, ca arhiva nume.zip) in folderul monitorizat, eventual intr-un subfolder; aplicatia din tray il prelucreaza in cateva secunde. "
+                        + "Rezultatul se citeste cu watched_folder_result. Nu suprascrie o declaratie cu acelasi nume deja prelucrata (stergeti intai nume.ok.txt/nume.err.txt).",
+                props(p("name", "string", "Numele declaratiei, fara extensie, de exemplu test1_168"), p("xml", "string", "Continutul XML"),
+                        p("subfolder", "string", "Optional: subfolderul, de exemplu 2025/chirii"),
+                        arr("attachments", "Optional: cai catre fisiere de atasat (puse in nume.zip) sau o arhiva .zip")), List.of("name", "xml")));
+        tools.add(tool("watched_folder_result", "Rezultatul din folderul monitorizat",
+                "Starea unei declaratii puse in folderul monitorizat: in asteptare, gata (PDF-ul si raportul din nume.ok.txt) sau respinsa (motivul din nume.err.txt). Intrebati din nou dupa cateva secunde daca e in asteptare.",
+                props(p("name", "string", "Numele declaratiei, fara extensie"), p("subfolder", "string", "Optional: subfolderul")), List.of("name")));
 
         // C168
         JsonObject person = props(
@@ -486,6 +507,95 @@ final class McpServer {
             shownUpTo = Math.max(shownUpTo, to);
         }
         return hits == 0 ? "Textul \"" + find + "\" nu apare in " + name : out.toString();
+    }
+
+    // ---------------------------------------------------------------- watched folder
+
+    private static FolderWatcher watcherSettings() {
+        return new FolderWatcher(msg -> { });   // reads monitorizare.properties; starts nothing
+    }
+
+    private static String watchedFolderInfo() {
+        FolderWatcher w = watcherSettings();
+        File f = w.folder();
+        if (f == null) {
+            return "Nu este ales niciun folder monitorizat. Persoana il alege din aplicatia DUKIntegrator: tray > Folder monitorizat > Alege folderul, apoi bifeaza Activ. "
+                    + "Pana atunci folositi create_pdf.";
+        }
+        return "Folder monitorizat: " + f.getAbsolutePath() + "\n"
+                + "Pornit: " + (w.active() ? "da" : "nu (persoana il porneste din tray > Folder monitorizat > Activ)") + "\n"
+                + "Semnare automata: " + (w.card() == null ? "nu" : "cardul " + w.card() + ", daca PIN-ul a fost dat in aplicatie (altfel PDF nesemnat)") + "\n\n"
+                + "Reguli (si in subfoldere):\n"
+                + "- nume.xml, cu nume.zip alaturi daca trebuie atasat ceva (contractul la C168)\n"
+                + "- rezultat in cateva secunde: nume.pdf (nume-semnat.pdf cu semnarea automata) si nume.ok.txt, sau nume.err.txt cu motivul\n"
+                + "- nume.ok.txt / nume.err.txt arata ca declaratia a fost prelucrata; stergeti-l ca sa fie prelucrata din nou\n"
+                + "- fisierul e luat abia dupa ce nu se mai schimba cateva secunde\n"
+                + "Pentru documentatie (read_document, get_structure, get_schema) si validare rapida (validate_xml) folositi in continuare serviciul.";
+    }
+
+    private static Path watchedDir(JsonObject a) {
+        FolderWatcher w = watcherSettings();
+        if (w.folder() == null) throw new IllegalArgumentException("Nu este ales niciun folder monitorizat (vedeti watched_folder_info)");
+        Path dir = w.folder().toPath();
+        String sub = blankToNull(a.optString("subfolder"));
+        if (sub != null) {
+            Path s = dir.resolve(sub).normalize();
+            if (!s.startsWith(dir.normalize())) throw new IllegalArgumentException("Subfolderul trebuie sa fie in folderul monitorizat");
+            dir = s;
+        }
+        return dir;
+    }
+
+    private static String safeName(JsonObject a) {
+        String name = need(a, "name").replaceAll("(?i)\\.xml$", "");
+        if (!name.matches("[A-Za-z0-9._ -]+") || name.startsWith(".")) throw new IllegalArgumentException("Nume nepermis: " + name + " (litere, cifre, . _ - si spatiu)");
+        return name;
+    }
+
+    private static String submitToWatchedFolder(JsonObject a) throws IOException {
+        FolderWatcher w = watcherSettings();
+        Path dir = watchedDir(a);
+        String name = safeName(a);
+        Files.createDirectories(dir);
+        Path xml = dir.resolve(name + ".xml");
+        if (Files.exists(dir.resolve(name + ".ok.txt")) || Files.exists(dir.resolve(name + ".err.txt"))) {
+            throw new IllegalArgumentException(name + " a fost deja prelucrata in " + dir + "; alegeti alt nume sau stergeti " + name + ".ok.txt / " + name + ".err.txt");
+        }
+        List<String> files = strings(a.get("attachments"));
+        if (!files.isEmpty()) {
+            Path zip = dir.resolve(name + ".zip");
+            if (files.size() == 1 && files.get(0).toLowerCase(Locale.ROOT).endsWith(".zip")) {
+                Files.copy(existing(files.get(0)).toPath(), zip, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } else {
+                File tmp = zipOf(files);
+                try {
+                    Files.copy(tmp.toPath(), zip, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } finally {
+                    FormsWebService.deleteTemp(tmp);
+                }
+            }
+        }
+        // written under another name and renamed, so the watcher never sees half a file
+        Path tmp = dir.resolve("." + name + ".xml.part");
+        Files.writeString(tmp, need(a, "xml"), StandardCharsets.UTF_8);
+        Files.move(tmp, xml, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        return "Scris: " + xml + (files.isEmpty() ? "" : "\nAtasamente: " + dir.resolve(name + ".zip"))
+                + (w.active() ? "\nAplicatia il prelucreaza in cateva secunde; verificati cu watched_folder_result."
+                : "\nAtentie: monitorizarea nu este pornita (tray > Folder monitorizat > Activ); pana atunci nu se intampla nimic.");
+    }
+
+    private static String watchedFolderResult(JsonObject a) throws IOException {
+        Path dir = watchedDir(a);
+        String name = safeName(a);
+        Path ok = dir.resolve(name + ".ok.txt"), err = dir.resolve(name + ".err.txt");
+        if (Files.exists(err)) return "RESPINSA: " + err + "\n" + Files.readString(err, StandardCharsets.UTF_8);
+        if (Files.exists(ok)) {
+            Path signed = dir.resolve(name + "-semnat.pdf"), pdf = dir.resolve(name + ".pdf");
+            return "GATA: " + (Files.exists(signed) ? signed : pdf) + "\n" + Files.readString(ok, StandardCharsets.UTF_8);
+        }
+        if (!Files.exists(dir.resolve(name + ".xml"))) return "Nu exista " + dir.resolve(name + ".xml");
+        return "IN ASTEPTARE: " + dir.resolve(name + ".xml") + " nu a fost inca prelucrat"
+                + (watcherSettings().active() ? "; intrebati din nou in cateva secunde." : "; monitorizarea nu este pornita (tray > Folder monitorizat > Activ).");
     }
 
     private static String validateXml(JsonObject a) {
