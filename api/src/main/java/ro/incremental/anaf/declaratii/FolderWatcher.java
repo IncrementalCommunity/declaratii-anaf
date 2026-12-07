@@ -128,7 +128,7 @@ final class FolderWatcher {
     }
 
     void stopSigning() {
-        this.pin = envPin();
+        this.pin = null;
         settings.remove("card");
         save();
     }

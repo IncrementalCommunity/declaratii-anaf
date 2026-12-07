@@ -172,14 +172,16 @@ public final class Desktop {
         javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.GridLayout(0, 1, 4, 4));
         p.add(new javax.swing.JLabel("Cardul (*autoDetect: driverul gasit pe calculator care vede cardul):"));
         p.add(card);
-        p.add(new javax.swing.JLabel("PIN (ramane doar in memorie):"));
+        boolean pinFile = new File(general.UserData.dir(), "pin").isFile() || System.getenv("ANAF_PIN_FILE") != null || System.getenv("ANAF_PIN") != null;
+        p.add(new javax.swing.JLabel(pinFile ? "PIN (gol: cel din fisierul pin):" : "PIN (ramane doar in memorie):"));
         p.add(pin);
         p.add(new javax.swing.JLabel("Certificatul, daca pe card sunt mai multe (optional):"));
         p.add(certificate);
         if (JOptionPane.showConfirmDialog(null, p, "Semnare automata", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         String code = new String(pin.getPassword());
-        if (code.isEmpty()) return;
-        watcher.setSigning((String) card.getSelectedItem(), certificate.getText().trim(), code);
+        if (code.isEmpty() && !pinFile) return;
+        // an empty PIN with a pin file: the watcher reads the file when it signs
+        watcher.setSigning((String) card.getSelectedItem(), certificate.getText().trim(), code.isEmpty() ? null : code);
     }
 
     private static MenuItem item(String label, Runnable action) {
