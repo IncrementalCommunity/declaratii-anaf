@@ -95,7 +95,7 @@ public class SignWebService {
         } catch (IOException e) {
             return FormsWebService.error(400, "Fisierul nu poate fi citit: " + e.getMessage());
         } finally {
-            if (zipFile != null) zipFile.delete();
+            FormsWebService.deleteTemp(zipFile);
         }
     }
     public Response signPdf(InputStream file, String pin,
@@ -153,13 +153,20 @@ public class SignWebService {
             // The rest is DUKIntegrator's own check (current version of the form): attachment, XML, PDF vs. XML.
             File cfg = configDir();
             initParams(cfg);
-            Integrator integrator = new Integrator();
-            if (cfg != null) integrator.setConfigPath(cfg.getAbsolutePath() + File.separator);
-            integrator.setDeclType(decl.toUpperCase(Locale.ROOT));
-            int code = Result.withAnafLock(() -> integrator.parseDocument(pdf.getAbsolutePath(), pdf.getAbsolutePath() + ".err.txt"));
+            File formJars = currentJarsFolder(decl);
+            int code = Result.withAnafLock(() -> {
+                Integrator integrator = new Integrator();
+                // ANAF's Validator and PdfSuperCreator look for <FORM>Validator.jar and <FORM>Pdf.jar beside their own
+                // jar; in the service those are in the mirror, in the current version's folder
+                if (formJars != null) pointAnafAt(formJars);
+                if (cfg != null) integrator.setConfigPath(cfg.getAbsolutePath() + File.separator);
+                integrator.setDeclType(decl.toUpperCase(Locale.ROOT));
+                int c = integrator.parseDocument(pdf.getAbsolutePath(), pdf.getAbsolutePath() + ".err.txt");
+                out.put("message", integrator.getFinalMessage());
+                return c;
+            });
             out.put("form", decl.toUpperCase(Locale.ROOT));
             out.put("resultCode", code);
-            out.put("message", integrator.getFinalMessage());
             return FormsWebService.json(200, out);
         } catch (Throwable e) {
             return FormsWebService.error(500, e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -218,12 +225,49 @@ public class SignWebService {
     private static volatile boolean paramsReady;
 
     /** DUKIntegrator reads its settings (config.properties) through dec.Params, which must be loaded once. */
+    /** The mirror folder of the form's current version (its jars fetched first in a lazy mirror), or null. */
+    private static File currentJarsFolder(String form) {
+        FormRegistry registry = FormRegistry.get();
+        FormRegistry.Version v = registry.find(form, "latest");
+        if (v == null || v.validatorPath == null) return null;
+        File validator = registry.file(v.validatorPath);
+        if (v.pdfPath != null) registry.file(v.pdfPath);
+        return validator == null ? null : validator.getParentFile();
+    }
+
+    private static void pointAnafAt(File dir) {
+        String path = dir.getAbsolutePath() + File.separator;
+        for (String[] f : new String[][]{{"validator.Validator", "_libPath"}, {"validator.Validator", "_rootPath"}, {"pdf.PdfSuperCreator", "_libPath"}}) {
+            try {
+                java.lang.reflect.Field field = Class.forName(f[0]).getDeclaredField(f[1]);
+                field.setAccessible(true);
+                field.set(null, path);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                System.err.println("declaratii-anaf: " + f[0] + "." + f[1] + ": " + e);
+            }
+        }
+    }
+
+    /**
+     * DUKIntegrator's settings (config.properties), which the PDF check reads: from the card folder when it has them,
+     * else the copy built into the service (a card folder of .cfg files alone, as in a downloaded package).
+     */
     private static synchronized void initParams(File cfg) {
-        if (paramsReady || cfg == null) return;
-        File props = new File(cfg, "config.properties");
-        if (props.isFile()) {
+        if (paramsReady) return;
+        File props = cfg == null ? null : new File(cfg, "config.properties");
+        try {
+            if (props == null || !props.isFile()) {
+                try (InputStream in = SignWebService.class.getResourceAsStream("/duk/config.properties")) {
+                    if (in == null) return;
+                    props = File.createTempFile("duk-config", ".properties");
+                    props.deleteOnExit();
+                    java.nio.file.Files.copy(in, props.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
             dec.Params.init(props.getAbsolutePath());
             paramsReady = true;
+        } catch (IOException e) {
+            System.err.println("declaratii-anaf: config.properties: " + e.getMessage());
         }
     }
 

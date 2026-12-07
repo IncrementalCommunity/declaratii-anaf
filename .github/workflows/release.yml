@@ -102,5 +102,12 @@ jobs:
             gh release create "$tag" --target "$GITHUB_SHA" --title "declaratii-anaf $version" --notes \
               "Pachete de descărcat pentru Windows, macOS și Linux: declaratii-anaf (serviciu și lot) și DUKIntegrator (interfața grafică), aceasta și ca aplicație (.dmg, .exe, .msi, .deb, nesemnate). Fiecare are propriul Java; validatoarele ANAF se aduc de pe static.anaf.ro la prima folosire. Vezi README, secțiunea Descărcare."
           fi
-          find packages -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.dmg' -o -name '*.msi' -o -name '*.deb' \) -print0 \
-            | xargs -0 gh release upload "$tag" --clobber
+          # each file also under a name without the version, so .../releases/latest/download/<name> always works
+          mkdir -p stable
+          find packages -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.dmg' -o -name '*.msi' -o -name '*.deb' \) | while read -r f; do
+            b=$(basename "$f"); s=$(echo "$b" | sed -E "s/-$version//; s/_$version//")
+            [ "$s" != "$b" ] && cp "$f" "stable/$s"
+          done
+          ls -l stable
+          { find packages -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.dmg' -o -name '*.msi' -o -name '*.deb' \); find stable -type f; } \
+            | tr '\n' '\0' | xargs -0 gh release upload "$tag" --clobber

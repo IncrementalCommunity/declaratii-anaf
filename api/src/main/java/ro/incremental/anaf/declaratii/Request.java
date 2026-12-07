@@ -88,10 +88,20 @@ public final class Request {
         return parts;
     }
 
-    /** A multipart file field as a stream, or null. */
+    /** A multipart file field as a stream (an Upload, with the file's own name), or null. */
     public InputStream file(String name) throws IOException {
         Multipart.Part p = parts().get(name);
-        return p == null ? null : new ByteArrayInputStream(p.bytes());
+        return p == null ? null : new Upload(p.bytes(), p.fileName());
+    }
+
+    /** An uploaded file: its bytes and the name the client gave it (the name a ZIP keeps inside the PDF). */
+    static final class Upload extends ByteArrayInputStream {
+        final String fileName;
+
+        Upload(byte[] bytes, String fileName) {
+            super(bytes);
+            this.fileName = fileName;
+        }
     }
 
     /** A multipart text field, or null. */

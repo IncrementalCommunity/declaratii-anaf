@@ -32,6 +32,7 @@ hs_err_pid*
 *.war
 *.zip
 !gradle/wrapper/gradle-wrapper.jar
+!api/examples/*.zip
 
 # The ANAF mirror stays out of git (./gradlew updateFromANAF brings it, the mirror image carries it):
 # git keeps only the catalog and the copies of files ANAF has since overwritten (lib/history)

@@ -28,7 +28,8 @@ import java.util.stream.Stream;
  *                      [--sign <card>] [--certificate <alias|serial|subject>] [--force] [--validate-only]
  *
  * The card's PIN comes from ANAF_PIN or from the file named by ANAF_PIN_FILE, never from the command line (where
- * other users could see it). Files are .xml, or .zip holding one XML. Same settings as the service (ANAF_MIRROR,
+ * other users could see it). Files are .xml, or .zip holding one XML; a name.zip beside name.xml is instead attached
+ * to name.xml's PDF (C168). Same settings as the service (ANAF_MIRROR,
  * ANAF_SIGN_CONFIG, ANAF_IN_MEMORY, ...).
  */
 public final class Batch {
@@ -86,6 +87,9 @@ public final class Batch {
                 return (n.endsWith(".xml") || n.endsWith(".zip")) && !n.startsWith(".");
             }).sorted().forEach(files::add);
         }
+        // name.zip beside name.xml is not a declaration: it holds the documents to attach to name.xml's PDF
+        // (C168: the lease contract), as with the official DUKIntegrator
+        files.removeIf(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".zip") && attachmentOf(p) != null);
 
         int ok = 0, warned = 0, refused = 0, skipped = 0;
         for (Path in : files) {
@@ -96,6 +100,8 @@ public final class Batch {
             Path err = dir.resolve(base + ".err.txt");
             Path wrn = dir.resolve(base + ".wrn.txt");
             long changed = Files.getLastModifiedTime(in).toMillis();
+            Path attached = in.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".xml") ? attachment(in) : null;
+            if (attached != null) changed = Math.max(changed, Files.getLastModifiedTime(attached).toMillis());
             Path ok_ = dir.resolve(base + ".ok.txt");
             boolean done = validateOnly ? newer(ok_, changed) || newer(wrn, changed) : newer(pdf, changed);
             if (!force && (done || newer(err, changed))) {
@@ -131,13 +137,31 @@ public final class Batch {
         System.exit(refused > 0 ? 1 : 0);
     }
 
+    /** For name.zip, the name.xml beside it (any case), or null. */
+    private static Path attachmentOf(Path zip) {
+        String base = zip.getFileName().toString().replaceAll("(?i)\\.zip$", "");
+        return sibling(zip, base + ".xml");
+    }
+
+    /** For name.xml, the name.zip beside it (any case): the documents to attach to its PDF, or null. */
+    private static Path attachment(Path xml) {
+        String base = xml.getFileName().toString().replaceAll("(?i)\\.xml$", "");
+        return sibling(xml, base + ".zip");
+    }
+
+    private static Path sibling(Path p, String name) {
+        File[] here = p.toAbsolutePath().getParent().toFile().listFiles((d, n) -> n.equalsIgnoreCase(name));
+        return here == null || here.length == 0 ? null : here[0].toPath();
+    }
+
     private static String one(Path in, String form, String version, String token, String pin, String certificate,
                               boolean validateOnly, Path pdf, Path err, Path wrn, Path okFile) throws Exception {
         String xml;
         try (InputStream s = Uploads.xml(new ByteArrayInputStream(Files.readAllBytes(in)))) {
             xml = new String(s.readAllBytes(), StandardCharsets.UTF_8);
         }
-        FormsWebService.Prepared p = FormsWebService.prepare(form, version, xml, !validateOnly, null, null);
+        Path zip = in.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".xml") ? attachment(in) : null;
+        FormsWebService.Prepared p = FormsWebService.prepare(form, version, xml, !validateOnly, zip == null ? null : zip.toFile(), null);
         if (p.error != null) {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"message\":\"((?:[^\"\\\\]|\\\\.)*)\"")
                     .matcher(String.valueOf(p.error.entity));

@@ -19,6 +19,11 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// DUKIntegrator's settings, read by the PDF check when the card folder has none (SignWebService.initParams)
+tasks.processResources {
+    from(rootDir.resolve("DUKIntegrator/config/config.properties")) { into("duk") }
+}
+
 tasks.test {
     useJUnitPlatform()
     workingDir = projectDir

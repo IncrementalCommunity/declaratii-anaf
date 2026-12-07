@@ -171,7 +171,7 @@ public class FormsWebService {
         } catch (IOException e) {
             return error(400, "Fisierul nu poate fi citit: " + e.getMessage());
         } finally {
-            if (zipFile != null) zipFile.delete();
+            deleteTemp(zipFile);
         }
     }
 
@@ -257,6 +257,12 @@ public class FormsWebService {
             return p;
         }
 
+        // a form whose PDF must carry documents (C168: the lease contract) is refused without them, like the
+        // official DUKIntegrator does
+        if (wantPdf && zipFile == null && candidates.get(0).pdfJar != null && zipOption(candidates.get(0)) > 0) {
+            p.error = error(400, form.toUpperCase(Locale.ROOT) + " cere o arhiva ZIP cu documentele de atasat la PDF (campul zip)");
+            return p;
+        }
         String zipPath = zipFile == null ? null : zipFile.getAbsolutePath();
         JsonArray tried = new JsonArray();
         Attempt chosen = null, first = null;
@@ -333,15 +339,42 @@ public class FormsWebService {
         return json(200, out);
     }
 
+    /**
+     * The upload in a private temporary folder, under the name it was sent with (or "anexe" + suffix): a ZIP attached
+     * to a PDF keeps that name inside the PDF, as with the official DUKIntegrator. Null when nothing was sent.
+     */
     static java.io.File saveTemp(InputStream in, String suffix) throws IOException {
         if (in == null) return null;
-        java.io.File f = java.nio.file.Files.createTempFile(Result.workDir(), "anaf", suffix).toFile();
+        String name = in instanceof Request.Upload u && u.fileName != null ? new java.io.File(u.fileName.replace('\\', '/')).getName() : "";
+        name = name.replaceAll("[^A-Za-z0-9._ -]", "_");
+        if (name.isBlank() || name.startsWith(".")) name = "anexe" + suffix;
+        if (!name.toLowerCase(Locale.ROOT).endsWith(suffix)) name += suffix;
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory(Result.workDir(), "anaf");
+        java.io.File f = dir.resolve(name).toFile();
         java.nio.file.Files.copy(in, f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         if (f.length() == 0) {
-            f.delete();
+            deleteTemp(f);
             return null;
         }
         return f;
+    }
+
+    /** Removes a file saveTemp wrote, with its folder. */
+    static void deleteTemp(java.io.File f) {
+        if (f == null) return;
+        f.delete();
+        java.io.File dir = f.getParentFile();
+        if (dir != null && dir.getName().startsWith("anaf")) dir.delete();
+    }
+
+    /** ANAF's PDF creator for the version: -1 no ZIP allowed, 0 optional, more: a ZIP must be attached. */
+    static int zipOption(FormRegistry.Version v) {
+        try {
+            PdfCreation creator = FormRegistry.get().load(v).newPdfCreator();
+            return creator == null ? -1 : creator.getZipOption();
+        } catch (Throwable e) {
+            return 0;
+        }
     }
 
     static final class Attempt {

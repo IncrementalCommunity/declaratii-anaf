@@ -4,6 +4,41 @@ Validare, PDF și semnare pentru declarațiile fiscale ANAF, printr-un serviciu 
 
 > Proiect **neoficial** al [Incremental Community](http://incrementalcommunity.ro), întreținut de [Alex Proca](https://github.com/alexproca). Validatoarele, generatoarele PDF și documentația aparțin ANAF și sunt preluate neschimbate de pe [static.anaf.ro](https://static.anaf.ro/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm).
 
+## Descarcă DUKIntegrator
+
+Interfața grafică DUKIntegrator, cu Java inclus, pentru orice sistem (ultima versiune):
+
+| Sistem | Descărcare |
+| --- | --- |
+| Windows | [Instalator `.msi`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator.msi) · [arhivă cu `DUKIntegrator.exe`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-windows-x64-app.zip) |
+| macOS, Apple Silicon (M1–M4) | [`DUKIntegrator-macos-arm64.dmg`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-macos-arm64.dmg) |
+| macOS, Intel | [`DUKIntegrator-macos-x64.dmg`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-macos-x64.dmg) |
+| Linux x64 | [`.deb`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/dukintegrator_amd64.deb) · [`.tar.gz`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-linux-x64.tar.gz) |
+| Linux ARM | [`.deb`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/dukintegrator_arm64.deb) · [`.tar.gz`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-linux-arm64.tar.gz) |
+
+Aplicațiile nu sunt semnate: la prima pornire macOS și Windows cer o confirmare ([detalii](#descărcare)). Serviciul și modul în lot sunt în [Releases](https://github.com/IncrementalCommunity/declaratii-anaf/releases).
+
+## Pentru persoane fizice: C168 și D212
+
+Două formulare pe care le depune o persoană fizică obișnuită, nu o firmă, și pe care DUKIntegrator le validează, le transformă în PDF și le semnează:
+
+- **C168, cererea de înregistrare a contractului de închiriere.** Proprietarul care închiriază o locuință (sau alt bun) înregistrează contractul la ANAF în 30 de zile de la semnare, la fel orice modificare și încetarea lui (OPANAF 161/2025). La cerere se atașează contractul: în PDF-ul C168 intră, pe lângă XML, o arhivă ZIP cu contractul scanat.
+- **D212, declarația unică.** O depune cine are venituri pe care nu i le declară angajatorul: chirii, activități independente sau PFA, drepturi de autor, investiții, venituri din străinătate, sau cine vrea să-și plătească singur asigurarea de sănătate (CASS). Pentru veniturile unui an se depune până la 25 mai a anului următor.
+
+Cele două merg împreună pentru o chirie: C168 când se semnează contractul, D212 în anul următor pentru chiria încasată. Exemplele din `api/examples` arată exact acest caz, pentru o persoană inventată:
+
+| Exemplu | Ce arată |
+| --- | --- |
+| [`C168.xml`](api/examples/C168.xml) + [`C168.zip`](api/examples/C168.zip) | Ion Popescu închiriază un apartament din București cu 2.000 lei pe lună, din 1 ianuarie 2025, și înregistrează contractul. ZIP-ul cu contractul ajunge în PDF. |
+| [`D212.xml`](api/examples/D212.xml) | Declarația unică pentru chiria din 2025: venit brut 24.000 lei, cheltuieli forfetare 20% (4.800), venit net 19.200, impozit 10% = 1.920 lei. Sub pragul de 6 salarii minime, deci fără CASS. |
+
+```bash
+curl -F file=@api/examples/C168.xml -F zip=@api/examples/C168.zip http://localhost:8080/forms/pdf -o c168.pdf
+curl -F file=@api/examples/D212.xml http://localhost:8080/forms/pdf -o d212.pdf
+```
+
+Sumele sunt doar un exemplu, nu un sfat fiscal; regulile și pragurile se schimbă de la an la an. Testele `NaturalPersonsTest` verifică exemplele cu validatoarele ANAF curente.
+
 ![Cum circulă o declarație: de la ce publică ANAF, prin oglindă și împachetare, până la serviciu și înapoi la cine a trimis-o](docs/flow.svg)
 
 ## Ce face
@@ -73,6 +108,7 @@ Pachetele se construiesc cu `./gradlew portable -PanafBundleForms=false` pe sist
 | `POST /pdf/check`, `POST /pdf/sign` | Verifică, respectiv semnează, un PDF. |
 | `GET /forms`, `/forms/{form}/versions`, `/forms/{form}/options`, `/forms/{form}/documents` | Declarațiile, versiunile fiecăreia, opțiunile validatorului, ce publică ANAF pentru declarație (soft A, soft J, anexe, XSD). |
 | `GET /anaf/{cale}` | Orice fișier din oglindă, la calea lui de pe static.anaf.ro (antet `X-Sha256`). |
+| Câmpul `zip` (la `/forms/pdf` și `/forms/sign`) | Arhiva cu documentele de atașat la PDF, de exemplu contractul la C168; păstrează în PDF numele cu care a fost trimisă. Pentru formularele la care ANAF o cere (`GET /forms/{form}/options` spune `"zip": "required"`), PDF-ul nu se face fără ea. |
 | `GET /mirror/{cale}` | static.anaf.ro prin acest server: paginile, manifestele și celelalte fișiere text au legăturile spre static.anaf.ro rescrise spre `/mirror/` al serverului ([Când static.anaf.ro nu merge](#când-staticanafro-nu-merge)). |
 | `GET /sign/tokens`, `/health`, `/available`, `/ajutor` | Cardurile configurate, starea oglinzii, verificare de funcționare, ajutorul DUKIntegrator. |
 
@@ -95,7 +131,9 @@ bin/api batch /date/declaratii --out /date/rezultate --validate-only
 ANAF_PIN_FILE=/etc/anaf/pin bin/api batch /date/declaratii --sign gemalto   # PDF semnat cu cardul
 ```
 
-O declarație al cărei rezultat e mai nou decât ea este sărită, deci rularea repetată nu reface nimic (`--force` reface tot). Codul de ieșire: `0` toate au trecut, `1` cel puțin una respinsă, `2` eroare de folosire sau de semnare. La prima semnare eșuată lotul se oprește, ca un PIN greșit să nu blocheze cardul încercat pe fiecare fișier. PIN-ul vine din `ANAF_PIN` sau din fișierul din `ANAF_PIN_FILE`, niciodată din linia de comandă. Alte opțiuni: `--form D300` și `--version D300_27` forțează declarația și versiunea, `--certificate` alege certificatul de pe card.
+Documentele de atașat la PDF (contractul la C168) stau lângă declarație, ca la DUKIntegrator-ul oficial: `nume.zip` lângă `nume.xml` intră în PDF-ul lui `nume.xml` și nu e tratat ca declarație.
+
+O declarație al cărei rezultat e mai nou decât ea (și decât ZIP-ul ei) este sărită, deci rularea repetată nu reface nimic (`--force` reface tot). Codul de ieșire: `0` toate au trecut, `1` cel puțin una respinsă, `2` eroare de folosire sau de semnare. La prima semnare eșuată lotul se oprește, ca un PIN greșit să nu blocheze cardul încercat pe fiecare fișier. PIN-ul vine din `ANAF_PIN` sau din fișierul din `ANAF_PIN_FILE`, niciodată din linia de comandă. Alte opțiuni: `--form D300` și `--version D300_27` forțează declarația și versiunea, `--certificate` alege certificatul de pe card.
 
 Exemplu de cron, în fiecare oră:
 
