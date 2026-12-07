@@ -22,7 +22,7 @@ public final class UserData {
     private UserData() {
     }
 
-    static File dir() {
+    public static File dir() {
         String os = System.getProperty("os.name", "").toLowerCase();
         String home = System.getProperty("user.home");
         if (os.contains("win") && System.getenv("LOCALAPPDATA") != null) return new File(System.getenv("LOCALAPPDATA"), "DUKIntegrator");

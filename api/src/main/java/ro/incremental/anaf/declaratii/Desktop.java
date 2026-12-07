@@ -16,6 +16,7 @@ import java.awt.Toolkit;
 import java.awt.TrayIcon;
 import java.awt.datatransfer.StringSelection;
 import java.awt.image.BufferedImage;
+import java.io.File;
 import java.net.BindException;
 import java.net.URI;
 
@@ -69,12 +70,115 @@ public final class Desktop {
             }
         }));
         menu.add(item("Conectare asistent AI (MCP)…", () -> showMcp(base)));
+        TrayIcon icon = new TrayIcon(icon(), "DUKIntegrator" + (serving ? " — serviciu pe " + base : ""), menu);
+        if (serving) {   // a second copy of the app leaves the watched folder to the first one
+            menu.addSeparator();
+            menu.add(watchedFolderMenu(icon));
+        }
         menu.addSeparator();
         menu.add(item("Ieșire", () -> System.exit(0)));
-        TrayIcon icon = new TrayIcon(icon(), "DUKIntegrator" + (serving ? " — serviciu pe " + base : ""), menu);
         icon.setImageAutoSize(true);
         icon.addActionListener(e -> general.Main.openWindow());   // double-click (Windows, Linux)
         SystemTray.getSystemTray().add(icon);
+    }
+
+    /**
+     * The watched folder (FolderWatcher): choose it, turn it on, sign automatically with a card. Declarations dropped
+     * there (and in its subfolders) become PDFs, or .err.txt files, without opening anything.
+     */
+    private static java.awt.Menu watchedFolderMenu(TrayIcon icon) {
+        FolderWatcher watcher = new FolderWatcher(msg -> icon.displayMessage("DUKIntegrator: folder monitorizat", msg, TrayIcon.MessageType.INFO));
+        java.awt.Menu m = new java.awt.Menu("Folder monitorizat");
+        MenuItem status = new MenuItem();
+        status.setEnabled(false);
+        java.awt.CheckboxMenuItem on = new java.awt.CheckboxMenuItem("Activ", watcher.active());
+        MenuItem signItem = new MenuItem();
+        Runnable refresh = () -> {
+            File f = watcher.folder();
+            status.setLabel(f == null ? "(niciun folder ales)" : f.getAbsolutePath());
+            on.setState(watcher.active());
+            signItem.setLabel(watcher.signing() ? "Semnare automată: cardul " + watcher.card() + " (oprește)" : "Semnare automată…");
+        };
+        on.addItemListener(e -> {
+            if (watcher.folder() == null && !chooseFolder(watcher)) {
+                on.setState(false);
+                return;
+            }
+            watcher.setActive(on.getState());
+            refresh.run();
+        });
+        m.add(status);
+        m.add(on);
+        m.add(item("Alege folderul…", () -> {
+            if (chooseFolder(watcher)) {
+                watcher.stop();
+                watcher.start();
+            }
+            refresh.run();
+        }));
+        m.add(item("Deschide folderul", () -> {
+            try {
+                if (watcher.folder() != null) java.awt.Desktop.getDesktop().open(watcher.folder());
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(null, e.getMessage());
+            }
+        }));
+        signItem.addActionListener(e -> {
+            if (watcher.signing()) watcher.stopSigning();
+            else askSigning(watcher);
+            refresh.run();
+        });
+        m.add(signItem);
+        m.add(item("Cum funcționează…", () -> JOptionPane.showMessageDialog(null, """
+                Puneti in folder (sau intr-un subfolder) declaratia XML si, daca trebuie atasat ceva (contractul la C168),
+                o arhiva ZIP cu acelasi nume: test1_168.xml si test1_168.zip.
+
+                Langa ea apar, in cateva secunde:
+                  test1_168.pdf (test1_168-semnat.pdf cu semnarea automata) si test1_168.ok.txt, sau
+                  test1_168.err.txt cu motivul, daca declaratia are erori sau semnarea nu a mers.
+
+                Fisierul .ok.txt sau .err.txt arata ca declaratia a fost prelucrata.
+                Stergeti-l si declaratia este prelucrata din nou.
+                PIN-ul pentru semnarea automata ramane doar in memorie, pana la iesirea din aplicatie.""",
+                "Folder monitorizat", JOptionPane.INFORMATION_MESSAGE)));
+        refresh.run();
+        watcher.start();
+        return m;
+    }
+
+    private static boolean chooseFolder(FolderWatcher watcher) {
+        javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(watcher.folder() != null ? watcher.folder()
+                : new File(System.getProperty("user.home"), "Documents"));
+        chooser.setDialogTitle("Folderul monitorizat");
+        chooser.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
+        if (chooser.showOpenDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) return false;
+        watcher.setFolder(chooser.getSelectedFile());
+        return true;
+    }
+
+    private static void askSigning(FolderWatcher watcher) {
+        File dir = SignWebService.configDir();
+        String[] cards = dir == null ? new String[0] : dir.list((d, n) -> n.toLowerCase(java.util.Locale.ROOT).endsWith(".cfg"));
+        if (cards == null || cards.length == 0) {
+            JOptionPane.showMessageDialog(null, "Nu gasesc fisierele .cfg ale cardurilor in " + dir);
+            return;
+        }
+        java.util.Arrays.sort(cards);
+        javax.swing.JComboBox<String> card = new javax.swing.JComboBox<>(java.util.Arrays.stream(cards).map(c -> c.replaceAll("(?i)\\.cfg$", "")).toArray(String[]::new));
+        if (watcher.card() != null) card.setSelectedItem(watcher.card());
+        javax.swing.JPasswordField pin = new javax.swing.JPasswordField(12);
+        javax.swing.JTextField certificate = new javax.swing.JTextField(watcher.certificate() == null ? "" : watcher.certificate(), 20);
+        javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.GridLayout(0, 1, 4, 4));
+        p.add(new javax.swing.JLabel("Cardul (fisierul .cfg din " + dir.getName() + "):"));
+        p.add(card);
+        p.add(new javax.swing.JLabel("PIN (ramane doar in memorie):"));
+        p.add(pin);
+        p.add(new javax.swing.JLabel("Certificatul, daca pe card sunt mai multe (optional):"));
+        p.add(certificate);
+        if (JOptionPane.showConfirmDialog(null, p, "Semnare automata", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+        String code = new String(pin.getPassword());
+        if (code.isEmpty()) return;
+        watcher.setSigning((String) card.getSelectedItem(), certificate.getText().trim(), code);
     }
 
     private static MenuItem item(String label, Runnable action) {

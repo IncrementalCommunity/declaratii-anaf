@@ -156,6 +156,16 @@ public final class Batch {
 
     private static String one(Path in, String form, String version, String token, String pin, String certificate,
                               boolean validateOnly, Path pdf, Path err, Path wrn, Path okFile) throws Exception {
+        return one(in, form, version, token, pin, certificate, validateOnly, pdf, err, wrn, okFile, false);
+    }
+
+    /**
+     * One declaration: name.pdf (or the signed one), name.wrn.txt with warnings, or name.err.txt; with statusFile also
+     * name.ok.txt when the PDF was written (the watched folder's "done" marker). "ok", "warned", "refused" or "card"
+     * (signing failed: the PIN or the card).
+     */
+    static String one(Path in, String form, String version, String token, String pin, String certificate,
+                      boolean validateOnly, Path pdf, Path err, Path wrn, Path okFile, boolean statusFile) throws Exception {
         String xml;
         try (InputStream s = Uploads.xml(new ByteArrayInputStream(Files.readAllBytes(in)))) {
             xml = new String(s.readAllBytes(), StandardCharsets.UTF_8);
@@ -194,6 +204,11 @@ public final class Batch {
                 bytes = r.pdf();
             }
             Files.write(pdf, bytes);
+            if (statusFile) {
+                Files.writeString(okFile, "Fisier: " + in + "\nPDF: " + pdf.getFileName() + (token != null ? " (semnat cu cardul " + token + ")" : " (nesemnat)")
+                        + "\nCod: " + r.resultCode + "\n" + about + "\n" + r.message + (r.message.endsWith("\n") ? "" : "\n")
+                        + "\nStergeti acest fisier ca declaratia sa fie prelucrata din nou.\n", StandardCharsets.UTF_8);
+            }
             return r.resultCode > 0 ? "warned" : "ok";
         } finally {
             r.cleanup();

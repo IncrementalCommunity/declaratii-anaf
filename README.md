@@ -18,6 +18,21 @@ Interfața grafică DUKIntegrator, cu Java inclus, pentru orice sistem (ultima v
 
 Aplicațiile nu sunt semnate: la prima pornire macOS și Windows cer o confirmare ([detalii](#descărcare)). Serviciul și modul batch sunt în [Releases](https://github.com/IncrementalCommunity/declaratii-anaf/releases).
 
+## Folder monitorizat (aplicația din tray)
+
+Din tray › „Folder monitorizat” se alege un folder și se pornește monitorizarea. Aplicația se uită la câteva secunde prin folder și prin toate subfolderele lui și prelucrează fiecare declarație nouă, ca modul batch:
+
+| Puneți în folder | Apare lângă ea |
+| --- | --- |
+| `test1_168.xml` și, dacă trebuie atașat ceva, `test1_168.zip` | `test1_168.pdf` (cu ZIP-ul atașat) și `test1_168.ok.txt` cu raportul validatorului |
+| cu semnarea automată pornită | `test1_168-semnat.pdf` și `test1_168.ok.txt` |
+| o declarație cu erori, sau semnarea nu merge | `test1_168.err.txt` cu motivul |
+
+- **Ce e făcut nu se reface:** `nume.ok.txt` sau `nume.err.txt` arată că declarația a fost prelucrată. Ștergeți-l și declarația e prelucrată din nou (de exemplu după ce ați corectat XML-ul sau ați conectat cardul).
+- **Fișierele copiate** sunt luate abia după ce nu se mai schimbă câteva secunde, ca o copiere în curs să nu fie citită pe jumătate.
+- **Semnarea automată:** din același meniu se alege cardul (fișierul `.cfg`) și se dă PIN-ul. PIN-ul rămâne doar în memorie, până la ieșirea din aplicație, sau vine din `ANAF_PIN`/`ANAF_PIN_FILE`. Dacă semnarea eșuează (PIN greșit, card lipsă), declarația primește `.err.txt`, semnarea automată se oprește ca PIN-ul să nu blocheze cardul, iar următoarele declarații primesc PDF nesemnat până când semnarea e pornită din nou.
+- Folderul, starea și cardul se țin minte în `monitorizare.properties`, în folderul DUKIntegrator al utilizatorului.
+
 ## Asistent AI pentru C168 și D212 (MCP)
 
 Aplicația DUKIntegrator descărcată (`.dmg`, `.exe`, `.msi`, `.deb`) rulează și serviciul în fundal (fereastra DUKIntegrator și serviciul folosesc același cache pentru validatoarele aduse, deci nimic nu se descarcă de două ori), cu o iconiță în tray (bara de meniu pe macOS): fereastra se poate închide, iar din tray se redeschide, se deschide pagina web sau folderul cu PDF-uri. Prin același serviciu se poate conecta un asistent AI, prin [MCP](https://modelcontextprotocol.io) (Model Context Protocol), care completează declarația punând întrebări:
