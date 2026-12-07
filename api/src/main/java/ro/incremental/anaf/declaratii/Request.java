@@ -104,6 +104,15 @@ public final class Request {
         }
     }
 
+    /** Every file sent under a multipart field name (a field repeated for several files), in order. */
+    public java.util.List<Multipart.Part> files(String name) throws IOException {
+        java.util.List<Multipart.Part> out = new java.util.ArrayList<>();
+        for (Map.Entry<String, Multipart.Part> e : parts().entrySet()) {
+            if ((e.getKey().equals(name) || e.getKey().startsWith(name + "#")) && e.getValue().bytes().length > 0) out.add(e.getValue());
+        }
+        return out;
+    }
+
     /** A multipart text field, or null. */
     public String field(String name) throws IOException {
         Multipart.Part p = parts().get(name);

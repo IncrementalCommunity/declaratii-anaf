@@ -59,6 +59,7 @@ public final class Desktop {
         String base = "http://127.0.0.1:" + port;
         PopupMenu menu = new PopupMenu();
         menu.add(item("Deschide DUKIntegrator", general.Main::openWindow));
+        menu.add(item("Formulare C168 și D212", () -> browse(base + "/formular")));
         menu.add(item("Pagina web (validare, PDF)", () -> browse(base + "/")));
         menu.add(item("Folderul cu PDF-urile create de asistent", () -> {
             try {

@@ -72,6 +72,8 @@ curl -F file=@api/examples/D212.xml http://localhost:8080/forms/pdf -o d212.pdf
 
 PDF-urile rezultate se încarcă așa cum sunt în SPV, la depunerea de declarații.
 
+Fără curl și fără asistent AI: pagina **`/formular`** a serviciului (în aplicație, din tray › „Formulare C168 și D212”) are formulare pentru cele două cazuri. Se completează datele, se atașează contractul la C168, iar pagina dă PDF-ul validat. Sunt formularele proiectului, nu o copie a formularului web ANAF; produc același XML și același PDF, cu același cod ca uneltele MCP (`POST /formular/c168` și `/formular/d212`, cu datele în câmpul `data` și contractul în câmpurile `contract`).
+
 Sumele sunt doar un exemplu, nu un sfat fiscal; regulile și pragurile se schimbă de la an la an. Testele `NaturalPersonsTest` verifică exemplele cu validatoarele ANAF curente.
 
 ![Cum circulă o declarație: de la ce publică ANAF, prin mirror și packaging, până la serviciu și înapoi la cine a trimis-o](docs/flow.svg)

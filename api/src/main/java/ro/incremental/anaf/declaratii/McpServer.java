@@ -536,12 +536,23 @@ final class McpServer {
 
     // ---------------------------------------------------------------- C168
 
+    /** A declaration built from answers: its XML, the PDF's name, what to check, and how the sums were worked out. */
+    record Built(String xml, String fileName, List<String> warnings, String notes) {
+    }
+
     private static String createC168(JsonObject a) throws IOException {
+        List<String> files = strings(a.get("contract_files"));
+        if (files.isEmpty()) throw new IllegalArgumentException("Lipseste contractul scanat ('contract_files'): ANAF cere contractul atasat la C168");
+        Built b = c168(a);
+        String done = makePdf(b.xml(), "C168", files, b.fileName());
+        return b.warnings().isEmpty() ? done : done + "\n\nDe verificat:\n- " + String.join("\n- ", b.warnings());
+    }
+
+    /** C168 from answers (the same fields as the create_c168 tool, without the files). */
+    static Built c168(JsonObject a) {
         JsonObject landlord = object(a, "landlord");
         JsonObject contract = object(a, "contract");
         List<JsonObject> tenants = objects(a.get("tenants"), "tenants");
-        List<String> files = strings(a.get("contract_files"));
-        if (files.isEmpty()) throw new IllegalArgumentException("Lipseste contractul scanat ('contract_files'): ANAF cere contractul atasat la C168");
 
         String last = up(need(landlord, "last_name")), first = up(need(landlord, "first_name"));
         String cnp = cnp(need(landlord, "cnp"));
@@ -581,9 +592,7 @@ final class McpServer {
                 .append(addressAttrs(la, "_P", true, warnings, "proprietar"))
                 .append("/>\n");
         x.append("  </contract>\n</c168>\n");
-
-        String done = makePdf(x.toString(), "C168", files, "C168_" + last + "_" + RO_DATE.format(signed).replace('.', '-') + ".pdf");
-        return warnings.isEmpty() ? done : done + "\n\nDe verificat:\n- " + String.join("\n- ", warnings);
+        return new Built(x.toString(), "C168_" + last + "_" + RO_DATE.format(signed).replace('.', '-') + ".pdf", warnings, "");
     }
 
     /** judet, localit, strada, nr (+ codes, details, postal code) with the suffix of the section. */
@@ -620,6 +629,12 @@ final class McpServer {
     }
 
     private static String createD212Rent(JsonObject a) throws IOException {
+        Built b = d212Rent(a);
+        return makePdf(b.xml(), "D212", List.of(), b.fileName()) + b.notes();
+    }
+
+    /** D212 for rent from answers (the same fields as the create_d212_rent tool). */
+    static Built d212Rent(JsonObject a) {
         int year = Integer.parseInt(integer(need(a, "year"), "year"));
         if (year < 2025) throw new IllegalArgumentException("Unealta acopera veniturile din 2025 incolo (formularul curent); pentru ani anteriori folositi create_pdf cu XML-ul complet");
         String last = up(need(a, "last_name")), first = up(need(a, "first_name"));
@@ -652,7 +667,7 @@ final class McpServer {
         long threshold = 6 * minimumWage(year);
         if (totalNet >= threshold) {
             throw new IllegalArgumentException(String.format("Venitul net din chirii (%,d lei) atinge pragul de 6 salarii minime (%,d lei) pentru %d: se datoreaza si CASS, "
-                    + "pe care aceasta unealta nu il completeaza. Folositi get_structure/create_pdf cu XML-ul complet sau PDF-ul inteligent ANAF.", totalNet, threshold, year));
+                    + "pe care aceasta unealta nu il completeaza. Pentru declaratia completa folositi PDF-ul inteligent ANAF (sau, cu un asistent AI, create_pdf).", totalNet, threshold, year));
         }
         int digitSum = 0;
         for (char c : cnp.toCharArray()) digitSum += c - '0';
@@ -672,9 +687,8 @@ final class McpServer {
                 .append(attr("impozit_venit_plus", String.valueOf(totalTax))).append(attr("impozit_venit_minus", "0"))
                 .append(attr("dif_de_plata", String.valueOf(totalTax))).append(attr("dif_de_restituit", "0")).append("/>\n");
         x.append(caps).append("</d212>\n");
-        String done = makePdf(x.toString(), "D212", List.of(), "D212_" + year + "_" + last + ".pdf");
-        return done + String.format("%n%nCalcul:%n%sImpozit de plata: %,d lei. Venitul net total (%,d lei) este sub pragul CASS de 6 salarii minime (%,d lei).%n"
-                + "Termen: 25 mai %d. Verificati sumele inainte de depunere; acesta nu este un sfat fiscal.", calc, totalTax, totalNet, threshold, year + 1);
+        return new Built(x.toString(), "D212_" + year + "_" + last + ".pdf", List.of(), String.format("%n%nCalcul:%n%sImpozit de plata: %,d lei. Venitul net total (%,d lei) este sub pragul CASS de 6 salarii minime (%,d lei).%n"
+                + "Termen: 25 mai %d. Verificati sumele inainte de depunere; acesta nu este un sfat fiscal.", calc, totalTax, totalNet, threshold, year + 1));
     }
 
     // ---------------------------------------------------------------- helpers

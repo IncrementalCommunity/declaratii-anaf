@@ -55,7 +55,12 @@ final class Multipart {
                     type = h.substring(h.indexOf(':') + 1).trim();
                 }
             }
-            if (name != null) parts.putIfAbsent(name, new Part(name, fileName, type, Arrays.copyOfRange(body, start, next)));
+            if (name != null) {
+                // a repeated field (several files under one name) is kept as name#2, name#3...
+                String key = name;
+                for (int n = 2; parts.containsKey(key); n++) key = name + "#" + n;
+                parts.put(key, new Part(name, fileName, type, Arrays.copyOfRange(body, start, next)));
+            }
             pos = next + 2;
         }
         return parts;

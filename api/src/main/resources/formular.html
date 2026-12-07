@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formulare pentru persoane fizice: C168 și D212</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #888; --ok: #2e7d32; --warn: #b26a00; --err: #c62828; --accent: #1565c0; }
+  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 980px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
+  h3 { font-size: .95rem; margin: 1rem 0 .5rem; }
+  p.lead { color: var(--muted); margin: 0 0 1.25rem; }
+  section { border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; margin: 0 0 1rem; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem .8rem; margin: 0 0 .8rem; }
+  legend { color: var(--muted); font-size: .85rem; padding: 0 .3rem; }
+  .grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; }
+  label { display: grid; gap: .2rem; font-size: .82rem; color: var(--muted); }
+  input, select, button { font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  input:invalid { border-color: var(--warn); }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tabs { display: flex; gap: .25rem; margin: 0 0 1rem; }
+  .tabs button.on { border-color: var(--accent); color: var(--accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; align-items: center; }
+  .result { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; display: none; }
+  pre { white-space: pre-wrap; word-break: break-word; margin: .5rem 0 0; font-size: .85rem; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+  .muted { color: var(--muted); font-size: .85rem; }
+  a { color: var(--accent); }
+  .tenant { position: relative; }
+  .remove { position: absolute; top: .3rem; right: .4rem; padding: .1rem .5rem; font-size: .8rem; }
+</style>
+</head>
+<body>
+<h1>Formulare pentru persoane fizice</h1>
+<p class="lead">Completați datele, iar DUKIntegrator creează XML-ul, îl verifică cu validatorul ANAF și vă dă PDF-ul de încărcat în
+  Spațiul Privat Virtual (SPV), fără semnătură electronică. Formulare neoficiale ale proiectului
+  <a href="/">DUKIntegrator web</a>; datele rămân pe acest calculator. Nu este un sfat fiscal: verificați datele înainte de depunere.</p>
+
+<div class="tabs">
+  <button type="button" id="tab-c168" class="on">C168: înregistrarea contractului de închiriere</button>
+  <button type="button" id="tab-d212">D212: declarația unică pentru chirii</button>
+</div>
+
+<section id="c168">
+  <h2>C168: cerere de înregistrare a contractului de închiriere</h2>
+  <p class="muted">Proprietarul înregistrează contractul la ANAF în 30 de zile de la semnare (și orice modificare sau încetare). La cerere se atașează contractul scanat.</p>
+  <form id="f168">
+    <fieldset><legend>Proprietarul (dumneavoastră)</legend>
+      <div class="grid">
+        <label>Nume <input name="last_name" required></label>
+        <label>Prenume <input name="first_name" required></label>
+        <label>CNP <input name="cnp" required pattern="\d{13}" inputmode="numeric"></label>
+        <label>Telefon <input name="phone" inputmode="tel"></label>
+        <label>E-mail <input name="email" type="email"></label>
+      </div>
+      <h3>Domiciliul</h3>
+      <div class="grid addr" data-prefix="landlord"></div>
+    </fieldset>
+    <fieldset><legend>Contractul</legend>
+      <div class="grid">
+        <label>Număr <input name="number" required></label>
+        <label>Data semnării <input name="date" type="date" required></label>
+        <label>Închiriat de la <input name="start" type="date" required></label>
+        <label>Până la <input name="end" type="date"></label>
+        <label>Chiria lunară <input name="monthly_rent" type="number" min="1" required></label>
+        <label>Moneda <select name="currency"><option>RON</option><option>EUR</option><option>USD</option></select></label>
+      </div>
+      <h3>Locuința închiriată</h3>
+      <div class="grid addr" data-prefix="property"></div>
+      <h3>Contractul scanat</h3>
+      <label>PDF sau imagini (se pun într-o arhivă ZIP atașată la PDF) <input type="file" id="contract" multiple required accept=".pdf,.jpg,.jpeg,.png,.zip"></label>
+    </fieldset>
+    <fieldset><legend>Chiriașii</legend>
+      <div id="tenants"></div>
+      <button type="button" id="add-tenant">+ Încă un chiriaș</button>
+    </fieldset>
+    <div class="actions">
+      <button class="primary" type="submit">Creează PDF-ul C168</button>
+      <span class="muted">Codurile SIRUTA ale localității și străzii sunt opționale; dacă lipsesc se completează cu 0 și se verifică în PDF-ul inteligent ANAF.</span>
+    </div>
+  </form>
+  <div class="result" id="r168"></div>
+</section>
+
+<section id="d212" hidden>
+  <h2>D212: declarația unică pentru veniturile din chirii</h2>
+  <p class="muted">Pentru chiria încasată de la persoane fizice într-un an: venit net = venit brut − 20% cheltuieli forfetare, impozit 10%.
+    Se depune până la 25 mai a anului următor. Dacă venitul net din chirii atinge 6 salarii minime, se datorează și CASS, pe care acest formular nu îl completează.</p>
+  <form id="f212">
+    <fieldset><legend>Dumneavoastră</legend>
+      <div class="grid">
+        <label>Anul veniturilor <input name="year" type="number" min="2025" required></label>
+        <label>Nume <input name="last_name" required></label>
+        <label>Prenume <input name="first_name" required></label>
+        <label>CNP <input name="cnp" required pattern="\d{13}" inputmode="numeric"></label>
+        <label style="grid-column: 1 / -1">Domiciliul, pe un rând <input name="address" required></label>
+        <label>Telefon <input name="phone" inputmode="tel"></label>
+        <label>E-mail <input name="email" type="email"></label>
+      </div>
+    </fieldset>
+    <fieldset><legend>Locuințele închiriate</legend>
+      <div id="rentals"></div>
+      <button type="button" id="add-rental">+ Încă un contract</button>
+    </fieldset>
+    <div class="actions"><button class="primary" type="submit">Creează PDF-ul D212</button></div>
+  </form>
+  <div class="result" id="r212"></div>
+</section>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // ANAF's county codes (the same as in the CNP)
+  const COUNTIES = [[1,"Alba"],[2,"Arad"],[3,"Argeș"],[4,"Bacău"],[5,"Bihor"],[6,"Bistrița-Năsăud"],[7,"Botoșani"],[8,"Brașov"],[9,"Brăila"],
+    [41,"București Sector 1"],[42,"București Sector 2"],[43,"București Sector 3"],[44,"București Sector 4"],[45,"București Sector 5"],[46,"București Sector 6"],
+    [10,"Buzău"],[11,"Caraș-Severin"],[51,"Călărași"],[12,"Cluj"],[13,"Constanța"],[14,"Covasna"],[15,"Dâmbovița"],[16,"Dolj"],[17,"Galați"],[52,"Giurgiu"],
+    [18,"Gorj"],[19,"Harghita"],[20,"Hunedoara"],[21,"Ialomița"],[22,"Iași"],[23,"Ilfov"],[24,"Maramureș"],[25,"Mehedinți"],[26,"Mureș"],[27,"Neamț"],
+    [28,"Olt"],[29,"Prahova"],[30,"Satu Mare"],[31,"Sălaj"],[32,"Sibiu"],[33,"Suceava"],[34,"Teleorman"],[35,"Timiș"],[36,"Tulcea"],[37,"Vaslui"],
+    [38,"Vâlcea"],[39,"Vrancea"]];
+  const countySelect = (name) => '<label>Județul <select name="' + name + '_county_code" required><option value=""></option>' +
+    COUNTIES.map(([c, n]) => '<option value="' + c + '">' + esc(n) + '</option>').join("") + '</select></label>';
+  const addressFields = (p) => countySelect(p) +
+    '<label>Localitatea <input name="' + p + '_locality" required></label>' +
+    '<label>Strada <input name="' + p + '_street" required></label>' +
+    '<label>Numărul <input name="' + p + '_number" required></label>' +
+    '<label>Bloc, scară, ap. <input name="' + p + '_details"></label>' +
+    '<label>Cod poștal <input name="' + p + '_postal_code" inputmode="numeric"></label>' +
+    '<label>Cod SIRUTA localitate <input name="' + p + '_locality_code" inputmode="numeric"></label>' +
+    '<label>Cod stradă (ANAF) <input name="' + p + '_street_code" inputmode="numeric"></label>';
+  document.querySelectorAll(".addr").forEach((d) => { d.innerHTML = addressFields(d.dataset.prefix); });
+
+  let tenantCount = 0, rentalCount = 0;
+  function addTenant() {
+    const i = tenantCount++;
+    const div = document.createElement("fieldset");
+    div.className = "tenant";
+    div.innerHTML = '<legend>Chiriaș</legend>' + (i ? '<button type="button" class="remove">șterge</button>' : '') +
+      '<div class="grid"><label>Numele și prenumele (sau firma) <input name="t' + i + '_name" required></label>' +
+      '<label>CNP sau CIF <input name="t' + i + '_cnp_or_cif" inputmode="numeric"></label></div>' +
+      '<div class="grid" style="margin-top:.5rem">' + addressFields("t" + i) + '</div>';
+    div.dataset.index = i;
+    const rm = div.querySelector(".remove");
+    if (rm) rm.onclick = () => div.remove();
+    $("tenants").appendChild(div);
+  }
+  function addRental() {
+    const i = rentalCount++;
+    const div = document.createElement("fieldset");
+    div.className = "tenant";
+    div.innerHTML = '<legend>Contract</legend>' + (i ? '<button type="button" class="remove">șterge</button>' : '') +
+      '<div class="grid"><label style="grid-column: 1 / -1">Adresa locuinței <input name="r' + i + '_property_address" required></label>' +
+      '<label>Chiria lunară (lei) <input name="r' + i + '_monthly_rent" type="number" min="1" required></label>' +
+      '<label>Luni încasate în an <input name="r' + i + '_months" type="number" min="1" max="12" required value="12"></label>' +
+      '<label>De la (opțional) <input name="r' + i + '_start" type="date"></label>' +
+      '<label>Până la (opțional) <input name="r' + i + '_end" type="date"></label></div>';
+    div.dataset.index = i;
+    const rm = div.querySelector(".remove");
+    if (rm) rm.onclick = () => div.remove();
+    $("rentals").appendChild(div);
+  }
+  $("add-tenant").onclick = addTenant;
+  $("add-rental").onclick = addRental;
+  addTenant();
+  addRental();
+  document.querySelector('#f212 [name=year]').value = new Date().getFullYear() - 1;
+
+  for (const t of ["c168", "d212"]) {
+    $("tab-" + t).onclick = () => {
+      for (const u of ["c168", "d212"]) { $(u).hidden = u !== t; $("tab-" + u).classList.toggle("on", u === t); }
+    };
+  }
+
+  const roDate = (v) => v ? v.split("-").reverse().join(".") : "";
+  function address(form, p) {
+    const g = (k) => (form.elements[p + "_" + k] || {}).value || "";
+    const a = { county_code: Number(g("county_code")), locality: g("locality"), street: g("street"), number: g("number") };
+    for (const k of ["details", "postal_code", "locality_code", "street_code"]) if (g(k)) a[k] = k.endsWith("_code") && k !== "postal_code" ? Number(g(k)) : g(k);
+    return a;
+  }
+
+  function send(url, data, files, out) {
+    const fd = new FormData();
+    fd.append("data", JSON.stringify(data));
+    for (const f of files) fd.append("contract", f, f.name);
+    const headers = {};
+    const token = sessionStorage.getItem("anafToken");
+    if (token) headers.Authorization = "Bearer " + token;
+    out.style.display = "block";
+    out.innerHTML = '<span class="muted">Se creează și se validează…</span>';
+    fetch(url, { method: "POST", body: fd, headers }).then(async (r) => {
+      if (r.ok && (r.headers.get("Content-Type") || "").startsWith("application/pdf")) {
+        const blob = await r.blob();
+        const name = ((r.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "declaratie.pdf";
+        const link = URL.createObjectURL(blob);
+        const notes = r.headers.get("X-Notes") ? decodeURIComponent(r.headers.get("X-Notes").replace(/\+/g, " ")) : "";
+        out.innerHTML = '<p class="ok"><b>PDF creat și validat fără erori.</b> <a href="' + link + '" download="' + esc(name) + '">Descarcă ' + esc(name) + '</a></p>' +
+          '<p class="muted">Încărcați PDF-ul așa cum este în SPV (Spațiul Privat Virtual), la depunerea declarațiilor.</p>' +
+          (notes ? '<pre>' + esc(notes) + '</pre>' : '');
+        const a = document.createElement("a"); a.href = link; a.download = name; a.click();
+      } else {
+        const j = await r.json().catch(() => ({ message: "Răspuns neașteptat (" + r.status + ")" }));
+        out.innerHTML = '<p class="err"><b>Nu s-a putut crea PDF-ul.</b></p><pre>' + esc(j.message) + '</pre>';
+      }
+    }).catch((e) => { out.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+  }
+
+  $("f168").onsubmit = (ev) => {
+    ev.preventDefault();
+    const f = ev.target;
+    const v = (n) => f.elements[n].value;
+    const tenants = [...document.querySelectorAll("#tenants .tenant")].map((d) => {
+      const i = d.dataset.index;
+      const t = { name: v("t" + i + "_name"), address: address(f, "t" + i) };
+      if (v("t" + i + "_cnp_or_cif")) t.cnp_or_cif = v("t" + i + "_cnp_or_cif");
+      return t;
+    });
+    const data = {
+      landlord: { last_name: v("last_name"), first_name: v("first_name"), cnp: v("cnp"), phone: v("phone"), email: v("email"), address: address(f, "landlord") },
+      contract: { number: v("number"), date: roDate(v("date")), start: roDate(v("start")), end: roDate(v("end")),
+        monthly_rent: Number(v("monthly_rent")), currency: v("currency"), property_address: address(f, "property") },
+      tenants
+    };
+    send("formular/c168", data, $("contract").files, $("r168"));
+  };
+
+  $("f212").onsubmit = (ev) => {
+    ev.preventDefault();
+    const f = ev.target;
+    const v = (n) => f.elements[n].value;
+    const rentals = [...document.querySelectorAll("#rentals .tenant")].map((d) => {
+      const i = d.dataset.index;
+      const r = { property_address: v("r" + i + "_property_address"), monthly_rent: Number(v("r" + i + "_monthly_rent")), months: Number(v("r" + i + "_months")) };
+      if (v("r" + i + "_start")) r.start = roDate(v("r" + i + "_start"));
+      if (v("r" + i + "_end")) r.end = roDate(v("r" + i + "_end"));
+      return r;
+    });
+    const data = { year: Number(v("year")), last_name: v("last_name"), first_name: v("first_name"), cnp: v("cnp"),
+      address: v("address"), phone: v("phone"), email: v("email"), rentals };
+    send("formular/d212", data, [], $("r212"));
+  };
+})();
+</script>
+</body>
+</html>
