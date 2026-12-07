@@ -187,7 +187,7 @@
     });
     api("health").then((r) => r.ok ? r.json() : null).then((h) => {
       if (h) $("health").textContent = h.forms + " declarații, " + h.versions + " versiuni de validator, " + h.files +
-        " fișiere în oglinda static.anaf.ro; ultima sincronizare " + h.synced + ".";
+        " fișiere în mirror-ul static.anaf.ro; ultima sincronizare " + h.synced + ".";
     });
     api("sign/tokens").then((r) => r.ok ? r.json() : null).then((t) => {
       const sel = $("token");

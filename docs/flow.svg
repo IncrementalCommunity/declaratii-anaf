@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 624" width="1000" height="624" role="img" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
   <title>declaratii-anaf: de la static.anaf.ro la PDF</title>
-  <desc>ANAF publică manifeste, foldere numerotate cu validatoare și pagini cu PDF-uri inteligente, anexe și scheme XSD. Sincronizarea le oglindește în lib/ cu catalog.xml, build-ul le împachetează (jar-uri comune modificate, imagini Docker), iar serviciul încarcă fiecare versiune separat și validează în memorie declarațiile trimise din aplicații, pagina web, curl sau în modul batch, întorcând PDF-ul.</desc>
+  <desc>ANAF publică manifeste, foldere numerotate cu validatoare și pagini cu PDF-uri inteligente, anexe și scheme XSD. Sincronizarea face mirror în lib/ cu catalog.xml, build-ul face packaging (jar-uri comune modificate, imagini Docker), iar serviciul încarcă fiecare versiune separat și validează în memorie declarațiile trimise din aplicații, pagina web, curl sau în modul batch, întorcând PDF-ul.</desc>
   <style>
     .bg { fill: #ffffff; stroke: #d0d7de; }
     .col { fill: #f6f8fa; stroke: #d0d7de; }
@@ -49,7 +49,7 @@
   <!-- column headings -->
   <text class="h" x="40" y="44">1. ANAF publică</text>
   <text class="k" x="40" y="62">static.anaf.ro</text>
-  <text class="h" x="270" y="44">2. Oglinda (lib/)</text>
+  <text class="h" x="270" y="44">2. Mirror (lib/)</text>
   <text class="k" x="270" y="62">./gradlew updateFromANAF</text>
   <text class="h" x="500" y="44">3. Împachetare</text>
   <text class="k" x="500" y="62">build + imagini Docker</text>
@@ -116,7 +116,7 @@
   </g>
   <g>
     <rect class="pack" x="500" y="172" width="180" height="70" rx="8"/>
-    <text class="t" x="512" y="194">Imaginea oglinzii</text>
+    <text class="t" x="512" y="194">Imaginea mirror</text>
     <text class="s" x="512" y="212">un strat nou pe săptămână</text>
     <text class="s" x="512" y="228">doar fișierele schimbate</text>
   </g>
@@ -124,10 +124,10 @@
     <rect class="pack" x="500" y="254" width="180" height="86" rx="8"/>
     <text class="t" x="512" y="276">Imaginea serviciului</text>
     <text class="s" x="512" y="294">runtime jlink de 54 MB</text>
-    <text class="s" x="512" y="310">+ oglinda + serviciul</text>
+    <text class="s" x="512" y="310">+ mirror + serviciul</text>
     <text class="s" x="512" y="326">publicată pe ghcr.io</text>
   </g>
-  <text class="s" x="500" y="366">Oglinda din lib/ rămâne identică</text>
+  <text class="s" x="500" y="366">Mirror-ul din lib/ rămâne identic</text>
   <text class="s" x="500" y="382">cu ANAF; copiile modificate sunt</text>
   <text class="s" x="500" y="398">doar rezultat de build.</text>
 

@@ -100,7 +100,7 @@ public class FormsWebService {
      */
     public Response mirror(String path, String base) throws java.io.IOException {
         File f = FormRegistry.get().file(path);
-        if (f == null) return error(404, "Nu exista in oglinda ANAF: " + path);
+        if (f == null) return error(404, "Nu exista in mirror-ul ANAF: " + path);
         String name = f.getName().toLowerCase(Locale.ROOT);
         String type = URLConnection.guessContentTypeFromName(f.getName());
         if (name.endsWith(".xsd")) type = "application/xml";
@@ -123,7 +123,7 @@ public class FormsWebService {
 
     public Response file(String path) {
         File f = FormRegistry.get().file(path);
-        if (f == null) return error(404, "Fisierul nu este in oglinda ANAF: " + path);
+        if (f == null) return error(404, "Fisierul nu este in mirror-ul ANAF: " + path);
         String type = URLConnection.guessContentTypeFromName(f.getName());
         if (f.getName().toLowerCase(Locale.ROOT).endsWith(".xsd")) type = "application/xml";
         if (type == null) type = MediaType.APPLICATION_OCTET_STREAM;
@@ -162,7 +162,7 @@ public class FormsWebService {
                     return pdfResponse(pdf, p, p.chosen.version.form.toLowerCase(Locale.ROOT) + ".pdf");
                 }
                 if (wantPdf && p.chosen.version.pdfJar == null && r.resultCode >= 0) {
-                    p.out.put("message", r.message + "Versiunea " + p.chosen.version.id + " nu are generator PDF in oglinda");
+                    p.out.put("message", r.message + "Versiunea " + p.chosen.version.id + " nu are generator PDF in mirror");
                 }
                 return json(wantPdf ? 422 : 200, p.out);
             } finally {
@@ -253,7 +253,7 @@ public class FormsWebService {
             candidates = java.util.Collections.singletonList(v);
         }
         if (wantPdf && !auto && candidates.get(0).pdfJar == null) {
-            p.error = error(404, "Versiunea " + candidates.get(0).id + " nu are generator PDF in oglinda");
+            p.error = error(404, "Versiunea " + candidates.get(0).id + " nu are generator PDF in mirror");
             return p;
         }
 

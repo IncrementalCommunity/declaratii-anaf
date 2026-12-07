@@ -189,7 +189,7 @@ public final class FormRegistry {
         } catch (IOException e) {
             throw new IllegalStateException("Nu pot pregati cache-ul " + dir + ": " + e.getMessage(), e);
         }
-        System.out.println("declaratii-anaf: oglinda lenesa in " + dir);
+        System.out.println("declaratii-anaf: lazy mirror in " + dir);
         return dir.getAbsoluteFile();
     }
 

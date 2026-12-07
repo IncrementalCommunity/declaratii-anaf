@@ -122,7 +122,7 @@ jobs:
           {
             echo "Fișiere noi sau schimbate pe static.anaf.ro, găsite de rularea din $MIRROR_TAG."
             echo
-            echo "Imaginile \`$MIRROR_TAG\` (oglinda, serviciul și \`lazy\`) sunt deja publicate cu ele."
+            echo "Imaginile \`$MIRROR_TAG\` (mirror, serviciu și \`lazy\`) sunt deja publicate cu ele."
             echo
             echo "### Noi"; echo "${added:-nimic}" | head -200
             echo

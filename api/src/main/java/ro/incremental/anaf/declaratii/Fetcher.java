@@ -92,7 +92,7 @@ final class Fetcher {
     static File ensure(File lib, String path, String sha256) throws IOException {
         File target = new File(lib, path);
         if (target.isFile()) return target;
-        if (OFFLINE) throw new IOException("Fisierul nu este in oglinda si ANAF_OFFLINE=true: " + path);
+        if (OFFLINE) throw new IOException("Fisierul nu este in mirror si ANAF_OFFLINE=true: " + path);
         synchronized (LOCKS.computeIfAbsent(path.toLowerCase(Locale.ROOT), k -> new Object())) {
             if (target.isFile()) return target;
             File parent = target.getParentFile();

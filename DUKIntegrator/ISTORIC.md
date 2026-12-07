@@ -1,12 +1,12 @@
 # Istoricul DUKIntegrator (interfața grafică ANAF)
 
-Analiză din 2026-12-06 pe baza oglinzii din `lib/` (toate căile de mai jos sunt relative la `lib/static/10/Anaf/`).
+Analiză din 2026-12-06 pe baza mirror-ului din `lib/` (toate căile de mai jos sunt relative la `lib/static/10/Anaf/`).
 
 ## Sursa din acest repository
 
 Până la 2026-12-06, `DUKIntegrator/src/main/java` a fost sursa ANAF a versiunii **1.2.13.3.3** (septembrie 2013), adusă la primul commit (2016-03-17). De atunci este sursa 1.4.17.3.3 publicată de ANAF, plus modificarea din 1.4.18.3.3 portată din bytecode (vezi mai jos), adică versiunea pe care ANAF o distribuie azi.
 
-Sursa 1.2.13.3.3 este și ea încă pe static.anaf.ro, deși nicio pagină nu o mai leagă: `Declaratii_R/AplicatiiDec/src_20140505.zip` (Last-Modified 2014-05-23), adusă în oglindă după ce a fost găsită într-un fork al proiectului (jemish-virani); din ea vine sursa din primul commit.
+Sursa 1.2.13.3.3 este și ea încă pe static.anaf.ro, deși nicio pagină nu o mai leagă: `Declaratii_R/AplicatiiDec/src_20140505.zip` (Last-Modified 2014-05-23), adusă în mirror după ce a fost găsită într-un fork al proiectului (jemish-virani); din ea vine sursa din primul commit.
 
 ANAF leagă astăzi o singură arhivă de surse, legată ca „sursele” din [descarcare_declaratii.htm](https://static.anaf.ro/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm): `Declaratii_R/AplicatiiDec/src_DUKIntegrator_20180911.zip`, versiunea **1.4.17.3.3** (Last-Modified 2018-09-11). Față de sursa din repository: Main, Integrator, Sign, VPdf și DUKFrame diferă (circa 1.500 de linii schimbate), Ajutor și Istoric sunt identice, iar SuperIntegrator există.
 
