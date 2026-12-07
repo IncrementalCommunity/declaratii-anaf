@@ -232,6 +232,7 @@ final class McpServer {
                 p("cnp_or_cif", "string", "Optional: CNP-ul sau CIF-ul chiriasului"), address());
         tools.add(tool("create_c168", "C168: inregistrarea contractului de inchiriere",
                 "Pentru proprietarul persoana fizica (rezident) care inregistreaza la ANAF un contract de inchiriere a unei locuinte, in 30 de zile de la semnare. "
+                        + "Pentru un act aditional folositi 'amendment', pentru incetare 'termination', pentru o cerere care corecteaza una depusa 'correction': true. "
                         + "Construieste XML-ul C168, il valideaza, pune contractul scanat intr-o arhiva ZIP atasata si scrie PDF-ul de incarcat in SPV. "
                         + "Adresele: judet = codul judetului din nomenclatorul ANAF (Alba 1 ... Bucuresti sector 1-6 = 41-46); codurile SIRUTA ale localitatii si strazii sunt optionale (daca lipsesc se completeaza 0 si trebuie verificate in PDF-ul inteligent ANAF).",
                 props(o("landlord", "Proprietarul (cel care depune)", person),
@@ -241,7 +242,15 @@ final class McpServer {
                                 o("property_address", "Adresa locuintei inchiriate", addressProps()))),
                         arrObj("tenants", "Chiriasii", tenant),
                         arr("contract_files", "Cai catre contractul scanat (PDF, JPG...) sau o arhiva .zip cu el"),
-                        p("year", "number", "Optional: anul depunerii (implicit anul datei contractului)")),
+                        p("year", "number", "Optional: anul depunerii (implicit anul datei contractului)"),
+                        p("correction", "boolean", "Optional: true pentru o cerere rectificativa (corecteaza un C168 depus deja pentru acelasi contract)"),
+                        o("amendment", "Optional: un act aditional care modifica contractul (alta chirie sau alta perioada)", props(
+                                p("number", "string", "Numarul actului aditional"), p("date", "string", "Data actului aditional, zz.ll.aaaa"),
+                                p("start", "string", "De cand se aplica, zz.ll.aaaa"), p("end", "string", "Optional: pana cand, zz.ll.aaaa"),
+                                p("monthly_rent", "number", "Noua chirie lunara"), p("currency", "string", "Moneda noii chirii (implicit cea din contract)"))),
+                        o("termination", "Optional: incetarea contractului (nu impreuna cu amendment)", props(
+                                p("number", "string", "Numarul documentului de incetare"), p("date", "string", "Data documentului, zz.ll.aaaa"),
+                                p("start", "string", "Data incetarii, zz.ll.aaaa"), p("reason", "string", "Optional: motivul")))),
                 List.of("landlord", "contract", "tenants", "contract_files")));
 
         // D212 rent
@@ -564,20 +573,41 @@ final class McpServer {
         StringBuilder x = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         x.append("<c168 xmlns=\"mfp:anaf:dgti:c168:declaratie:v3\"").append(attr("an", year)).append(attr("luna", "12"))
                 .append(attr("nume_decl", last)).append(attr("pren_decl", first)).append(attr("func_decl", "PROPRIETAR"))
-                .append(attr("d_rec", "0")).append(attr("den_L", last + " " + first)).append(attr("cif", cnp))
+                .append(attr("d_rec", "true".equalsIgnoreCase(a.optString("correction")) ? "1" : "0")).append(attr("den_L", last + " " + first)).append(attr("cif", cnp))
                 .append(attr("tip_locator", "1")).append(attr("RS_L", "1"))
                 .append(addressAttrs(la, "_L", true, warnings, "proprietar"))
                 .append(attrOpt("tel_L", digits(landlord.optString("phone")))).append(attrOpt("email_L", landlord.optString("email")))
                 .append(">\n");
         JsonObject pa = object(contract, "property_address");
-        x.append("  <contract").append(attr("ID_contract", "1")).append(attr("bifa_modif", "0")).append(attr("bifa_incet", "0"))
+        JsonObject amendment = a.get("amendment") instanceof JsonObject am ? am : null;
+        JsonObject termination = a.get("termination") instanceof JsonObject te ? te : null;
+        if (amendment != null && termination != null) throw new IllegalArgumentException("Un C168 este fie pentru un act aditional, fie pentru incetare, nu pentru amandoua");
+        String currency = contract.optString("currency").isBlank() || contract.optString("currency").equals("null") ? "RON" : up(contract.optString("currency"));
+        StringBuilder change = new StringBuilder();
+        if (amendment != null) {
+            String end = amendment.optString("end");
+            String cur = amendment.optString("currency");
+            change.append(attr("nr_M", need(amendment, "number"))).append(attr("data_M", RO_DATE.format(date(need(amendment, "date"), "amendment.date"))))
+                    .append(attr("per1_M", RO_DATE.format(date(need(amendment, "start"), "amendment.start"))))
+                    .append(attrOpt("per2_M", end.isBlank() || end.equals("null") ? "" : RO_DATE.format(date(end, "amendment.end"))))
+                    .append(attr("chirie2", integer(need(amendment, "monthly_rent"), "amendment.monthly_rent")))
+                    .append(attr("moneda2", cur.isBlank() || cur.equals("null") ? currency : up(cur)));
+        }
+        if (termination != null) {
+            change.append(attr("nr_S", need(termination, "number"))).append(attr("data_S", RO_DATE.format(date(need(termination, "date"), "termination.date"))))
+                    .append(attr("per1_S", RO_DATE.format(date(need(termination, "start"), "termination.start"))))
+                    .append(attrOpt("motiv_S", termination.optString("reason").equals("null") ? "" : up(termination.optString("reason"))));
+        }
+        x.append("  <contract").append(attr("ID_contract", "1")).append(attr("bifa_modif", amendment != null ? "1" : "0"))
+                .append(attr("bifa_incet", termination != null ? "1" : "0"))
                 .append(attr("nr_I", need(contract, "number"))).append(attr("data_I", RO_DATE.format(signed)))
                 .append(attr("per1_C", RO_DATE.format(date(need(contract, "start"), "contract.start"))))
                 .append(attrOpt("per2_C", contract.optString("end").isBlank() || contract.optString("end").equals("null") ? "" : RO_DATE.format(date(contract.optString("end"), "contract.end"))))
                 .append(attr("bifa_bun", "1"))
                 .append(addressAttrs(pa, "_C", false, warnings, "locuinta"))
                 .append(attr("chirie1", integer(need(contract, "monthly_rent"), "monthly_rent")))
-                .append(attr("moneda1", contract.optString("currency").isBlank() || contract.optString("currency").equals("null") ? "RON" : up(contract.optString("currency"))))
+                .append(attr("moneda1", currency))
+                .append(change)
                 .append(">\n");
         int i = 1;
         for (JsonObject t : tenants) {

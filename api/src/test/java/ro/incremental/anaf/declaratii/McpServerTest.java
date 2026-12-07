@@ -47,6 +47,25 @@ class McpServerTest {
     }
 
     @Test
+    void c168CorrectionWithAmendment() throws Exception {
+        java.nio.file.Path contract = java.nio.file.Files.createTempFile("act-aditional", ".pdf");
+        java.nio.file.Files.writeString(contract, "%PDF-1.4 act aditional");
+        JsonObject a = call("""
+                {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"create_c168","arguments":{
+                  "landlord":{"last_name":"Georgescu","first_name":"Ana","cnp":"2900303120042","address":{"county_code":12,"locality":"Cluj-Napoca","street":"Str. Memorandumului","number":"7"}},
+                  "contract":{"number":"14","date":"10.01.2025","start":"01.02.2025","end":"31.01.2027","monthly_rent":2500,
+                    "property_address":{"county_code":12,"locality":"Cluj-Napoca","street":"Str. Horea","number":"21"}},
+                  "tenants":[{"name":"Marinescu Radu","address":{"county_code":41,"locality":"Bucuresti Sector 1","street":"Str. Exemplu","number":"10"}}],
+                  "contract_files":["%s"],
+                  "amendment":{"number":"14/1","date":"20.06.2025","start":"01.07.2025","monthly_rent":2800},
+                  "correction":true}}}""".formatted(contract.toString().replace("\\", "\\\\")));
+        String t = text(a);
+        assertEquals(Boolean.FALSE, a.getJSONObject("result").get("isError"), t);
+        String xml = Files.readString(Path.of(t.lines().filter(l -> l.startsWith("XML: ")).findFirst().orElseThrow().substring(5)));
+        assertTrue(xml.contains("d_rec=\"1\"") && xml.contains("bifa_modif=\"1\"") && xml.contains("chirie2=\"2800\""), xml);
+    }
+
+    @Test
     void refusalsExplainWhatIsWrong() throws Exception {
         JsonObject badCnp = call("""
                 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"create_d212_rent","arguments":{

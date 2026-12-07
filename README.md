@@ -42,7 +42,7 @@ Unelte:
 
 | Unealtă | Ce face |
 | --- | --- |
-| `create_c168` | Înregistrarea contractului de închiriere: proprietar, contract, chiriași și contractul scanat (atașat ca ZIP). |
+| `create_c168` | Înregistrarea contractului de închiriere: proprietar, contract, chiriași și contractul scanat (atașat ca ZIP); și actul adițional (`amendment`), încetarea (`termination`) sau cererea rectificativă (`correction`). |
 | `create_d212_rent` | Declarația unică pentru chirii: calculează venitul net (20% cheltuieli forfetare) și impozitul (10%); refuză, cu explicație, cazurile cu CASS. |
 | `validate_xml`, `create_pdf` | Orice formular: validare și PDF dintr-un XML scris de asistent. |
 | `list_forms`, `form_info`, `get_schema`, `get_structure`, `read_document` | Orice formular din mirror: versiunea curentă, documentele ANAF (instrucțiuni, structura, schema XSD, PDF-ul inteligent, istoricul versiunilor) citite ca text, regulile fiecărui câmp. Așa asistentul poate completa și alte formulare decât cele două de mai sus. |
