@@ -20,7 +20,8 @@ import java.util.Map;
  * Lazy forms: the package does not carry the validators and PDF creators of the declarations. config/formulare.txt
  * (written at build time from ANAF's current manifest and the mirror's catalog) lists, for each declaration, its
  * current versions and where its two jars are on static.anaf.ro, with their sha256. The first time a declaration is
- * chosen its jars are fetched into lib/, checked, and kept there; the official DUKIntegrator used to download every
+ * chosen its jars are fetched into lib/ (from the repository's copy on ghcr.io, else from static.anaf.ro), checked,
+ * and kept there; the official DUKIntegrator used to download every
  * declaration up front instead.
  *
  * Lines: FORM;versionJ;versionP;validatorPath;validatorSha256;pdfPath;pdfSha256
@@ -29,6 +30,12 @@ public final class LazyForms {
 
     public static final String LIST = "formulare.txt";
     private static final String ORIGIN = "https://static.anaf.ro/";
+    /** Where to fetch from, in order (ANAF_SOURCES, default "ghcr,anaf"): the GitHub copy by sha256, then ANAF. */
+    private static final java.util.List<String> SOURCES = java.util.Arrays.stream(
+                    (System.getenv("ANAF_SOURCES") == null ? "ghcr,anaf" : System.getenv("ANAF_SOURCES")).toLowerCase().split("[,\\s]+"))
+            .filter(x -> x.equals("ghcr") || x.equals("anaf")).distinct().toList();
+    private static final String GHCR_REPO = System.getenv("ANAF_GHCR_REPO") == null
+            ? "incrementalcommunity/declaratii-anaf-files" : System.getenv("ANAF_GHCR_REPO");
     private static Map<String, String[]> forms;
     private static HttpClient http;
 
@@ -95,6 +102,30 @@ public final class LazyForms {
         }
     }
 
+    private static void fromAnaf(String path, Path tmp) throws IOException, InterruptedException {
+        HttpResponse<Path> r = http.send(HttpRequest.newBuilder(URI.create(ORIGIN + path.replace(" ", "%20")))
+                .timeout(Duration.ofMinutes(2)).header("User-Agent", "declaratii-anaf").build(), HttpResponse.BodyHandlers.ofFile(tmp));
+        if (r.statusCode() != 200) throw new IOException("a raspuns " + r.statusCode());
+    }
+
+    /** The blob sha256:<sha256> of the repository's copy on GitHub (pushed with oras by the weekly mirror run). */
+    private static void fromGhcr(String sha256, Path tmp) throws IOException, InterruptedException {
+        HttpResponse<String> t = http.send(HttpRequest.newBuilder(URI.create("https://ghcr.io/token?scope=repository:" + GHCR_REPO + ":pull"))
+                .timeout(Duration.ofSeconds(30)).build(), HttpResponse.BodyHandlers.ofString());
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"token\"\\s*:\\s*\"([^\"]+)\"").matcher(t.body());
+        if (t.statusCode() != 200 || !m.find()) throw new IOException("token " + t.statusCode());
+        URI blob = URI.create("https://ghcr.io/v2/" + GHCR_REPO + "/blobs/sha256:" + sha256.toLowerCase());
+        HttpClient noRedirect = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(Duration.ofSeconds(20)).build();
+        HttpResponse<Path> r = noRedirect.send(HttpRequest.newBuilder(blob).timeout(Duration.ofMinutes(2))
+                .header("Authorization", "Bearer " + m.group(1)).build(), HttpResponse.BodyHandlers.ofFile(tmp));
+        if (r.statusCode() / 100 == 3) {
+            // the storage the registry redirects to must not get the registry's token
+            URI location = blob.resolve(r.headers().firstValue("Location").orElseThrow(() -> new IOException("redirect fara Location")));
+            r = http.send(HttpRequest.newBuilder(location).timeout(Duration.ofMinutes(2)).build(), HttpResponse.BodyHandlers.ofFile(tmp));
+        }
+        if (r.statusCode() != 200) throw new IOException("a raspuns " + r.statusCode());
+    }
+
     private static void fetch(String path, String sha256, File target) throws IOException {
         if (path.isEmpty() || target.isFile()) return;
         synchronized (LazyForms.class) {
@@ -104,27 +135,32 @@ public final class LazyForms {
             }
             File dir = target.getAbsoluteFile().getParentFile();
             if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Nu pot crea " + dir);
-            Path tmp = Files.createTempFile(dir.toPath(), "fetch", ".part");
-            try {
-                HttpResponse<Path> r = http.send(HttpRequest.newBuilder(URI.create(ORIGIN + path.replace(" ", "%20")))
-                        .timeout(Duration.ofMinutes(2)).header("User-Agent", "declaratii-anaf").build(), HttpResponse.BodyHandlers.ofFile(tmp));
-                if (r.statusCode() != 200) throw new IOException("static.anaf.ro a raspuns " + r.statusCode() + " pentru " + path);
-                if (!sha256.isEmpty()) {
-                    String got = java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(tmp)));
-                    if (!got.equalsIgnoreCase(sha256)) {
-                        throw new IOException("ANAF serveste alt continut decat cel cunoscut pentru " + path + "; descarcati o versiune mai noua a pachetului");
+            StringBuilder failures = new StringBuilder();
+            for (String source : SOURCES) {
+                if (source.equals("ghcr") && sha256.isEmpty()) continue;
+                Path tmp = Files.createTempFile(dir.toPath(), "fetch", ".part");
+                try {
+                    if (source.equals("ghcr")) fromGhcr(sha256, tmp);
+                    else fromAnaf(path, tmp);
+                    if (!sha256.isEmpty()) {
+                        String got = java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(tmp)));
+                        if (!got.equalsIgnoreCase(sha256)) throw new IOException("alt continut decat cel cunoscut; descarcati o versiune mai noua a pachetului");
                     }
+                    Files.move(tmp, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                    System.out.println("Adus din " + (source.equals("ghcr") ? "ghcr.io/" + GHCR_REPO : "static.anaf.ro") + ": " + path);
+                    return;
+                } catch (IOException e) {
+                    failures.append(failures.length() == 0 ? "" : "; ").append(source.equals("ghcr") ? "ghcr.io" : "static.anaf.ro").append(": ").append(e.getMessage());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("descarcare intrerupta");
+                } catch (java.security.NoSuchAlgorithmException e) {
+                    throw new IllegalStateException(e);
+                } finally {
+                    Files.deleteIfExists(tmp);
                 }
-                Files.move(tmp, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                System.out.println("Adus de pe static.anaf.ro: " + path);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IOException("descarcare intrerupta");
-            } catch (java.security.NoSuchAlgorithmException e) {
-                throw new IllegalStateException(e);
-            } finally {
-                Files.deleteIfExists(tmp);
             }
+            throw new IOException(path + " (" + failures + ")");
         }
     }
 }

@@ -323,7 +323,9 @@ public final class FormRegistry {
      * mirror (catalog.xml alone) every version is listed, and its jars come from static.anaf.ro on first use.
      */
     private boolean available(Catalog.FileEntry e) {
-        return new File(lib, e.path).isFile() || (!Fetcher.OFFLINE && "ok".equals(e.status) && e.sha256 != null);
+        // ANAF serves "ok" files; the GitHub copy also has those ANAF has removed ("gone"), by their sha256
+        return new File(lib, e.path).isFile() || ("ok".equals(e.status) || "gone".equals(e.status))
+                && Fetcher.canFetch(e.sha256, "ok".equals(e.status));
     }
 
     /** The version, with its jars fetched into the mirror folder if they were not there yet. */
@@ -359,19 +361,31 @@ public final class FormRegistry {
         if (path == null || path.contains("..")) return null;
         Catalog.FileEntry e = files.get(path.toLowerCase(Locale.ROOT));
         String real = e != null ? e.path : null;
+        String copySha = null;
         if (real == null) {
             // a copy kept in lib/history
             for (Catalog.FileEntry f : files.values()) {
-                for (Catalog.Copy c : f.copies) if (c.path().equalsIgnoreCase(path)) real = c.path();
+                for (Catalog.Copy c : f.copies) if (c.path().equalsIgnoreCase(path)) { real = c.path(); copySha = c.sha256(); }
             }
         }
         if (real == null) return null;
         File f = new File(lib, real);
         if (f.isFile()) return f;
+        if (copySha != null) {
+            // ANAF no longer has it; the GitHub copy does, by its sha256
+            if (!Fetcher.canFetch(copySha, false)) return null;
+            try {
+                return Fetcher.ensure(lib, real, copySha);
+            } catch (IOException ex) {
+                System.err.println("declaratii-anaf: " + ex.getMessage());
+                return null;
+            }
+        }
         if (e == null || !available(e)) return null;
         try {
             return Fetcher.ensure(lib, e.path, e.sha256);
         } catch (IOException ex) {
+            System.err.println("declaratii-anaf: " + ex.getMessage());
             return null;
         }
     }
@@ -431,6 +445,7 @@ public final class FormRegistry {
         o.put("files", files.size());
         o.put("filesLocal", localFiles());
         o.put("fetchMissing", !Fetcher.OFFLINE);
+        o.put("sources", String.join(",", Fetcher.SOURCES));
         o.put("forms", forms.size());
         o.put("versions", forms.values().stream().mapToInt(List::size).sum());
         o.put("loaded", loaded.size());

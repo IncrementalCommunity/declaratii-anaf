@@ -89,6 +89,38 @@ public class FormsWebService {
         if (FormRegistry.get().versions(form).isEmpty()) return error(404, "Formular necunoscut: " + form);
         return Response.ok(FormRegistry.get().documents(form).toString(), MediaType.APPLICATION_JSON).build();
     }
+    /** Pattern of the links to ANAF in mirrored pages and manifests. */
+    private static final java.util.regex.Pattern ANAF_LINK = java.util.regex.Pattern.compile("(?i)https?://static\\.anaf\\.ro/");
+
+    /**
+     * /mirror/<path>: static.anaf.ro/<path> as the mirror has it, so DUKIntegrator (xurlVersiuni) or a browser can use
+     * this server when static.anaf.ro is down. Pages, manifests and other text get their static.anaf.ro links
+     * rewritten to base (this server's /mirror/); files missing in a lazy mirror are fetched first. Only what the
+     * catalog lists is served: this is not an open proxy.
+     */
+    public Response mirror(String path, String base) throws java.io.IOException {
+        File f = FormRegistry.get().file(path);
+        if (f == null) return error(404, "Nu exista in oglinda ANAF: " + path);
+        String name = f.getName().toLowerCase(Locale.ROOT);
+        String type = URLConnection.guessContentTypeFromName(f.getName());
+        if (name.endsWith(".xsd")) type = "application/xml";
+        if (type == null) type = MediaType.APPLICATION_OCTET_STREAM;
+        boolean text = name.matches(".*\\.(html?|xml|xsd|txt|properties|cfg)$");
+        Response.Builder r;
+        if (text) {
+            // bytes as ISO-8859-1, so any page encoding survives: the links themselves are ASCII
+            String body = java.nio.file.Files.readString(f.toPath(), java.nio.charset.StandardCharsets.ISO_8859_1);
+            String rewritten = ANAF_LINK.matcher(body).replaceAll(java.util.regex.Matcher.quoteReplacement(base));
+            r = Response.ok(rewritten.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1), type);
+        } else {
+            r = Response.ok(f, type);
+        }
+        ro.incremental.anaf.mirror.Catalog.FileEntry entry = FormRegistry.get().entry(path);
+        if (entry != null && entry.lastModified != null) r.header("Last-Modified", entry.lastModified);
+        if (!text && entry != null && entry.sha256 != null) r.header("X-Sha256", entry.sha256);
+        return r.build();
+    }
+
     public Response file(String path) {
         File f = FormRegistry.get().file(path);
         if (f == null) return error(404, "Fisierul nu este in oglinda ANAF: " + path);

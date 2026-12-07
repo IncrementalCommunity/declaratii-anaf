@@ -73,6 +73,7 @@ Pachetele se construiesc cu `./gradlew portable -PanafBundleForms=false` pe sist
 | `POST /pdf/check`, `POST /pdf/sign` | Verifică, respectiv semnează, un PDF. |
 | `GET /forms`, `/forms/{form}/versions`, `/forms/{form}/options`, `/forms/{form}/documents` | Declarațiile, versiunile fiecăreia, opțiunile validatorului, ce publică ANAF pentru declarație (soft A, soft J, anexe, XSD). |
 | `GET /anaf/{cale}` | Orice fișier din oglindă, la calea lui de pe static.anaf.ro (antet `X-Sha256`). |
+| `GET /mirror/{cale}` | static.anaf.ro prin acest server: paginile, manifestele și celelalte fișiere text au legăturile spre static.anaf.ro rescrise spre `/mirror/` al serverului ([Când static.anaf.ro nu merge](#când-staticanafro-nu-merge)). |
 | `GET /sign/tokens`, `/health`, `/available`, `/ajutor` | Cardurile configurate, starea oglinzii, verificare de funcționare, ajutorul DUKIntegrator. |
 
 Fișierul se trimite ca `multipart/form-data` (câmpul `file`) sau, la `/forms/…`, direct în corpul cererii; poate fi și o arhivă ZIP care conține un singur XML (sau PDF, pentru `/pdf/…`). Codurile de rezultat sunt cele ale validatoarelor ANAF: `0` fără erori, peste 0 doar atenționări, sub 0 erori.
@@ -134,10 +135,15 @@ La build, oglinda rămâne neatinsă și se împachetează astfel:
 
 ## Oglinda leneșă
 
-Serviciul nu are nevoie de toată oglinda. Dacă în folderul oglinzii este doar `catalog.xml`, serviciul listează totuși toate versiunile, iar când sosește un XML care are nevoie de o versiune lipsă, aduce jar-urile ei (validator și PDF) de pe static.anaf.ro, verifică sha256 cu cel din catalog și le păstrează în folderul oglinzii pentru data următoare. La fel pentru fișierele de sub `/anaf/…` (PDF-uri inteligente, anexe, XSD). Prima declarație de un anumit tip durează cu o jumătate de secundă mai mult; următoarele, nimic în plus.
+Serviciul nu are nevoie de toată oglinda. Dacă în folderul oglinzii este doar `catalog.xml`, serviciul listează totuși toate versiunile, iar când sosește un XML care are nevoie de o versiune lipsă, aduce jar-urile ei (validator și PDF), verifică sha256 cu cel din catalog și le păstrează în folderul oglinzii pentru data următoare. La fel pentru fișierele de sub `/anaf/…` și `/mirror/…` (PDF-uri inteligente, anexe, XSD, pagini).
+
+Sursele, în ordinea din `ANAF_SOURCES` (implicit `ghcr,anaf`):
+
+- **`ghcr`**: copia de pe GitHub, [`ghcr.io/incrementalcommunity/declaratii-anaf-files`](https://github.com/orgs/IncrementalCommunity/packages). Workflow-ul săptămânal urcă acolo, cu `oras`, fiecare fișier nou din oglindă ca blob separat (`docker/push-files.py`). Adresa unui blob este sha256-ul lui, pe care catalogul îl are pentru fiecare fișier, deci serviciul îl cere direct (`/v2/…/blobs/sha256:<sha>`), cu clientul HTTP din JDK, fără bibliotecă ORAS. Merge și când static.anaf.ro nu merge, și are și fișierele pe care ANAF le-a șters sau suprascris (`lib/history`).
+- **`anaf`**: static.anaf.ro, la adresa fișierului. Prima declarație de un anumit tip durează cu o jumătate de secundă mai mult; următoarele, nimic în plus.
 
 - Dacă ANAF servește alt conținut decât cel din catalog, fișierul este refuzat și cererea primește eroarea; catalogul se actualizează cu `./gradlew updateFromANAF` (sau cu o imagine mai nouă).
-- Fișierele pe care ANAF le-a suprascris (cele din `lib/history`) nu se pot aduce: pentru ele e nevoie de oglinda completă.
+- Fișierele pe care ANAF le-a suprascris (cele din `lib/history`) vin doar din copia de pe GitHub.
 - Recunoașterea automată încearcă versiunile pe rând; fiecare versiune încercată se aduce, deci la un XML greu de recunoscut pot fi aduse câteva versiuni.
 - `ANAF_OFFLINE=true` oprește descărcările: se folosesc doar fișierele deja aduse. `/health` arată câte fișiere sunt local (`filesLocal`) din câte are catalogul (`files`).
 
@@ -148,7 +154,15 @@ mkdir -p ~/anaf && cp lib/catalog.xml ~/anaf/
 ANAF_MIRROR=~/anaf api/build/install/api/bin/api
 ```
 
-Workflow-ul `.github/workflows/anaf-mirror.yml` face toate acestea săptămânal: sincronizează, verifică, rulează testele, publică ambele imagini (eticheta cu data și `latest`) și, dacă ANAF a publicat ceva nou, deschide un pull request cu catalogul și lista fișierelor noi sau schimbate (unul singur: cel din săptămâna trecută, dacă nu a fost unit, este închis în favoarea celui nou). Pentru asta, în setările repository-ului trebuie bifat „Allow GitHub Actions to create and approve pull requests”.
+Workflow-ul `.github/workflows/anaf-mirror.yml` face toate acestea săptămânal: sincronizează, verifică, rulează testele, publică imaginile (eticheta cu data și `latest`), urcă fișierele noi în `declaratii-anaf-files` și, dacă ANAF a publicat ceva nou, deschide un pull request cu catalogul și lista fișierelor noi sau schimbate (unul singur: cel din săptămâna trecută, dacă nu a fost unit, este închis în favoarea celui nou). Pentru asta, în setările repository-ului trebuie bifat „Allow GitHub Actions to create and approve pull requests”.
+
+## Când static.anaf.ro nu merge
+
+Ruta `/mirror/` a serviciului (complet sau leneș) arată ca static.anaf.ro: aceleași căi, aceleași fișiere, iar în pagini, în manifestele `versiuni.xml` și în celelalte fișiere text legăturile spre static.anaf.ro sunt rescrise spre server. Se servește doar ce are catalogul (nu e un proxy deschis); un serviciu leneș aduce fișierul de pe GitHub sau de pe ANAF la prima cerere și apoi îl servește din cache.
+
+- În browser: http://localhost:8080/mirror duce la pagina de descărcare a declarațiilor.
+- DUKIntegrator-ul oficial ANAF își ia actualizările din `config/config.properties`: cu `xurlVersiuni=http://<server>:8080/mirror/static/10/Anaf/update5/versiuni.xml`, manifestul și toate jar-urile pe care le listează vin de la server.
+- În spatele unui proxy, adresa folosită în legături vine din `X-Forwarded-Proto` și `X-Forwarded-Host`.
 
 ## Fișiere doar în memorie
 
@@ -175,6 +189,8 @@ Apelurile de pe alt calculator trimit atunci `Authorization: Bearer <token>`; f�
 | `PORT`, `HOST` | `5000`, `127.0.0.1` | Unde ascultă serviciul. |
 | `ANAF_MIRROR` | primul `lib/catalog.xml` găsit în sus de folderul curent | Oglinda ANAF (completă, sau doar `catalog.xml` pentru oglinda leneșă). |
 | `ANAF_CACHE` | folderul de cache al utilizatorului | Unde păstrează pachetul descărcat fișierele aduse de pe ANAF. |
+| `ANAF_SOURCES` | `ghcr,anaf` | De unde aduce oglinda leneșă (și interfața grafică) fișierele lipsă, în ordine: copia de pe GitHub, static.anaf.ro. |
+| `ANAF_GHCR_REPO` | `incrementalcommunity/declaratii-anaf-files` | Registrul cu fișierele ca bloburi. |
 | `ANAF_OFFLINE` | `false` | `true`: nu aduce fișiere lipsă de pe static.anaf.ro. |
 | `ANAF_TOKEN`, `ANAF_TOKEN_SCOPE` | –, `remote` | Token pentru apelurile de pe alte calculatoare; `all` îl cere și local. |
 | `ANAF_TLS_KEYSTORE`, `ANAF_TLS_PASSWORD` | – | HTTPS, cu un keystore PKCS#12 sau JKS. |

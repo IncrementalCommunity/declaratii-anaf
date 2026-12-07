@@ -2,6 +2,7 @@
 # request with the catalog when ANAF published something new.
 #   ghcr.io/<owner>/<repo>-mirror:<date>   data image, /anaf (one new layer per run on top of the previous one)
 #   ghcr.io/<owner>/<repo>:<date>          the service with the mirror inside
+#   ghcr.io/<owner>/<repo>-files:<date>-N  every mirrored file as its own blob, for lazy fetching by sha256
 name: ANAF mirror
 
 on:
@@ -25,6 +26,7 @@ jobs:
     env:
       MIRROR_IMAGE: ghcr.io/${{ github.repository }}-mirror
       SERVICE_IMAGE: ghcr.io/${{ github.repository }}
+      FILES_IMAGE: ghcr.io/${{ github.repository }}-files
     steps:
       # The mirror (~3.3 GB) and two images need more room than the runner leaves free
       - name: Free disk space
@@ -71,6 +73,17 @@ jobs:
           docker push "$image:$tag"
           docker push "$image:latest"
           echo "MIRROR_TAG=$tag" >> "$GITHUB_ENV"
+
+      # Every mirrored file as its own blob (oras), addressed by its sha256: the lazy service and the GUI fetch
+      # from here first, so they work when static.anaf.ro is down and still have files ANAF removed
+      - uses: oras-project/setup-oras@v1
+
+      - name: Files for lazy fetching
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GHCR_TOKEN" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker/push-files.py "${FILES_IMAGE,,}" "$MIRROR_TAG"
 
       - name: Service image
         run: |

@@ -79,6 +79,8 @@ public class JobQueueServer {
                 ? forms.pdfUpload(r.p("form"), r.q("version"), r.q("options"), Uploads.xml(r.file("file")), r.file("zip"))
                 : forms.pdfBody(r.p("form"), r.q("version"), Uploads.xml(r.bodyStream())));
         route("GET", "/anaf/{path...}", r -> forms.file(r.p("path")));
+        route("GET", "/mirror", r -> Response.status(302).header("Location", "/mirror/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm").build());
+        route("GET", "/mirror/{path...}", r -> forms.mirror(r.p("path"), mirrorBase(r)));
 
         route("GET", "/sign/tokens", r -> sign.tokens());
         route("POST", "/pdf/sign", r -> sign.signPdf(Uploads.pdf(r.file("file")), r.field("pin"), r.field("token"), r.field("certificate")));
@@ -143,6 +145,17 @@ public class JobQueueServer {
         }
         CORSFilter.decorate(r, exchange.getResponseHeaders());
         write(exchange, r, response);
+    }
+
+    /** http(s)://<host as the client called it>/mirror/, behind a proxy from X-Forwarded-Proto and X-Forwarded-Host. */
+    static String mirrorBase(Request r) {
+        String proto = r.header("X-Forwarded-Proto");
+        proto = proto == null ? "" : proto.split(",")[0].trim().toLowerCase(java.util.Locale.ROOT);
+        if (!proto.equals("http") && !proto.equals("https")) proto = TLS_KEYSTORE != null && !TLS_KEYSTORE.isEmpty() ? "https" : "http";
+        String host = r.header("X-Forwarded-Host");
+        if (host == null || host.isBlank()) host = r.header("Host");
+        if (host == null || host.isBlank() || !host.matches("[A-Za-z0-9.\\-:\\[\\]]+")) host = "127.0.0.1";
+        return proto + "://" + host.split(",")[0].trim() + "/mirror/";
     }
 
     private static Response dispatch(Request r) throws Exception {
