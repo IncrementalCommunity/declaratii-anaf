@@ -83,8 +83,8 @@ Cele două merg împreună pentru o chirie: C168 când se semnează contractul, 
 | [`D212.xml`](api/examples/D212.xml) | Declarația unică pentru chiria din 2025: venit brut 24.000 lei, cheltuieli forfetare 20% (4.800), venit net 19.200, impozit 10% = 1.920 lei. Sub pragul de 6 salarii minime, deci fără CASS. |
 
 ```bash
-curl -F file=@api/examples/C168.xml -F zip=@api/examples/C168.zip http://localhost:8080/forms/pdf -o c168.pdf
-curl -F file=@api/examples/D212.xml http://localhost:8080/forms/pdf -o d212.pdf
+curl -F file=@api/examples/C168.xml -F zip=@api/examples/C168.zip http://127.0.0.1:5180/forms/pdf -o c168.pdf
+curl -F file=@api/examples/D212.xml http://127.0.0.1:5180/forms/pdf -o d212.pdf
 ```
 
 PDF-urile rezultate se încarcă așa cum sunt în SPV, la depunerea de declarații.
@@ -125,14 +125,16 @@ Din surse (Java 25):
 
 ```bash
 ./gradlew :api:installDist
-cd api && PORT=8080 build/install/api/bin/api
+cd api && build/install/api/bin/api
 ```
 
-Deschideți http://localhost:8080 sau trimiteți o declarație:
+Deschideți http://127.0.0.1:5180 sau trimiteți o declarație:
 
 ```bash
-curl -F "file=@api/examples/D390.xml" http://localhost:8080/forms/pdf -o d390.pdf
+curl -F "file=@api/examples/D390.xml" http://127.0.0.1:5180/forms/pdf -o d390.pdf
 ```
+
+Pornit singur, la autentificare (macOS), pentru programele care validează declarații prin HTTP: [`packaging/macos/ro.incremental.declaratii-anaf.plist`](packaging/macos/ro.incremental.declaratii-anaf.plist) rulează aplicația instalată (`/Applications/DUKIntegrator.app`) în modul `serve`, fără fereastră, pe portul 8080 (aplicația din tray rămâne pe 5180), și o repornește dacă se oprește. Instalare și oprire: comentariul din fișier.
 
 ## Descărcare
 
@@ -203,7 +205,7 @@ Cu Docker (fără semnare, cardul fiind pe calculatorul gazdă):
 docker run --rm -v /date/declaratii:/date ghcr.io/incrementalcommunity/declaratii-anaf batch /date --recursive
 ```
 
-Cu un serviciu deja pornit, același lucru se poate face și prin HTTP, de exemplu `for f in *.xml; do curl -sf -F file=@"$f" localhost:8080/forms/pdf -o "${f%.xml}.pdf" || curl -s -F file=@"$f" localhost:8080/forms/validate > "${f%.xml}.err.txt"; done`.
+Cu un serviciu deja pornit, același lucru se poate face și prin HTTP, de exemplu `for f in *.xml; do curl -sf -F file=@"$f" 127.0.0.1:5180/forms/pdf -o "${f%.xml}.pdf" || curl -s -F file=@"$f" 127.0.0.1:5180/forms/validate > "${f%.xml}.err.txt"; done`.
 
 ## Cum facem packaging pentru ce publică ANAF
 
@@ -254,8 +256,8 @@ Workflow-ul `.github/workflows/anaf-mirror.yml` face toate acestea săptămânal
 
 Ruta `/mirror/` a serviciului (complet sau lazy) arată ca static.anaf.ro: aceleași căi, aceleași fișiere, iar în pagini, în manifestele `versiuni.xml` și în celelalte fișiere text legăturile spre static.anaf.ro sunt rescrise spre server. Se servește doar ce are catalogul (nu e un proxy deschis); un serviciu lazy aduce fișierul de pe GitHub sau de pe ANAF la prima cerere și apoi îl servește din cache.
 
-- În browser: http://localhost:8080/mirror duce la pagina de descărcare a declarațiilor.
-- DUKIntegrator-ul oficial ANAF își ia actualizările din `config/config.properties`: cu `xurlVersiuni=http://<server>:8080/mirror/static/10/Anaf/update5/versiuni.xml`, manifestul și toate jar-urile pe care le listează vin de la server.
+- În browser: http://127.0.0.1:5180/mirror duce la pagina de descărcare a declarațiilor.
+- DUKIntegrator-ul oficial ANAF își ia actualizările din `config/config.properties`: cu `xurlVersiuni=http://<server>:5180/mirror/static/10/Anaf/update5/versiuni.xml`, manifestul și toate jar-urile pe care le listează vin de la server.
 - În spatele unui proxy, adresa folosită în legături vine din `X-Forwarded-Proto` și `X-Forwarded-Host`.
 
 ## Fișiere doar în memorie
