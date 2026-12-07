@@ -1,0 +1,1834 @@
+{
+ "version": "v11",
+ "salMin": {
+  "2024": 3300,
+  "2025": 4050
+ },
+ "sections": [
+  {
+   "id": "ident",
+   "title": "Date de identificare",
+   "element": "d212",
+   "repeat": false,
+   "fields": [
+    {
+     "name": "nume_c",
+     "element": "d212",
+     "label": "Nume, inițiala tatălui, prenume",
+     "kind": "text",
+     "type": "C(250)",
+     "required": true,
+     "help": "Doar caractere alfabetice si ERR | semnul - (minus) | caractere | nepermise"
+    },
+    {
+     "name": "cif",
+     "element": "d212",
+     "label": "CNP / NIF",
+     "kind": "number",
+     "type": "N(13)",
+     "required": true,
+     "help": "Format CNP/ NIF valid ERR | format invalid"
+    },
+    {
+     "name": "adresa_c",
+     "element": "d212",
+     "label": "Adresa",
+     "kind": "text",
+     "type": "C(200)",
+     "required": true,
+     "help": "Doar literele alfabetului latin (A- ERR | Z, a-z), cifrele arabe (0-9), "
+    },
+    {
+     "name": "telefon_c",
+     "element": "d212",
+     "label": "Telefon",
+     "kind": "text",
+     "type": "C(15)",
+     "required": false,
+     "help": "Doar caractere numerice ATT | format invalid | Numar valid in retele telefonice | din Romania"
+    },
+    {
+     "name": "fax_c",
+     "element": "d212",
+     "label": "Fax",
+     "kind": "text",
+     "type": "C(15)",
+     "required": false,
+     "help": "Doar caractere numerice ATT | format invalid | Numar valid in retele telefonice | din Romania"
+    },
+    {
+     "name": "email_c",
+     "element": "d212",
+     "label": "Email",
+     "kind": "text",
+     "type": "C(200)",
+     "required": false,
+     "help": "Format valid adresa email ERR | format invalid"
+    },
+    {
+     "name": "nerezident",
+     "element": "d212",
+     "label": "Nerezident",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "nerezident = (0,1) ERR | 0 - nu | 1 - da | valoare | incorecta"
+    },
+    {
+     "name": "stat_rezidenta",
+     "element": "d212",
+     "label": "Statul de rezidență (cod de 2 litere)",
+     "kind": "text",
+     "type": "C(2)",
+     "required": false,
+     "help": "stat_rezidenta <> null <=> ERR | nerezident == 1 valoare | incorecta | Valori conform Nomenclator tari | (simbolizare ALFA2) | (ISO 3166-1 Alpha-2)"
+    },
+    {
+     "name": "cif_str",
+     "element": "d212",
+     "label": "Cod de identificare fiscala din strainatate",
+     "kind": "text",
+     "type": "C(50)",
+     "required": false,
+     "help": "cif_str <> null ERR | <=> nerezident == 1 regula | nerespecata"
+    }
+   ]
+  },
+  {
+   "id": "tip",
+   "title": "Tipul declarației",
+   "element": "d212",
+   "repeat": false,
+   "fields": [
+    {
+     "name": "an_r",
+     "element": "d212",
+     "label": "Anul veniturilor",
+     "kind": "number",
+     "type": "N(4)",
+     "required": true,
+     "help": "an_r = 2025 ERR | | valoare | incorecta | bifa_succesor IN (0,1)"
+    },
+    {
+     "name": "d_rec",
+     "element": "d212",
+     "label": "Declarație rectificativă",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "d_rec IN (0,1) ERR | – | 0 initiala | – | 1 rectificativa"
+    },
+    {
+     "name": "rectif1",
+     "element": "d212",
+     "label": "Se rectifică doar capitolul I",
+     "kind": "check",
+     "type": "N(2)",
+     "required": true,
+     "help": "rectif1 IN (0,1) ERR | 0 – initiala | – | 1 rectificativa | valoare | incorecta"
+    },
+    {
+     "name": "rectif2",
+     "element": "d212",
+     "label": "Se rectifică doar capitolul II",
+     "kind": "check",
+     "type": "N(2)",
+     "required": true,
+     "help": "rectif2 IN (0,1) ERR | – | 0 initiala | – | 1 rectificativa | valoare | incorecta"
+    },
+    {
+     "name": "bifa_succesor",
+     "element": "d212",
+     "label": "Declarație depusă de succesor (art. 90 alin. 4 din Legea 207/2015)",
+     "kind": "check",
+     "type": "",
+     "required": false
+    },
+    {
+     "name": "cif_succesor",
+     "element": "d212",
+     "label": "CNP-ul persoanei decedate (pentru succesor)",
+     "kind": "number",
+     "type": "N(13)",
+     "required": false,
+     "help": "IF (bifa_succesor = 1) THEN"
+    },
+    {
+     "name": "anulare_litA",
+     "element": "d212",
+     "label": "Rectificativă după anularea rezervei verificării ulterioare (art. 105 alin. 6 lit. a)",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "anulare_litA IN (0, 1)"
+    },
+    {
+     "name": "anulare_litB",
+     "element": "d212",
+     "label": "Rectificativă după anularea rezervei verificării ulterioare (art. 105 alin. 6 lit. b)",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "anulare_litB IN (0, 1)"
+    },
+    {
+     "name": "bifa_conformare",
+     "element": "d212",
+     "label": "Declarație rectificativă în urma unei notificări (conformare)",
+     "kind": "check",
+     "type": "",
+     "required": false
+    }
+   ]
+  },
+  {
+   "id": "ce",
+   "title": "Ce declarați",
+   "element": "d212",
+   "repeat": false,
+   "fields": [
+    {
+     "name": "bifa111",
+     "element": "d212",
+     "label": "Venituri din România, sistem real sau cote forfetare (cap. I, 1.1)",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "bifa111 IN (0,1) ERR | 0 - nu | – | 1 da | valoare | IF bifa111 = 1 incorecta | THEN cap11 | MUST EXISTS"
+    },
+    {
+     "name": "bifa112",
+     "element": "d212",
+     "label": "Venituri din România impuse pe bază de norme (cap. I, 1.2)",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "bifa112 = (0,1) ERR"
+    },
+    {
+     "name": "bifa113",
+     "element": "d212",
+     "label": "Venituri din închirierea în scop turistic",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "bifa113 = (0,1) ERR | 0 - nu | – | 1 da | valoare | incorecta"
+    },
+    {
+     "name": "bifa121",
+     "element": "d212",
+     "label": "Venituri din străinătate (cap. I, secțiunea 2)",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "bifa121 = (0,1) ERR | 0 - nu | – | 1 da | valoare | IF bifa121 = 1 THEN cap14 incorecta | MUST EXISTS"
+    },
+    {
+     "name": "bifa122",
+     "element": "d212",
+     "label": "CAS/CASS pe venituri din străinătate",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "bifa122 = (0,1) ERR | 0 - nu | – | 1 da"
+    },
+    {
+     "name": "bifa131",
+     "element": "d212",
+     "label": "CAS datorată (cap. I, 3.1)",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "bifa131 = (0,1) ERR | 0 - nu | – | 1 da | valoare | incorecta"
+    },
+    {
+     "name": "bifa132",
+     "element": "d212",
+     "label": "CASS datorată (cap. I, 3.2)",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "bifa132 = (0,1) ERR | 0 - nu | 1 - da | valoare | incorecta | bifa14 = (0,1) ERR | 0 - nu | – | 1 da | valoare | incorecta | IF(det_ven_net(i) == 1 && | categ_venit (i) = 1016 && im- | pozit11(i) > 0) | THEN"
+    },
+    {
+     "name": "bifa14",
+     "element": "d212",
+     "label": "Impozit pe venitul din activități independente în sistem real (cap. I, 1.1)",
+     "kind": "check",
+     "type": "",
+     "required": false
+    },
+    {
+     "name": "bifa15",
+     "element": "d212",
+     "label": "Impozit pe venitul din drepturi de proprietate intelectuală în sistem real",
+     "kind": "check",
+     "type": "",
+     "required": false
+    },
+    {
+     "name": "bifa18",
+     "element": "d212",
+     "label": "Bonificație pentru plata impozitului și a contribuțiilor",
+     "kind": "check",
+     "type": "N(1)",
+     "required": true,
+     "help": "bifa18 = (0,1) ERR | 0 - nu | 1 – da | valoare"
+    }
+   ]
+  },
+  {
+   "id": "cap11",
+   "title": "Capitolul I, 1.1: venituri din România, sistem real sau cote forfetare (câte una pentru fiecare activitate sau bun)",
+   "element": "cap11",
+   "repeat": true,
+   "fields": [
+    {
+     "name": "scutire",
+     "element": "cap11",
+     "label": "Bifa - Venit scutit conform convenției de evitare a dublei impuneri și a legislației Uniunii Europene",
+     "kind": "check",
+     "type": "N(1)",
+     "required": false,
+     "help": "IF cap11 EXISTS, THEN | scutire <> null | scutire = (0,1) | 0 - nu | 1 – da | IF nerezident == 1 THEN scutire = | (0,1) | IF nerezident == 0 THEN scutire = 0"
+    },
+    {
+     "name": "reg",
+     "element": "cap11",
+     "label": "Opțiune Bifa - privind regularizarea în România a impozitului pe venit*)",
+     "kind": "check",
+     "type": "N(1)",
+     "required": false,
+     "help": "IF cap11 EXISTS, THEN | reg <> null | reg = (0,1) | 0 - nu"
+    },
+    {
+     "name": "categ_venit",
+     "element": "cap11",
+     "label": "1.Categoria de venit",
+     "kind": "select",
+     "type": "N(4)",
+     "required": false,
+     "options": [
+      [
+       "1016",
+       "Activități independente"
+      ],
+      [
+       "1003",
+       "Drepturi de proprietate intelectuală"
+      ],
+      [
+       "1015",
+       "Cedarea folosinței bunurilor (chirii)"
+      ],
+      [
+       "1004",
+       "Cedarea folosinței bunurilor calificată ca activitate independentă"
+      ],
+      [
+       "1006",
+       "Cedarea folosinței bunurilor în scop turistic"
+      ],
+      [
+       "1009",
+       "Activități agricole"
+      ],
+      [
+       "1010",
+       "Silvicultură"
+      ],
+      [
+       "1011",
+       "Piscicultură"
+      ],
+      [
+       "1012",
+       "Transferul titlurilor de valoare / instrumente financiare / aur"
+      ],
+      [
+       "1021",
+       "Alte surse: art. 114 alin. (2) lit. k^1)"
+      ],
+      [
+       "1022",
+       "Alte surse: art. 114 alin. (2) lit. l)"
+      ],
+      [
+       "1023",
+       "Alte surse: art. 114 alin. (2) lit. m)"
+      ],
+      [
+       "1024",
+       "Alte surse: alte venituri"
+      ]
+     ],
+     "help": "IF cap11 EXISTS, THEN | reg <> null | Valori in Nomenclator categ_venit | IF categ_venit = (1012), | THEN categ_venit are aparitie unica"
+    },
+    {
+     "name": "det_ven_net",
+     "element": "cap11",
+     "label": "2.Determinarea venitului net",
+     "kind": "select",
+     "type": "N(1)",
+     "required": false,
+     "options": [
+      [
+       "1",
+       "sistem real"
+      ],
+      [
+       "2",
+       "cote forfetare de cheltuieli"
+      ]
+     ],
+     "help": "det_ven_net = (1,2) | 1 - sistem real | 2 - cote forfetare de cheltuieli | IF categ_venit IN (1012 , 1021, 1022 | ,1023, 1024), THEN det_ven_net | MUST NOT EXISTS | IF categ_venit IN (1016, 1004, 1006 | ,1009,1010,1011),THEN | det_ven_net = 1 | IF categ_venit == (1015) THEN | det_ven_net = 1 OR NOT "
+    },
+    {
+     "name": "forma_org",
+     "element": "cap11",
+     "label": "3.Forma de organizare",
+     "kind": "select",
+     "type": "N(1)",
+     "required": false,
+     "options": [
+      [
+       "1",
+       "individual"
+      ],
+      [
+       "2",
+       "asociere fără personalitate juridică"
+      ],
+      [
+       "3",
+       "entități supuse regimului transparenței fiscale"
+      ]
+     ],
+     "help": "forma_org = (1,2,3) | 1 - individual | 2 - asociere fara personalitaet juridi- | ca | 3 - entitati supuse regimului trans- | parentei fiscale | IF categ_venit NOT IN (1004, 1006, | 1012, 1021, 1022, 1023, 1024) | THEN forma_org MUST EXISTS | ELSE forma_org MUST NOT EX- | ISTS | IF categ_venit IN (10"
+    },
+    {
+     "name": "mod_forma_org",
+     "element": "cap11",
+     "label": "Modificarea modalitatii/ formei de exercitare a activitatii",
+     "kind": "check",
+     "type": "N(1)",
+     "required": false,
+     "help": "mod_forma_org = (0,1) | 0 - NU | – | 1 DA | IF categ_venit== (1016) THEN | mod_forma_org <> 0"
+    },
+    {
+     "name": "caen",
+     "element": "cap11",
+     "label": "Obiectul principal de activitate",
+     "kind": "text",
+     "type": "C(4)",
+     "required": false,
+     "help": "Nomenclator CAEN | IF categ_venit == 1016, THEN | caen <> null"
+    },
+    {
+     "name": "descriere_sediu_bun",
+     "element": "cap11",
+     "label": "Sediul/ date de identificare a bunului pentru caer se cedeaza folosinta",
+     "kind": "text",
+     "type": "C(250)",
+     "required": false,
+     "help": "IF categ_venit NOT IN (1003, 1012, | 1021, 1022, 1023, 1024) THEN de- | scriere_sediu_bun <> null"
+    },
+    {
+     "name": "nr_doc_autoriz",
+     "element": "cap11",
+     "label": "Nr. document autorizare/ Contract de asociere/ inchiriere",
+     "kind": "text",
+     "type": "C(15)",
+     "required": false,
+     "help": "IF categ_venit IN (1016 sau | (categ_venit== (1003, 1009, 1010, | 1011)&& forma_org == 2))), THEN | nr_doc_autoriz <> null | IF nr_doc_autoriz <> null, THEN da- | ta_doc_autoriz <> null"
+    },
+    {
+     "name": "data_doc_autoriz",
+     "element": "cap11",
+     "label": "Data document autorizare/ Contract de asociere/ inchiriere",
+     "kind": "date",
+     "type": "D(10)",
+     "required": false,
+     "help": "zz.ll.aaaa | IF data_doc_autoriz <> null, THEN | nr_doc_autoriz <> null"
+    },
+    {
+     "name": "data_incep",
+     "element": "cap11",
+     "label": "Data inceperii activitatii",
+     "kind": "date",
+     "type": "D(10)",
+     "required": false,
+     "help": "zz.ll.aaaa | data_incep < = data_sf | anul din data_incep <= an_r - 1"
+    },
+    {
+     "name": "data_sf",
+     "element": "cap11",
+     "label": "Data incetarii activitatii",
+     "kind": "date",
+     "type": "D(10)",
+     "required": false,
+     "help": "zz.ll.aaaa | anul din data_sf <= an_r - 1"
+    },
+    {
+     "name": "nr_zile_scutite",
+     "element": "cap11",
+     "label": "Numar zile de scutire",
+     "kind": "number",
+     "type": "N(3)",
+     "required": false,
+     "help": "IF categ_venit NOT IN (1016,1003, | 1009, 1010, 1011), | THEN nr_zile_scutite MUST NOT"
+    },
+    {
+     "name": "venit_brut",
+     "element": "cap11",
+     "label": "1.Venitul brut",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "chelt_deduc",
+     "element": "cap11",
+     "label": "2.Cheltuieli deductibile, potrivit legii",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "venit_net_anual",
+     "element": "cap11",
+     "label": "3.Venit net anual(rd.1-rd.2)/ Câştig net anual",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive | IF (venit_brut <> null || chelt_deduc | <> null) | { | IF (venit_brut - chelt_deduc > = 0), | THEN venit_net_anual = venit_brut - | chelt_deduc | ELSE venit_net_anual = null | } | IF pierdere <> null, | THEN venit_net_anual = null"
+    },
+    {
+     "name": "pierdere",
+     "element": "cap11",
+     "label": "4.Pierdere fiscală anuală (rd.2.-rd.1) /Pierdere netă anuala",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "pierdere_precedenta",
+     "element": "cap11",
+     "label": "5.Pierderi fiscale/nete reportate din anii precedenți",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "pierdere_compensata",
+     "element": "cap11",
+     "label": "6.Pierdere fiscală compensată în anul de raportare",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "venit_recalculat",
+     "element": "cap11",
+     "label": "7.Venit/câștig net anual impozabil/Venit net anual recalculat(rd.3rd.6) /Câștig/ Venit impozabil",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "venit_redus",
+     "element": "cap11",
+     "label": "8. Venit net anual impozabil redus",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "impozit11",
+     "element": "cap11",
+     "label": "9.Impozit pe venitul/câștigul net anual impozabil datorat (rd.7x10% sau rd.8x10%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    }
+   ]
+  },
+  {
+   "id": "cap12",
+   "title": "Capitolul I, 1.2: venituri din activități independente impuse pe bază de norme de venit",
+   "element": "cap12",
+   "repeat": true,
+   "fields": [
+    {
+     "name": "norma_forma_org",
+     "element": "cap12",
+     "label": "1. Forma de organizare",
+     "kind": "select",
+     "type": "N(1)",
+     "required": false,
+     "help": "norma_forma_org = (1,2)",
+     "options": [
+      [
+       "1",
+       "individual"
+      ],
+      [
+       "2",
+       "asociere fără personalitate juridică"
+      ]
+     ]
+    },
+    {
+     "name": "norma_caen",
+     "element": "cap12",
+     "label": "2.Obiectul principal de activitate",
+     "kind": "text",
+     "type": "C(4)",
+     "required": false,
+     "help": "Nomenclator CAEN | IF cap12 EXISTS, THEN | norma_ caen <> null"
+    },
+    {
+     "name": "norma_descriere_sediu_bun",
+     "element": "cap12",
+     "label": "3.Sediul",
+     "kind": "text",
+     "type": "C(250)",
+     "required": false,
+     "help": "IF cap12 EXISTS, THEN | norma_descriere_sediu_bun <> null"
+    },
+    {
+     "name": "norma_nr_doc_autoriz",
+     "element": "cap12",
+     "label": "4.1.Nr. document autorizare",
+     "kind": "text",
+     "type": "C(15)",
+     "required": false,
+     "help": "IF cap12 EXISTS, THEN | norma_nr_doc_autoriz <> null | IF norma_nr_doc_autoriz <> null, | YHEN norma_data_doc_autoriz <> | null"
+    },
+    {
+     "name": "norma_data_doc_autoriz",
+     "element": "cap12",
+     "label": "4.2.Data document autorizare",
+     "kind": "date",
+     "type": "D(10)",
+     "required": false,
+     "help": "zz.ll.aaaa | IF cap12 EXISTS, THEN | norma_data_doc_autoriz <> null"
+    },
+    {
+     "name": "norma_data_incep",
+     "element": "cap12",
+     "label": "5.Data inceperii activitatii",
+     "kind": "date",
+     "type": "D(10)",
+     "required": false,
+     "help": "zz.ll.aaaa | IF cap12 EXISTS, THEN | norma_data_incep <> null"
+    },
+    {
+     "name": "norma_data_sf",
+     "element": "cap12",
+     "label": "6.Data incetarii activitatii",
+     "kind": "date",
+     "type": "D(10)",
+     "required": false,
+     "help": "zz.ll.aaaa | norma_data_incep < = nor- | ma_data_sf | anul din norma_ data_sf == 2024 | luna din norma_data_sf == 12"
+    },
+    {
+     "name": "norma_data_susp",
+     "element": "cap12",
+     "label": "7.Data intreruperii temporare a activitatii",
+     "kind": "date",
+     "type": "D(10)",
+     "required": false,
+     "help": "zz.ll.aaaa | norma_data_incep <nor- | ma_data_susp <norma_data_sf | anul din norma_data_susp == 2024 | luna din norma_ data_susp == 12"
+    },
+    {
+     "name": "norma_nr_zile_scutite",
+     "element": "cap12",
+     "label": "8.Numar zile de scutire",
+     "kind": "number",
+     "type": "N(3)",
+     "required": false,
+     "help": "0 < norma_nr_zile_scutite <=31"
+    },
+    {
+     "name": "real_norma_venit",
+     "element": "cap12",
+     "label": "1.Norma de venit",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "IF cap12 EXISTS, THEN | real_norma_venit<> null | Doar valori pozitive"
+    },
+    {
+     "name": "real_ajustare",
+     "element": "cap12",
+     "label": "2.Norma ajustata potrivit Codului Fiscal",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "IF cap12 EXISTS, THEN | real_ajustare<> null | Doar valori pozitive | IF (categ_venit == 1006) , | THEN real_ajustare <= re- | al_norma_venit"
+    },
+    {
+     "name": "real_venit_net_anual",
+     "element": "cap12",
+     "label": "3.Venit net anual, din care",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "IF cap12 EXISTS, THEN | real_venit_net_anual<> null | Doar valori pozitive"
+    },
+    {
+     "name": "real_venit_impozit",
+     "element": "cap12",
+     "label": "3.1.Venit impozabil",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "IF cap12 EXISTS, THEN | real_venit_impozit<> null | Doar valori pozitive | real_venit_impozit < = re- | al_venit_net_anual | IF (nr_zile_scutite<> null),"
+    },
+    {
+     "name": "real_impozit",
+     "element": "cap12",
+     "label": "4.Impozit anual (rd.3.1. x 10%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "IF cap12 EXISTS, THEN | real_impozit<> null | Doar valori pozitive | real_impozit = math.round | (real_venit_impozit * 10 / 100) | rotunjire la numar intreg"
+    }
+   ]
+  },
+  {
+   "id": "cap14",
+   "title": "Capitolul I, secțiunea 2: venituri din străinătate",
+   "element": "cap14",
+   "repeat": true,
+   "fields": [
+    {
+     "name": "str_stat_realiz_v",
+     "element": "cap14",
+     "label": "Tara in care s-a realizat venitul",
+     "kind": "text",
+     "type": "C(2)",
+     "required": false,
+     "help": "IF cap14 EXISTS, | THEN"
+    },
+    {
+     "name": "str_categ_venit",
+     "element": "cap14",
+     "label": "Categoria de venit",
+     "kind": "select",
+     "type": "N(4)",
+     "required": false,
+     "options": [
+      [
+       "2027",
+       "Activități independente"
+      ],
+      [
+       "2003",
+       "Drepturi de proprietate intelectuală"
+      ],
+      [
+       "2004",
+       "Cedarea folosinței bunurilor"
+      ],
+      [
+       "2009",
+       "Activități agricole"
+      ],
+      [
+       "2010",
+       "Silvicultură"
+      ],
+      [
+       "2011",
+       "Piscicultură"
+      ],
+      [
+       "2012",
+       "Transferul titlurilor de valoare / instrumente financiare / aur"
+      ],
+      [
+       "2015",
+       "Remunerații ale membrilor consiliului de administrație și similare"
+      ]
+     ],
+     "help": "IFcap14 exista, | THEN | str_categ_venit<> null | Nomenclator str_categ_venit | IF str_categ_venit = 2012, | THEN | CONCAT(str_categ_venit , | str_stat_realiz_v ) IS UNIQUE"
+    },
+    {
+     "name": "dubla_impunere",
+     "element": "cap14",
+     "label": "Metoda de evitare a dublei impuneri",
+     "kind": "select",
+     "type": "N(1)",
+     "required": false,
+     "options": [
+      [
+       "1",
+       "metoda creditului fiscal"
+      ],
+      [
+       "2",
+       "metoda scutirii"
+      ],
+      [
+       "4",
+       "Venit scutit în baza unui acord"
+      ]
+     ],
+     "help": "dubla_impunere IN (1,2, 4) | 1 - metoda creditului fiscal | 2 - metoda scutirii | 4 - Venit scutit în baza unui acord | internațional la care România este | parte"
+    },
+    {
+     "name": "str_data_incep",
+     "element": "cap14",
+     "label": "Data începerii activității",
+     "kind": "date",
+     "type": "D(10)",
+     "required": false,
+     "help": "zz.ll.aaaa | str_data_incep < str_data_sf | anul din str_data_incep < = an_r -1 | zz.ll.aaaa | str_data_sf > str_data_incep | anul din str_data_sf > = an_r -1"
+    },
+    {
+     "name": "str_venit_brut",
+     "element": "cap14",
+     "label": "1. Venit brut",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | IF str_categ_venit<> (2012 || 2016) | THEN | str_venit_brut<> null"
+    },
+    {
+     "name": "str_chelt_deduc",
+     "element": "cap14",
+     "label": "2. Cheltuieli deductibile/alte sume deductibile",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | Daca str_categ_venit == (2012 || | 2016), atunci str_chelt_deduc= null | str_chelt_deduc >= 0"
+    },
+    {
+     "name": "str_venit_net_anual",
+     "element": "cap14",
+     "label": "3. Venit net (rd.1-2)/ Castig net anual",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | IF cap14 EXISTS, TEHN | str_venit_net_anual<> null | IF str_categ_venit<> (2012 || 2016), | THEN IF (str_venit_brut - | str_chelt_deduc> 0), | THEN | str_venit_net_anual = str_venit_brut -"
+    },
+    {
+     "name": "str_pierdere_anuala",
+     "element": "cap14",
+     "label": "4. Pierdere fiscală (rd.2-1)/ Pierdere neta anuala",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | IF str_categ_venit == 2016, THEN | str_pierdere_anuala = null | IF (str_categ_venit == (2012, 2016) ) | { | IF (str_categ_venit == 2012), THEN | str_pierdere_anuala <> null | str_venit_net_anual = null; | IF str_categ_venit == 2016, THEN | str_pierdere_anuala = null | } | ELSE"
+    },
+    {
+     "name": "str_pierdere_precedenta",
+     "element": "cap14",
+     "label": "5.Pierderi fiscale/nete reportate din anii precedenți",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive"
+    },
+    {
+     "name": "str_pierdere_compensata",
+     "element": "cap14",
+     "label": "6. Pierdere fiscală compensată în anul de raportare",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | IF str_pierdere_precedenta <> null | THEN str_pierdere_compensata <> | null"
+    },
+    {
+     "name": "str_venit_recalculat",
+     "element": "cap14",
+     "label": "7.Venit/câștig net anual impozabil (rd.3rd.6)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | (str_venit_recalculat = | str_venit_net_anual - | str_pierdere_compensata) | (str_venit_net_anual - | str_pierdere_compensata > 0)"
+    },
+    {
+     "name": "str_impozit_datorat_Ro",
+     "element": "cap14",
+     "label": "8.Impozit pe venit datorat în România",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive"
+    },
+    {
+     "name": "str_impozit_platit",
+     "element": "cap14",
+     "label": "9.Impozit pe venit plătit în străinătate",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive"
+    },
+    {
+     "name": "str_credit_fiscal",
+     "element": "cap14",
+     "label": "10.Credit fiscal recunoscut",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive"
+    },
+    {
+     "name": "str_dif_impozit_datorat",
+     "element": "cap14",
+     "label": "11.Diferență de impozit de plată (rd.8-rd.10)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | (str_dif_impozit_datorat = | str_impozit_datorat_Ro - | str_credit_fiscal) | (str_impozit_datorat_Ro - | str_credit_fiscal> 0)"
+    },
+    {
+     "name": "str_data_sf",
+     "element": "cap14",
+     "label": "Data încetării activității (zz.ll.aaaa)",
+     "kind": "date",
+     "type": "D(10)",
+     "required": false,
+     "help": "str_data_sf > str_data_incep"
+    }
+   ]
+  },
+  {
+   "id": "cas",
+   "title": "Capitolul I, 3.1: contribuția de asigurări sociale (CAS)",
+   "element": "oblig_realizat",
+   "repeat": false,
+   "fields": [
+    {
+     "name": "str_cas_baza",
+     "element": "oblig_realizat",
+     "label": "1. Baza anuală de calcul al CAS",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | IF bifa 122 == 1 | THEN | str_cas_baza <> null"
+    },
+    {
+     "name": "str_cas_datorat",
+     "element": "oblig_realizat",
+     "label": "2.CAS datorată (rd.1 x 25%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | str_cas_datorat = nerespecata | mat.round(str_cas_baza | *25/100) valoare | incorecta"
+    },
+    {
+     "name": "bifa_cas_real",
+     "element": "oblig_realizat",
+     "label": "Bifa optiune venituri realizate",
+     "kind": "select",
+     "type": "N(1)",
+     "required": false,
+     "help": "IF bifa131 == 1 ERR | THEN valoare | bifa_cas_real IN (1,2) incorecta | 1 = Am realizat venituri între 12 | inclusiv și | salarii minime brute, | 24 salarii minime brute *) | 2 = Am realizat venituri cel puțin | egale cu | 24 salarii minime brute **)",
+     "options": [
+      [
+       "1",
+       "Venituri între 12 și 24 de salarii minime"
+      ],
+      [
+       "2",
+       "Venituri de cel puțin 24 de salarii minime"
+      ]
+     ]
+    },
+    {
+     "name": "cas_total_ven",
+     "element": "oblig_realizat",
+     "label": "1. Total venituri anuale din activități independente și drepturi de proprietate intelectuală",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | IF bifa131 == 1 nerespecata | THEN | cas_total_ven <> nul"
+    },
+    {
+     "name": "cas_baza",
+     "element": "oblig_realizat",
+     "label": "2.Bază anuală calcul a CAS ( Venit ales pentru plata CAS)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | IF bifa_cas_real = 1, nerespecata | THEN | cas_baza >= 12*3300 | IF bifa_cas_real = 2, | THEN | cas_baza >= 24*3300"
+    },
+    {
+     "name": "cas_datorat",
+     "element": "oblig_realizat",
+     "label": "3.CAS datorată (rd.2 x 25%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula"
+    },
+    {
+     "name": "cas_retinut_platitor",
+     "element": "oblig_realizat",
+     "label": "4. CAS reținută de plătitorul de venit conform art.151 alin. (6^1) din Codul fiscal",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | cas_retinut_platitor <= nerespecata | cas_datorat"
+    },
+    {
+     "name": "cas_dif_plus",
+     "element": "oblig_realizat",
+     "label": "5. Diferența stabilită în plus (rd.3 - rd.4)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | cas_dif_plus = cas_datorat - nerespecata | cas_retinut_platitor"
+    }
+   ]
+  },
+  {
+   "id": "cass",
+   "title": "Capitolul I, 3.2: contribuția de asigurări sociale de sănătate (CASS)",
+   "element": "oblig_realizat",
+   "repeat": false,
+   "fields": [
+    {
+     "name": "str_cass_baza",
+     "element": "oblig_realizat",
+     "label": "3. Baza anuală de calcul al CASS",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | IF bifa 122 == 1 | THEN | str_cass_baza <. null"
+    },
+    {
+     "name": "str_cass_datorat",
+     "element": "oblig_realizat",
+     "label": "4.CASS datorată (rd.3 x 10%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | str_cass_datorat = nerespecata"
+    },
+    {
+     "name": "bifa_cass_datorat_ai",
+     "element": "oblig_realizat",
+     "label": "CASS datorată pentru veniturile din activități independente prevăzute la art.155 alin.(1) lit.b) din Codul fiscal",
+     "kind": "check",
+     "type": "N(1)",
+     "required": false,
+     "help": "IF bifa132 == 1 ERR | THEN valoare | bifa_cass_datorat_ai IN (0,1) incorecta"
+    },
+    {
+     "name": "cass_total_ven_ai",
+     "element": "oblig_realizat",
+     "label": "1. Total venituri anuale realizate din activități independente și drepturi de proprietate intelectuală, potrivit art.148 alin.(2) din Codul fiscal",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | IF bifa_cass_datorat_ai == 1 nerespecata | THEN | cass_total_ven_ai <> null"
+    },
+    {
+     "name": "baza_cass_datorat_ai",
+     "element": "oblig_realizat",
+     "label": "2. Bază anuală de calcul al CASS",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | IF bifa_cass_datorat_ai <> null nerespecata | THEN | baza_cass_datorat_ai <> nul | baza_cass_datorat_ai <= | 198000"
+    },
+    {
+     "name": "cass_datorat_ai",
+     "element": "oblig_realizat",
+     "label": "3. CASS datorată (rd.2 x 10%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | cass_datorat_ai = nerespecata | math.round(baza_cass_datorat_ | ai *10/100) | rotunjire la numar intreg"
+    },
+    {
+     "name": "cass_retinut_platitor_alin6_ai",
+     "element": "oblig_realizat",
+     "label": "4. CASS reținută de plătitorul de venit conform art.174 alin. (6) din Codul fiscal",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | nerespecata"
+    },
+    {
+     "name": "cass_dif_plus_ai",
+     "element": "oblig_realizat",
+     "label": "5. Diferența stabilită în plus (rd.3 - rd.4)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | – | IF cass_datorat_ai nerespecata | cass_retinut_platitor_alin6_ai > | 0 | THEN | cass_dif_plus_ai = | – | cass_datorat_ai | cass_retinut_platitor_alin6_ai"
+    },
+    {
+     "name": "cass_dif_minus6_ai",
+     "element": "oblig_realizat",
+     "label": "6. Diferența stabilită în minus (rd.4 - rd.3)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | – | IF cass_datorat_ai nerespecata | cass_retinut_platitor_alin6_ai < | 0 | THEN | cass_dif_minus6_ai = | cass_retinut_platitor_alin6_ai - | cass_datorat_ai"
+    },
+    {
+     "name": "cass_retinut_platitor_alin7_ai",
+     "element": "oblig_realizat",
+     "label": "7. CASS reținută de plătitorii de venituri conform art.174 alin.(7) din Codul fiscal",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | cass_retinut_platitor_alin7_ai <> nerespecata | null | <=> | cass_retinut_platitor_alin6_ai == | null | cass_retinut_platitor_alin7_ai > | 19800"
+    },
+    {
+     "name": "cass_dif_minus8_ai",
+     "element": "oblig_realizat",
+     "label": "8. Diferența stabilită în minus (suma de la rd.7 - 19.800 lei)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | IF cass_retinut_platitor_alin7_ai nerespecata | <> null | THEN"
+    },
+    {
+     "name": "bifa_cass_datorat_dpi",
+     "element": "oblig_realizat",
+     "label": "CASS datorată pentru veniturile din drepturi de proprietate intelectuală, asocierea cu o persoană juridică, contribuabil potrivit titlului II sau titlului III din Codul fiscal, cedarea folosinţei bunurilor",
+     "kind": "check",
+     "type": "N(1)",
+     "required": false,
+     "help": "IF bifa132 == 1 ERR | THEN valoare | bifa_cass_datorat_dpi IN (0,1) incorecta"
+    },
+    {
+     "name": "bifa_cass_real",
+     "element": "oblig_realizat",
+     "label": "Bifa optiune venituri realizate",
+     "kind": "select",
+     "type": "N(1)",
+     "required": false,
+     "help": "bifa_cass_datorat_dpi == 1 ERR | THEN | bifa_cas_real IN (0,1,2,3) regula | 0 = Am realizat venituri sub 6 nerespecata | salarii minime brute | Valoare | Am realizat venituri incorecta | 0 = | sub nivelul a 6 salarii | minime brute pe ţară | (cass_total_ven < 6* | salMin) | Am realizat venituri | 1 ",
+     "options": [
+      [
+       "1",
+       "6 salarii minime"
+      ],
+      [
+       "2",
+       "12 salarii minime"
+      ],
+      [
+       "3",
+       "24 de salarii minime"
+      ]
+     ]
+    },
+    {
+     "name": "cass_ven_dpi",
+     "element": "oblig_realizat",
+     "label": "1.1. Venit din drepturi de proprietate intelectuală",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | nerespecata | IF bifa_cass_real <> null | THEN | cass_ven_dpi <> null"
+    },
+    {
+     "name": "cass_ven_asc",
+     "element": "oblig_realizat",
+     "label": "1.2.Venit distribuit din asocieri cu persoane juridice, contribuabili potrivit prevederilor titlului II sau titlului III din Codul fiscal",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive | IF bifa_cass_real <> | THEN | cass_ven_asc <> null"
+    },
+    {
+     "name": "cass_ven_cfb",
+     "element": "oblig_realizat",
+     "label": "1.3. venit din cedarea folosinţei bunurilor",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | nerespecata | IF bifa_cass_real <> | THEN | cass_ven_cfb<> null"
+    },
+    {
+     "name": "cass_ven_inv",
+     "element": "oblig_realizat",
+     "label": "1.4. venit şi/sau câştig din investiţii",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | nerespecata | IF bifa_cass_real <> | THEN | cass_ven_inv<> null"
+    },
+    {
+     "name": "cass_ven_asp",
+     "element": "oblig_realizat",
+     "label": "1.5.venit din activităţi agricole, silvicultură şi",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | nerespecata | IF bifa_cass_real <>"
+    },
+    {
+     "name": "cass_ven_alt",
+     "element": "oblig_realizat",
+     "label": "1.6. venit din alte surse",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | nerespecata | IF bifa_cass_real <> | THEN | cass_ven_alt<> null"
+    },
+    {
+     "name": "cass_total_ven",
+     "element": "oblig_realizat",
+     "label": "TOTAL",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "ERR | Doar valori pozitive regula | nerespecata | = | cass_total_ven cass_ven_dpi | + cass_ven_asc + cass_ven_cfb | + cass_ven_inv + cass_ven_asp | + cass_ven_alt"
+    },
+    {
+     "name": "cass_baza",
+     "element": "oblig_realizat",
+     "label": "2.Baza anuală de calcul a CASS(numar luni x salariu minim",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive | IF bifa_cass_real = 1, | THEN | cass_baza = 6*3300 | IF bifa_cass_real = 2, | THEN | cass_baza = 12*3300 | IF bifa_cass_real = 3, | THEN | csas_baza = 24*3300"
+    },
+    {
+     "name": "cass_datorat",
+     "element": "oblig_realizat",
+     "label": "3.CASS datorată (rd.2 x 10%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | nerespecata"
+    },
+    {
+     "name": "cass_retinut",
+     "element": "oblig_realizat",
+     "label": "4. CASS reținută de plătitorul de venit conform art.174^1 alin. (8) din Codul fiscal",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | cass_retinut <= cass_datorat nerespecata"
+    },
+    {
+     "name": "cass_dif_plus",
+     "element": "oblig_realizat",
+     "label": "5. Diferența stabilită în plus (rd.3 - rd.4)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "cass_dif_plus = cass_datorat - ERR | cass_retinut regula | nerespecata"
+    }
+   ]
+  },
+  {
+   "id": "calc",
+   "title": "Capitolul I, secțiunea 4: calculul impozitului pentru activități independente și drepturi de autor în sistem real",
+   "element": "oblig_realizat",
+   "repeat": false,
+   "fields": [
+    {
+     "name": "real_venit_net_recalculat_ai",
+     "element": "oblig_realizat",
+     "label": "1. Suma veniturilor nete recalculate din activităţi independente, impuse în sistem real (rd.7 de la 1.1.B)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | nerespecata | IF bifa14 ==1 | THEN | real_venit_net_recalculat_ai <> null | IF(scutire (i) = 0 && det_ven_net(i) | == 1 && categ_venit (i) = (1016)) | THEN"
+    },
+    {
+     "name": "real_cas_deductibila_ai",
+     "element": "oblig_realizat",
+     "label": "5. CAS deductibilă (rd.3 × rd.4)",
+     "kind": "number",
+     "type": "",
+     "required": false,
+     "help": "74 real_cas_deductibila_ai Doar valori positive | 5. CAS | deductibilă (rd.3 | real_cas_deductibila_ai = re- | x rd.4) | al_cas_pondere_ai * re- | al_cas_datorata_ai"
+    },
+    {
+     "name": "real_cass_deductibila_ai",
+     "element": "oblig_realizat",
+     "label": "6. CASS deductibilă (rd.3 x rd.4 sau rd.3 x rd.5)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "real_venit_net_impozabil_ai",
+     "element": "oblig_realizat",
+     "label": "4.Venit net anual impozabil (rd.1-rd.2 - rd.3 )",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive ERR | regula | nerespecata | IF (real_venit_net_recalculat_ai >= | real_cas-deductibil_ai + real_cass- | deductibil_ai) | THEN | real_venit_net_impozabil_ai = | – | real_venit_net_recalculat_ai | real_cas-deductibil_ai – | real_cass-deductibil_ai | ELSE | real_venit_net_impozabi"
+    },
+    {
+     "name": "real_venit_net_impozabil_redus_ai",
+     "element": "oblig_realizat",
+     "label": "5.Venit net anual impozabil redus",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | real_venit_net_impozabil_redus_ai | <= real_venit_net_impozabil_ai | IF real_venit_net_impozabil_ai = 0 | THEN | real_venit_net_impozabil_redus_ai | = 0"
+    },
+    {
+     "name": "real_impozit_datorat_ai",
+     "element": "oblig_realizat",
+     "label": "6.Total impozit anual datorat (rd.4x10% sau rd.5x10%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive ERR | regula | nerespecata | IF | (real_venit_net_impozabil_redus_ai | <> null) | THEN | real_impozit_datorat_ai = | math.round(real_venit_net_impozabil | _redus_ai * 10/100) | ELSE | real_impozit_datorat_ai = | math.round(real_venit_net_impozabil | _ai * 10/100) | Rotunjire la "
+    },
+    {
+     "name": "real_cas_pondere_ai",
+     "element": "oblig_realizat",
+     "label": "3. Ponderea venitului net anual determinat",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive | real_cas_pondere_ai ="
+    },
+    {
+     "name": "real_cas_datorata_ai",
+     "element": "oblig_realizat",
+     "label": "4.CAS datorată (rd.3 de la subsecțiunea 1, secțiunea 3)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "real_cass_pondere_ai",
+     "element": "oblig_realizat",
+     "label": "3. Ponderea venitului net anual determinat în sistem real în total venit cumulat potrivit art.170 alin.(1) din Codul fiscal (rd.1/rd.2)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "real_cass_datorata_ai",
+     "element": "oblig_realizat",
+     "label": "4. CASS datorată (rd.2 de subsecțiunea la 2.1, secțiunea 3)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "real_cass_calculata_ai",
+     "element": "oblig_realizat",
+     "label": "5. CASS calculată asupra veniturilor nete/brute realizate sau norma anuală de venit, potrivit art.174 alin.(1) din Codul fiscal 1)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "real_venit_net_recalculat_dpi",
+     "element": "oblig_realizat",
+     "label": "1. Suma veniturilor nete recalculate din drepturi pe proprietate intelectuală, impuse în sistem real (rd.7 de la 1.1.B) 2.CAS deductibilă(rd.5 de la subsecțiunea 51)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive | IF bifa14 ==1 | THEN | real_venit_net_recalculat_dpi <> null | IF(scutire (i) = 0 && det_ven_net(i) | == 1 && categ_venit (i) = (1003)) | THEN | real_venit_net_recalculat_dpi = | SUM(venit_recalculat (i)) | real_venit_net_recalculat_dpi >= re- | al_cas-deductibil_dpi + real_ca"
+    },
+    {
+     "name": "real_cas_dpi",
+     "element": "oblig_realizat",
+     "label": "CAS deductibilă (drepturi de proprietate intelectuală)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive"
+    },
+    {
+     "name": "real_venit_net_impozabil_dpi",
+     "element": "oblig_realizat",
+     "label": "3.Venit net anual impozabil (rd.1-rd.2)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive | real_venit_net_impozabil_dpi = | – | real_venit_net_recalculat_dpi | real_cas- deductibila _dpi"
+    },
+    {
+     "name": "real_venit_net_impozabil_redus_dpi",
+     "element": "oblig_realizat",
+     "label": "4.Venit net anual impozabil redus",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | real_venit_net_impozabil_redus_dpi | <= real_venit_net_impozabil_dpi | IF real_venit_net_impozabil_dpi = 0 | THEN | real_venit_net_impozabil_redus_dpi | = 0"
+    },
+    {
+     "name": "real_impozit_datorat_dpi",
+     "element": "oblig_realizat",
+     "label": "5.Total impozit anual datorat (rd.3x10% sau rd.4x10%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | IF | (real_venit_net_impozabil_redus_dpi | <> null) | THEN | real_impozit_datorat_dpi = | math.round(real_venit_net_impozabil | _redus_dpi * 10/100) | ELSE | real_impozit_datorat_dpi = | math.round(real_venit_net_impozabil | _dpi * 10/100) | Rotunjire la numar intreg"
+    },
+    {
+     "name": "real_cas_pondere_dpi",
+     "element": "oblig_realizat",
+     "label": "3. Ponderea venitului net anual determinat în sistem real în total venituri cumulate potrivit art.148 alin.(2) din Codul fiscal (rd.1/rd.2)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive | real_cas_pondere_dpi = | math.round(real_cas_venit_net _dpi / | real_ cas_total_ven_dpi) | rotunjire la 5 zecimale"
+    },
+    {
+     "name": "real_cas_datorata_dpi",
+     "element": "oblig_realizat",
+     "label": "4. CAS datorată (rd.3 de la subsecțiunea 1, secțiunea 3)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori pozitive"
+    },
+    {
+     "name": "real_cas_deductibila_dpi",
+     "element": "oblig_realizat",
+     "label": "5. CAS deductibilă (rd.3 x rd.4)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | real_cas_deductibila_dpi = re- | al_cas_pondere_dpi * re- | al_cas_datorata_dpi"
+    },
+    {
+     "name": "real_impozit_diferenta_CASS",
+     "element": "oblig_realizat",
+     "label": "2.Impozit datorat (rd.1 x 10%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | real_impozit_diferenta_CASS = | math.round(real _diferenta_CASS * | 10/100) | rotunjire la numar intreg"
+    },
+    {
+     "name": "real_impozit_inchiriere",
+     "element": "oblig_realizat",
+     "label": "2.Impozit anual (rd.1 *10%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "real_impozit_inchiriere = ERR | math.round(real_venit regula | _inchiriere *10/100) nerespecata"
+    }
+   ]
+  },
+  {
+   "id": "sumar",
+   "title": "Capitolul I, secțiunea 5: impozitul și contribuțiile de plată sau de restituit",
+   "element": "oblig_realizat",
+   "repeat": false,
+   "fields": [
+    {
+     "name": "oblimpoz_real_total",
+     "element": "oblig_realizat",
+     "label": "1. Impozit pe venitul anual (suma impozitelor de la capitolul I)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | oblimpoz_real_total = | ∑impozit11(i) | + | ∑real_impozit(j) + | ∑str_dif_impozit_datorat(l) + | real_impozit_inchiriere | + | real_impozit_datorat_ai | + | real_impozit_datorat_dpi | + | real_impozit_diferenta_CASS"
+    },
+    {
+     "name": "oblimpoz_real_anticipat",
+     "element": "oblig_realizat",
+     "label": "2. Plăți anticipate, potrivit dispozițiilor art.68^2 și art.115 alin.(2^1) din Legea nr.227/2015, cu modificările și completările ulterioare",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive"
+    },
+    {
+     "name": "oblimpoz_real_dif_deplata",
+     "element": "oblig_realizat",
+     "label": "3. Diferențe de impozit în plus rezultate din definitivarea impozitului anual datorat (rd.1 - rd.2)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | IF oblimpoz_real_total - oblim- | poz_real_anticipat > 0 | THEN oblimpoz_real_dif_deplata = | oblimpoz_real_total - oblim- | poz_real_anticipat | ELSE oblimpoz_real_dif_deplata = | null"
+    },
+    {
+     "name": "oblimpoz_real_dif_restituit",
+     "element": "oblig_realizat",
+     "label": "4. Diferențe de impozit în minus rezultate din definitivarea impozitului anual",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | IF oblimpoz_real_anticipat - oblim- | poz_real_total > 0 THEN oblim-"
+    },
+    {
+     "name": "oblcas_real_difPlus",
+     "element": "oblig_realizat",
+     "label": "1.Diferența stabilită în plus",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | oblcas_real_difPlus = cas_dif_plus"
+    },
+    {
+     "name": "oblcas_real_str",
+     "element": "oblig_realizat",
+     "label": "2. CAS datorată pentru venituri asimilate salariilor pentru activitatea desfășurată în străinătate",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | oblcas_real_str = str_cas_datorat"
+    },
+    {
+     "name": "oblcass_real_difMinus_ai",
+     "element": "oblig_realizat",
+     "label": "2. Diferența stabilită în minus pentru veniturile din activități independente",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | oblcass_real_difMinus_ai | = cas_dif_minus6_ai"
+    },
+    {
+     "name": "oblcass_real_difMinus_174",
+     "element": "oblig_realizat",
+     "label": "3. Diferența stabilită în minus conform art.174",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | oblcass_real_difMinus_174 ="
+    },
+    {
+     "name": "oblcass_real_str",
+     "element": "oblig_realizat",
+     "label": "5. CASS datorată pentru venituri asimilate salariilor pentru activitatea desfășurată în străinătate",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | oblcass_real_str = str_cass_datorat"
+    },
+    {
+     "name": "impozit_venit_plus",
+     "element": "oblig_realizat",
+     "label": "1. Impozit pe venit stabilit în plus (rd.3 de la subsecțiunea I",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | impozit_venit_plus = oblim- | poz_real_dif_deplata"
+    },
+    {
+     "name": "impozit_venit_minus",
+     "element": "oblig_realizat",
+     "label": "2. Impozit pe venit stabilit în minus (rd.4 de la subsecțiunea I)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | impozit_venit_minus = oblim- | poz_real_dif_restituit"
+    },
+    {
+     "name": "cas_plus",
+     "element": "oblig_realizat",
+     "label": "3. CAS stabilită în plus (rd.1+rd 2 de la subsecţiunea II)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | + | cas_plus = oblcas_real_difPlus | oblcas_real_str"
+    },
+    {
+     "name": "cass_plus",
+     "element": "oblig_realizat",
+     "label": "4. CASS stabilită în plus (rd.1+rd.4+rd.5 de la subsecţiunea III)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | cass_plus = oblcass_real_difPlus | _ai + oblcass_real_difPlus _dpi + | oblcass_real_str"
+    },
+    {
+     "name": "cass_minus",
+     "element": "oblig_realizat",
+     "label": "5. CASS stabilită în minus (rd.2+rd.3 de la subsecţiunea III)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | cass_minus = | oblcass_real_difMinus_ai + | oblcass_real_difMinus_174"
+    },
+    {
+     "name": "dif_de_plata",
+     "element": "oblig_realizat",
+     "label": "6. Diferență de plată (rd.1 + rd.3 + rd.4) - (rd.2 + rd. 5)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | dif_de_plata = impozit_venit_plus + | cas_plus + cass_plus - im- | pozit_venit_minus - cass_minus | IF dif_de_plata EXISTS THEN | de_restituit = null"
+    },
+    {
+     "name": "dif_de_restituit",
+     "element": "oblig_realizat",
+     "label": "7. Diferență de restituit (rd.2 + rd.5) - (rd.1 + rd.3 + rd.4)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | dif_de_restituit = im-"
+    },
+    {
+     "name": "oblimpozit_real_bonif",
+     "element": "oblig_realizat",
+     "label": "Bonificație impozit pe venit",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false
+    },
+    {
+     "name": "oblcas_real_bonif",
+     "element": "oblig_realizat",
+     "label": "Bonificație CAS",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false
+    },
+    {
+     "name": "oblcass_real_bonif",
+     "element": "oblig_realizat",
+     "label": "Bonificație CASS",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false
+    }
+   ]
+  },
+  {
+   "id": "estimat",
+   "title": "Capitolul II: opțiunea pentru plata CASS în anul în curs",
+   "element": "oblig_estimat",
+   "repeat": false,
+   "fields": [
+    {
+     "name": "bifa_optiune",
+     "element": "oblig_estimat",
+     "label": "Optez pentru plata CASS pentru anul în curs",
+     "kind": "check",
+     "type": "N(1)",
+     "required": false,
+     "help": "bifa_optiune = 1"
+    },
+    {
+     "name": "situatie_optiune",
+     "element": "oblig_estimat",
+     "label": "Situația în care mă încadrez",
+     "kind": "select",
+     "type": "C(1)",
+     "required": false,
+     "options": [
+      [
+       "A",
+       "A. Încep să desfășor activități independente"
+      ],
+      [
+       "B",
+       "B. Activități independente cu pierdere fiscală în anul anterior"
+      ],
+      [
+       "C",
+       "C. Activități independente cu venit net zero în anul anterior"
+      ],
+      [
+       "D",
+       "D. Venituri din drepturi de autor, asocieri, chirii, agricole, investiții, alte surse"
+      ],
+      [
+       "E",
+       "E. Persoană fără venituri"
+      ],
+      [
+       "F",
+       "F. Venituri pentru care nu se datorează CASS"
+      ]
+     ],
+     "help": "situatie_optiune IN (A, B, C,D,E F) | A. Încep în cursul anului fiscal să des- | fășor activități independente, altele decât | cele din contracte sportive încheiate po- | trivit Legii nr.69/2000, cu modificările și | completările ulterioare | B. Desfășor activități independente și am | înregistrat p"
+    },
+    {
+     "name": "baza_optiune",
+     "element": "oblig_estimat",
+     "label": "1.Bază de calcul al CASS",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | baza_optiune = 24300 | IF bifa_optiune = 1 THEN | ba- | za_optiune <> null"
+    },
+    {
+     "name": "cass_optiune",
+     "element": "oblig_estimat",
+     "label": "2. CASS datorată (rd.1 × 10%)",
+     "kind": "number",
+     "type": "N(15)",
+     "required": false,
+     "help": "Doar valori positive | cass_optiune = | math.round(baza_optiune * 10/ 100) | = 2430 | rotunjjire la numar intreg | bifa_optiune_coasigurat = 1 | totalCassDatorat = | cass_optiune + | totalCassDatoratCoasigurat | totalCassDatoratCoasigurat = | SUM(cassDatoratCoasigurat)"
+    },
+    {
+     "name": "bifa_optiune_coasigurat",
+     "element": "oblig_estimat",
+     "label": "Optez pentru plata CASS și pentru persoane aflate în întreținere",
+     "kind": "check",
+     "type": "",
+     "required": false
+    },
+    {
+     "name": "totalCassDatoratCoasigurat",
+     "element": "oblig_estimat",
+     "label": "2. Total CASS datorată pentru persoanele aflate în întreținere",
+     "kind": "number",
+     "type": "",
+     "required": false
+    },
+    {
+     "name": "totalCassDatorat",
+     "element": "oblig_estimat",
+     "label": "3. Total CASS datorată (rd.1 + rd.2)",
+     "kind": "number",
+     "type": "",
+     "required": false
+    }
+   ]
+  },
+  {
+   "id": "coasigurat",
+   "title": "Capitolul II, secțiunea 2: CASS pentru persoane aflate în întreținere (cel mult 3)",
+   "element": "coasigurat",
+   "repeat": true,
+   "fields": [
+    {
+     "name": "bazaCassCoasigurat",
+     "element": "coasigurat",
+     "label": "1. Baza de calcul al CASS (6 salarii minime)",
+     "kind": "number",
+     "type": "",
+     "required": false
+    },
+    {
+     "name": "cassDatoratCoasigurat",
+     "element": "coasigurat",
+     "label": "2. CASS datorată (rd.1 × 10%)",
+     "kind": "number",
+     "type": "",
+     "required": false
+    },
+    {
+     "name": "cnpCoasigurat",
+     "element": "coasigurat",
+     "label": "CNP",
+     "kind": "number",
+     "type": "N(13)",
+     "required": true,
+     "help": "Validare CNP, strict 13 caratere | aparitie unica in formular"
+    },
+    {
+     "name": "numeCoasigurat",
+     "element": "coasigurat",
+     "label": "Prenume și nume",
+     "kind": "text",
+     "type": "C(250)",
+     "required": true,
+     "help": "Prenume-Nume"
+    },
+    {
+     "name": "tipCoasigurat",
+     "element": "coasigurat",
+     "label": "Soț/soție sau părinte",
+     "kind": "select",
+     "type": "N(1)",
+     "required": true,
+     "options": [
+      [
+       "1",
+       "Soț / soție"
+      ],
+      [
+       "2",
+       "Părinte"
+      ]
+     ],
+     "help": "tipCoAsigurat IN (1,2) | 1 = sot/ sotie, o singura aparitie | 2 = parinte, max 2 aparitii"
+    }
+   ]
+  },
+  {
+   "id": "imp",
+   "title": "Împuternicit / curator (dacă e cazul)",
+   "element": "d212",
+   "repeat": false,
+   "fields": [
+    {
+     "name": "den_i",
+     "element": "d212",
+     "label": "Nume, prenume/ Denumire",
+     "kind": "text",
+     "type": "C(60)",
+     "required": false
+    },
+    {
+     "name": "cif_i",
+     "element": "d212",
+     "label": "Cod de identificare fiscală",
+     "kind": "number",
+     "type": "N(13)",
+     "required": false,
+     "help": "Format valid CNP, NIF sau CUI ERR | format invalid"
+    },
+    {
+     "name": "adresa_i",
+     "element": "d212",
+     "label": "Adresa împuternicitului",
+     "kind": "text",
+     "type": "C(200)",
+     "required": false
+    },
+    {
+     "name": "telefon_i",
+     "element": "d212",
+     "label": "Telefon",
+     "kind": "text",
+     "type": "C(15)",
+     "required": false,
+     "help": "Doar caractere numerice ATT | format invalid | Numar valid in retele telefonice | din Romania"
+    },
+    {
+     "name": "fax_i",
+     "element": "d212",
+     "label": "Fax",
+     "kind": "text",
+     "type": "C(15)",
+     "required": false,
+     "help": "Doar caractere numerice ATT | format invalid | Numar valid in retele telefonice | din Romania"
+    },
+    {
+     "name": "email_i",
+     "element": "d212",
+     "label": "Email",
+     "kind": "text",
+     "type": "C(200)",
+     "required": false,
+     "help": "Format valid adresa email ERR | format invalid"
+    },
+    {
+     "name": "cont_bancar",
+     "element": "d212",
+     "label": "Cont bancar (IBAN) a imputernicitului/ curatorului",
+     "kind": "text",
+     "type": "C(24)",
+     "required": false,
+     "help": "Format valid IBAN ERR | format invalid"
+    }
+   ]
+  }
+ ]
+}

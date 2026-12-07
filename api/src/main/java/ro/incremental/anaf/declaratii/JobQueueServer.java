@@ -83,6 +83,9 @@ public class JobQueueServer {
         route("GET", "/mirror/{path...}", r -> forms.mirror(r.p("path"), mirrorBase(r)));
 
         route("GET", "/formular", WebForms::page);
+        route("GET", "/formular/d212.json", WebForms::d212Model);
+        route("GET", "/formular/d212", r -> WebForms.page212(r));
+        route("POST", "/formular/d212/complet", WebForms::d212Complete);
         route("POST", "/formular/{form}", r -> WebForms.create(r, r.p("form")));
         route("POST", "/mcp", McpServer::http);
         route("GET", "/mcp", r -> FormsWebService.error(405, "MCP: trimiteti mesajele JSON-RPC cu POST"));

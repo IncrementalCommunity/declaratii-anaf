@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D212: declarația unică, formular complet</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #888; --ok: #2e7d32; --warn: #b26a00; --err: #c62828; --accent: #1565c0; --calc: #1565c014; }
+  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 1060px; margin: 2rem auto 6rem; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+  p.lead { color: var(--muted); margin: 0 0 1rem; }
+  details.sec { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 .8rem; }
+  details.sec > summary { cursor: pointer; padding: .7rem 1rem; font-weight: 600; }
+  details.sec > div { padding: 0 1rem 1rem; }
+  .grid { display: grid; gap: .55rem .8rem; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); align-items: end; }
+  label { display: grid; gap: .2rem; font-size: .8rem; color: var(--muted); }
+  label.chk { display: flex; gap: .45rem; align-items: flex-start; color: inherit; font-size: .88rem; grid-column: 1 / -1; }
+  label.chk input { margin-top: .2rem; }
+  input, select, button { font: inherit; padding: .4rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  input.calc { background: var(--calc); }
+  input.bad, select.bad { border-color: var(--err); box-shadow: 0 0 0 1px var(--err); }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .row { border: 1px dashed var(--line); border-radius: 8px; padding: .6rem .7rem .8rem; margin: 0 0 .6rem; position: relative; }
+  .row .remove { position: absolute; top: .35rem; right: .45rem; font-size: .8rem; padding: .1rem .5rem; }
+  .row h4 { margin: 0 0 .4rem; font-size: .85rem; color: var(--muted); font-weight: 500; }
+  .bar { position: sticky; bottom: 0; background: Canvas; border-top: 1px solid var(--line); padding: .7rem 0; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  .muted { color: var(--muted); font-size: .85rem; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: .85rem; margin: .4rem 0 0; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+  #result { display: none; border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; margin: 1rem 0; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<h1>D212: declarația unică, formular complet</h1>
+<p class="lead">Toate secțiunile declarației unice (versiunea curentă), ca în PDF-ul inteligent ANAF: venituri din România și din străinătate,
+  CAS și CASS, opțiunea pentru CASS și persoanele aflate în întreținere. Câmpurile cu fundal colorat se calculează singure (le puteți
+  modifica). „Verifică” trimite declarația la validatorul ANAF și arată erorile lângă câmpuri; „Creează PDF” dă PDF-ul de încărcat în SPV.
+  Formular neoficial al proiectului <a href="/formular">DUKIntegrator</a>; datele rămân pe acest calculator. Nu este un sfat fiscal.</p>
+<div id="form"><p class="muted">Se încarcă…</p></div>
+<div id="result"></div>
+<div class="bar">
+  <button class="primary" id="check">Verifică</button>
+  <button id="pdf">Creează PDF</button>
+  <button id="save">Salvează datele (JSON)</button>
+  <label class="muted" style="display:inline-flex;gap:.3rem;align-items:center">Încarcă datele <input type="file" id="load" accept=".json"></label>
+  <span class="muted" id="status"></span>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let model, rows = {};
+  const num = (v) => { const n = parseFloat(String(v == null ? "" : v).replace(/\s/g, "").replace(",", ".")); return isNaN(n) ? 0 : n; };
+  const r10 = (v) => Math.round(v * 10 / 100);
+
+  function fieldHtml(f, prefix) {
+    const id = prefix + f.name;
+    const title = f.help ? ' title="' + esc(f.help) + '"' : "";
+    if (f.kind === "check") return '<label class="chk"' + title + '><input type="checkbox" data-f="' + f.name + '" id="' + id + '"> <span>' + esc(f.label) + '</span></label>';
+    if (f.kind === "select") return '<label' + title + '>' + esc(f.label) + ' <select data-f="' + f.name + '" id="' + id + '"><option value=""></option>' +
+      f.options.map(([v, t]) => '<option value="' + esc(v) + '">' + esc(v + " – " + t) + '</option>').join("") + '</select></label>';
+    const type = f.kind === "date" ? "date" : f.kind === "number" ? "text" : "text";
+    const mode = f.kind === "number" ? ' inputmode="numeric"' : "";
+    return '<label' + title + '>' + esc(f.label) + (f.required ? " *" : "") + ' <input type="' + type + '"' + mode + ' data-f="' + f.name + '" id="' + id + '"></label>';
+  }
+
+  function render() {
+    let h = "";
+    for (const s of model.sections) {
+      h += '<details class="sec" id="sec-' + s.id + '"' + (["ident", "tip", "ce", "cap11", "sumar"].includes(s.id) ? " open" : "") + '><summary>' + esc(s.title) + '</summary><div>';
+      if (s.repeat) {
+        h += '<div id="rows-' + s.id + '"></div><button type="button" data-add="' + s.id + '">+ Adaugă</button>';
+      } else {
+        h += '<div class="grid" data-el="' + s.element + '">' + s.fields.map((f) => fieldHtml(f, s.element + ".")).join("") + '</div>';
+      }
+      h += '</div></details>';
+    }
+    $("form").innerHTML = h;
+    document.querySelectorAll("[data-add]").forEach((b) => b.onclick = () => addRow(b.dataset.add));
+    $("form").addEventListener("input", calc);
+    $("form").addEventListener("change", calc);
+    const year = $("d212.an_r");
+    if (year && !year.value) year.value = new Date().getFullYear() - 1;
+  }
+
+  function addRow(sid, values) {
+    const s = model.sections.find((x) => x.id === sid);
+    rows[sid] = (rows[sid] || 0) + 1;
+    const n = rows[sid];
+    const div = document.createElement("div");
+    div.className = "row";
+    div.dataset.el = s.element;
+    div.innerHTML = '<h4>' + esc(s.element === "coasigurat" ? "Persoană în întreținere" : "Rând") + ' ' + n + '</h4><button type="button" class="remove">șterge</button>' +
+      '<div class="grid">' + s.fields.map((f) => fieldHtml(f, s.element + n + ".")).join("") + '</div>';
+    div.querySelector(".remove").onclick = () => { div.remove(); calc(); };
+    $("rows-" + sid).appendChild(div);
+    if (values) fill(div, values);
+    calc();
+    return div;
+  }
+
+  // ---------------------------------------------------------------- reading and writing values
+  const read = (box) => {
+    const o = {};
+    box.querySelectorAll("[data-f]").forEach((el) => {
+      if (el.type === "checkbox") { if (el.checked) o[el.dataset.f] = "1"; }
+      else if (el.value !== "") o[el.dataset.f] = el.value;
+    });
+    return o;
+  };
+  const fill = (box, values) => {
+    box.querySelectorAll("[data-f]").forEach((el) => {
+      const v = values[el.dataset.f];
+      if (v == null) return;
+      if (el.type === "checkbox") el.checked = v === "1" || v === 1 || v === true;
+      else el.value = v;
+    });
+  };
+  function collect() {
+    const data = {};
+    document.querySelectorAll(".grid[data-el]").forEach((g) => { data[g.dataset.el] = Object.assign(data[g.dataset.el] || {}, read(g)); });
+    for (const el of ["cap11", "cap12", "cap14", "coasigurat"]) {
+      data[el] = [...document.querySelectorAll('.row[data-el="' + el + '"]')].map((r) => read(r.querySelector(".grid")));
+    }
+    return data;
+  }
+  // a calculated value: written unless the person typed over it
+  function set(box, name, value) {
+    const el = box.querySelector('[data-f="' + name + '"]');
+    if (!el) return;
+    el.classList.add("calc");
+    if (el.dataset.manual === "1") return;
+    el.value = value === null || value === undefined || value === "" || (typeof value === "number" && value === 0 && !el.dataset.zero) ? "" : String(value);
+  }
+  document.addEventListener("input", (e) => { if (e.target.classList && e.target.classList.contains("calc")) e.target.dataset.manual = e.target.value === "" ? "" : "1"; }, true);
+
+  // ---------------------------------------------------------------- calculations (the common rules of the smart PDF)
+  function calc() {
+    // an element's fields can be spread over several sections (oblig_realizat, d212): look in all of them
+    const g = (el) => ({ querySelector: (sel) => { for (const box of document.querySelectorAll('.grid[data-el="' + el + '"]')) { const r = box.querySelector(sel); if (r) return r; } return null; },
+      querySelectorAll: (sel) => [...document.querySelectorAll('.grid[data-el="' + el + '"]')].flatMap((box) => [...box.querySelectorAll(sel)]) });
+    const root = g("d212"), real = g("oblig_realizat"), est = g("oblig_estimat");
+    const v = (box, name) => { const el = box && box.querySelector('[data-f="' + name + '"]'); return el ? (el.type === "checkbox" ? (el.checked ? 1 : 0) : el.value) : ""; };
+    const year = String(v(root, "an_r") || new Date().getFullYear() - 1);
+    const salMin = model.salMin[year] || model.salMin[Object.keys(model.salMin).sort().pop()];
+    let tax = 0, cassIncome = { dpi: 0, cfb: 0, inv: 0, asp: 0, alt: 0 };
+
+    document.querySelectorAll('.row[data-el="cap11"]').forEach((row) => {
+      const cat = v(row, "categ_venit");
+      const brut = num(v(row, "venit_brut"));
+      if (cat === "1015" && v(row, "det_ven_net") === "") { const sel = row.querySelector('[data-f="det_ven_net"]'); if (sel) sel.value = "1"; }
+      if (cat === "1015") set(row, "chelt_deduc", brut ? Math.round(brut * 0.2) : "");   // cote forfetare 20% for rent
+      const chelt = num(v(row, "chelt_deduc"));
+      const net = brut - chelt;
+      set(row, "venit_net_anual", brut || chelt ? (net >= 0 ? net : "") : "");
+      set(row, "pierdere", net < 0 ? -net : "");
+      const recalc = Math.max(0, (net > 0 ? net : 0) - num(v(row, "pierdere_compensata")));
+      set(row, "venit_recalculat", brut ? recalc : "");
+      const base = num(v(row, "venit_redus")) || recalc;
+      set(row, "impozit11", brut ? r10(base) : "");
+      tax += num(v(row, "impozit11"));
+      const key = { "1003": "dpi", "1015": "cfb", "1012": "inv", "1009": "asp", "1010": "asp", "1011": "asp", "1021": "alt", "1022": "alt", "1023": "alt", "1024": "alt" }[cat];
+      if (key) cassIncome[key] += key === "dpi" ? 0 : (net > 0 ? net : 0);
+    });
+    document.querySelectorAll('.row[data-el="cap12"]').forEach((row) => {
+      set(row, "real_impozit", num(v(row, "real_venit_impozit")) ? r10(num(v(row, "real_venit_impozit"))) : "");
+      tax += num(v(row, "real_impozit"));
+    });
+    document.querySelectorAll('.row[data-el="cap14"]').forEach((row) => {
+      const brut = num(v(row, "str_venit_brut")), chelt = num(v(row, "str_chelt_deduc")), net = brut - chelt;
+      set(row, "str_venit_net_anual", brut ? (net >= 0 ? net : "") : "");
+      set(row, "str_pierdere_anuala", net < 0 ? -net : "");
+      const recalc = Math.max(0, (net > 0 ? net : 0) - num(v(row, "str_pierdere_compensata")));
+      set(row, "str_venit_recalculat", brut ? recalc : "");
+      const datorat = r10(recalc);
+      set(row, "str_impozit_datorat_Ro", brut ? datorat : "");
+      if (v(row, "dubla_impunere") === "1") set(row, "str_credit_fiscal", Math.min(num(v(row, "str_impozit_platit")), datorat) || "");
+      set(row, "str_dif_impozit_datorat", brut ? Math.max(0, datorat - num(v(row, "str_credit_fiscal"))) : "");
+      tax += num(v(row, "str_dif_impozit_datorat"));
+    });
+
+    // which chapters the declaration has
+    const has = (el) => document.querySelectorAll('.row[data-el="' + el + '"]').length > 0;
+    const tick = (name, on) => { const el = root.querySelector('[data-f="' + name + '"]'); if (el && !el.dataset.touched) el.checked = on; };
+    tick("bifa111", has("cap11")); tick("bifa112", has("cap12")); tick("bifa121", has("cap14"));
+
+    // CASS on income other than salaries (cap. I, 3.2, art. 174^1): brackets of 6, 12, 24 minimum wages
+    if (real) {
+      set(real, "cass_ven_cfb", cassIncome.cfb || ""); set(real, "cass_ven_inv", cassIncome.inv || ""); set(real, "cass_ven_asp", cassIncome.asp || ""); set(real, "cass_ven_alt", cassIncome.alt || "");
+      const total = ["cass_ven_dpi", "cass_ven_asc", "cass_ven_cfb", "cass_ven_inv", "cass_ven_asp", "cass_ven_alt"].reduce((a, n) => a + num(v(real, n)), 0);
+      set(real, "cass_total_ven", total || "");
+      let bracket = total >= 24 * salMin ? 3 : total >= 12 * salMin ? 2 : total >= 6 * salMin ? 1 : 0;
+      const sel = real.querySelector('[data-f="bifa_cass_real"]');
+      if (sel && !sel.dataset.touched) sel.value = bracket ? String(bracket) : "";
+      bracket = num(v(real, "bifa_cass_real"));
+      const base = bracket ? [0, 6, 12, 24][bracket] * salMin : 0;
+      set(real, "cass_baza", base || "");
+      set(real, "cass_datorat", base ? r10(base) : "");
+      set(real, "cass_dif_plus", base ? Math.max(0, r10(base) - num(v(real, "cass_retinut"))) : "");
+      if (base) tick("bifa132", true);
+
+      // the summary (cap. I, secțiunea 5)
+      set(real, "oblimpoz_real_total", tax || "");
+      const anticipat = num(v(real, "oblimpoz_real_anticipat"));
+      const plus = Math.max(0, tax - anticipat), minus = Math.max(0, anticipat - tax);
+      set(real, "oblimpoz_real_dif_deplata", tax || anticipat ? plus : "");
+      set(real, "oblimpoz_real_dif_restituit", tax || anticipat ? minus : "");
+      set(real, "impozit_venit_plus", tax || anticipat ? plus : "");
+      set(real, "impozit_venit_minus", tax || anticipat ? minus : "");
+      const casPlus = num(v(real, "cas_dif_plus")) + num(v(real, "oblcas_real_str"));
+      const cassPlus = num(v(real, "cass_dif_plus")) + num(v(real, "cass_dif_plus_ai")) + num(v(real, "oblcass_real_str"));
+      const cassMinus = num(v(real, "oblcass_real_difMinus_ai")) + num(v(real, "oblcass_real_difMinus_174"));
+      set(real, "cas_plus", casPlus || ""); set(real, "cass_plus", cassPlus || ""); set(real, "cass_minus", cassMinus || "");
+      const pay = (plus + casPlus + cassPlus) - (minus + cassMinus);
+      set(real, "dif_de_plata", pay > 0 ? pay : (tax || anticipat ? 0 : ""));
+      set(real, "dif_de_restituit", pay < 0 ? -pay : (tax || anticipat ? 0 : ""));
+      real.querySelectorAll('[data-f="dif_de_plata"],[data-f="dif_de_restituit"],[data-f="oblimpoz_real_dif_deplata"],[data-f="oblimpoz_real_dif_restituit"],[data-f="impozit_venit_plus"],[data-f="impozit_venit_minus"]').forEach((e) => e.dataset.zero = "1");
+    }
+
+    // cap. II: the CASS option, 6 minimum wages, for the person and the people they support
+    if (est) {
+      const opt = v(est, "bifa_optiune") === 1;
+      set(est, "baza_optiune", opt ? 6 * salMin : "");
+      set(est, "cass_optiune", opt ? r10(6 * salMin) : "");
+      let co = 0;
+      document.querySelectorAll('.row[data-el="coasigurat"]').forEach((row) => {
+        set(row, "bazaCassCoasigurat", 6 * salMin); set(row, "cassDatoratCoasigurat", r10(6 * salMin)); co += r10(6 * salMin);
+      });
+      const coBox = est.querySelector('[data-f="bifa_optiune_coasigurat"]');
+      if (coBox && !coBox.dataset.touched) coBox.checked = co > 0;
+      set(est, "totalCassDatoratCoasigurat", co || "");
+      set(est, "totalCassDatorat", opt || co ? (opt ? r10(6 * salMin) : 0) + co : "");
+    }
+  }
+  document.addEventListener("change", (e) => { if (e.target.matches && e.target.matches('input[type=checkbox], select[data-f="bifa_cass_real"]')) e.target.dataset.touched = "1"; }, true);
+
+  // ---------------------------------------------------------------- sending
+  function headers() {
+    const h = { "Content-Type": "application/json" };
+    const t = sessionStorage.getItem("anafToken");
+    if (t) h.Authorization = "Bearer " + t;
+    return h;
+  }
+  function markErrors(message) {
+    document.querySelectorAll(".bad").forEach((e) => e.classList.remove("bad"));
+    const names = new Set();
+    for (const m of String(message).matchAll(/\b([a-z][A-Za-z0-9_]{2,})\b/g)) names.add(m[1]);
+    let first = null;
+    document.querySelectorAll("[data-f]").forEach((el) => {
+      if (names.has(el.dataset.f)) { el.classList.add("bad"); if (!first) first = el; const d = el.closest("details"); if (d) d.open = true; }
+    });
+    return first;
+  }
+  function send(pdf) {
+    const out = $("result");
+    out.style.display = "block";
+    out.innerHTML = '<span class="muted">Se validează…</span>';
+    fetch("/formular/d212/complet" + (pdf ? "?pdf=true" : ""), { method: "POST", headers: headers(), body: JSON.stringify(collect()) }).then(async (r) => {
+      if (r.ok && (r.headers.get("Content-Type") || "").startsWith("application/pdf")) {
+        const link = URL.createObjectURL(await r.blob());
+        out.innerHTML = '<p class="ok"><b>PDF creat, fără erori.</b> <a href="' + link + '" download="D212.pdf">Descarcă D212.pdf</a></p><p class="muted">Încărcați-l așa cum este în SPV.</p>';
+        const a = document.createElement("a"); a.href = link; a.download = "D212.pdf"; a.click();
+        return;
+      }
+      const j = await r.json().catch(() => ({ message: "Răspuns neașteptat (" + r.status + ")" }));
+      const code = j.resultCode;
+      const cls = code === 0 ? "ok" : code > 0 ? "warn" : "err";
+      const first = code === 0 ? null : markErrors(j.message);
+      out.innerHTML = '<p class="' + cls + '"><b>' + (code === 0 ? "Fără erori" + (pdf ? "" : ": puteți crea PDF-ul") : code > 0 ? "Cu atenționări" : "Validatorul ANAF a găsit erori") +
+        '</b>' + (j.version ? ' <span class="muted">(' + esc(j.version) + ')</span>' : '') + '</p><pre>' + esc(j.message) + '</pre>' +
+        (j.xml ? '<details><summary class="muted">XML-ul trimis</summary><pre>' + esc(j.xml) + '</pre></details>' : "");
+      if (first) first.scrollIntoView({ block: "center" });
+    }).catch((e) => { out.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+  }
+  $("check").onclick = () => send(false);
+  $("pdf").onclick = () => send(true);
+  $("save").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(collect(), null, 1)], { type: "application/json" }));
+    a.download = "d212-date.json"; a.click();
+  };
+  $("load").onchange = async (e) => {
+    const data = JSON.parse(await e.target.files[0].text());
+    document.querySelectorAll(".grid[data-el]").forEach((g) => fill(g, data[g.dataset.el] || {}));
+    for (const s of model.sections.filter((x) => x.repeat)) {
+      $("rows-" + s.id).innerHTML = ""; rows[s.id] = 0;
+      for (const vals of data[s.element] || []) addRow(s.id, vals);
+    }
+    calc();
+  };
+
+  fetch("/formular/d212.json").then((r) => r.json()).then((m) => { model = m; render(); addRow("cap11"); calc(); });
+})();
+</script>
+</body>
+</html>

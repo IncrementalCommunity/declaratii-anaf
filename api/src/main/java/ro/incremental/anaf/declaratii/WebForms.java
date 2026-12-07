@@ -35,6 +35,137 @@ final class WebForms {
         return Response.ok(PAGE, MediaType.TEXT_HTML + ";charset=utf-8").build();
     }
 
+    // ------------------------------------------------------------- the complete D212
+
+    /** The D212 v11 model (d212-v11.json): sections, and for each field its element, kind and options. */
+    private static final String D212_MODEL = resource("/d212-v11.json");
+    private static final java.util.Map<String, java.util.Map<String, String>> D212_FIELDS = d212Fields();
+
+    private static String resource(String name) {
+        try (InputStream in = WebForms.class.getResourceAsStream(name)) {
+            return in == null ? "{}" : new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return "{}";
+        }
+    }
+
+    /** element -> (attribute -> kind) */
+    private static java.util.Map<String, java.util.Map<String, String>> d212Fields() {
+        java.util.Map<String, java.util.Map<String, String>> out = new java.util.LinkedHashMap<>();
+        try {
+            JsonObject m = (JsonObject) JsonParser.parse(D212_MODEL);
+            for (Object so : (JsonArray) m.get("sections")) {
+                JsonObject sec = (JsonObject) so;
+                for (Object fo : (JsonArray) sec.get("fields")) {
+                    JsonObject f = (JsonObject) fo;
+                    out.computeIfAbsent(f.optString("element"), k -> new java.util.LinkedHashMap<>()).put(f.optString("name"), f.optString("kind"));
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            System.err.println("d212-v11.json: " + e);
+        }
+        out.computeIfAbsent("d212", k -> new java.util.LinkedHashMap<>()).put("totalPlata_A", "auto");
+        out.get("d212").put("luna_r", "auto");
+        return out;
+    }
+
+    private static final String PAGE_212 = resource("/formular-d212.html");
+
+    static Response page212(Request r) {
+        return Response.ok(PAGE_212, MediaType.TEXT_HTML + ";charset=utf-8").build();
+    }
+
+    static Response d212Model(Request r) {
+        return Response.ok(D212_MODEL, "application/json;charset=utf-8").build();
+    }
+
+    /**
+     * POST /formular/d212/complet: field "data" is {d212:{...}, oblig_realizat:{...}, oblig_estimat:{...},
+     * cap11:[...], cap12:[...], cap14:[...], coasigurat:[...]} with the attribute values; ?pdf=true answers with the
+     * PDF, else with the validator's report as JSON (and the XML built).
+     */
+    static Response d212Complete(Request r) throws IOException {
+        String json = r.isMultipart() ? r.field("data") : new String(r.body(), StandardCharsets.UTF_8);
+        if (json == null || json.isBlank()) return FormsWebService.error(400, "Lipsesc datele formularului (campul data)");
+        Object parsed = JsonParser.parse(json);
+        if (!(parsed instanceof JsonObject data)) return FormsWebService.error(400, "Datele formularului nu sunt un obiect JSON");
+        String xml;
+        try {
+            xml = d212Xml(data);
+        } catch (IllegalArgumentException e) {
+            return FormsWebService.error(400, e.getMessage());
+        }
+        boolean pdf = r.flag("pdf");
+        FormsWebService.Prepared p = FormsWebService.prepare("D212", null, xml, pdf, null, null);
+        if (p.error != null) return p.error;
+        try {
+            Result res = p.chosen.result;
+            if (pdf && res.hasPdf()) {
+                return Response.ok(res.pdf(), "application/pdf")
+                        .header("Content-Disposition", "attachment; filename=\"D212.pdf\"").header("X-Result-Code", res.resultCode).build();
+            }
+            JsonObject o = new JsonObject();
+            o.put("resultCode", res.resultCode);
+            o.put("version", p.chosen.version.id);
+            o.put("message", res.message);
+            o.put("xml", xml);
+            return FormsWebService.json(200, o);
+        } finally {
+            p.chosen.result.cleanup();
+        }
+    }
+
+    /** The D212 XML from the form's values: only the attributes the model knows, dates as zz.ll.aaaa, sums computed. */
+    static String d212Xml(JsonObject data) {
+        JsonObject root = data.get("d212") instanceof JsonObject o ? o : new JsonObject();
+        String cnp = root.optString("cif").replaceAll("\\s", "");
+        if (!cnp.matches("\\d{13}|\\d{1,10}")) throw new IllegalArgumentException("CNP-ul (cif) lipseste sau nu are 13 cifre");
+        int sum = 0;
+        for (char c : cnp.toCharArray()) sum += c - '0';
+        root.put("totalPlata_A", String.valueOf(sum));   // ANAF's control rule R4
+        root.put("luna_r", "12");
+        StringBuilder x = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<d212 xmlns=\"mfp:anaf:dgti:d212:declaratie:v11\"");
+        x.append(attrs("d212", root, true)).append(">\n");
+        element(x, "oblig_realizat", data.get("oblig_realizat"), "  ");
+        element(x, "oblig_estimat", data.get("oblig_estimat"), "  ");
+        for (String rep : new String[]{"cap11", "cap12", "cap14", "coasigurat"}) {
+            for (JsonObject row : list(data.get(rep))) x.append("  <").append(rep).append(attrs(rep, row, !rep.equals("coasigurat"))).append("/>\n");
+        }
+        return x.append("</d212>\n").toString();
+    }
+
+    private static void element(StringBuilder x, String name, Object value, String indent) {
+        if (!(value instanceof JsonObject o)) return;
+        String a = attrs(name, o, false);
+        if (!a.isBlank()) x.append(indent).append("<").append(name).append(a).append("/>\n");
+    }
+
+    private static java.util.List<JsonObject> list(Object v) {
+        java.util.List<JsonObject> out = new java.util.ArrayList<>();
+        if (v instanceof JsonArray arr) for (Object o : arr) if (o instanceof JsonObject j && !j.isEmpty()) out.add(j);
+        return out;
+    }
+
+    /** checksAlways: unchecked boxes written as 0 (the root's and the income rows' flags are required). */
+    private static String attrs(String element, JsonObject values, boolean checksAlways) {
+        java.util.Map<String, String> known = D212_FIELDS.getOrDefault(element, java.util.Map.of());
+        StringBuilder b = new StringBuilder();
+        for (java.util.Map.Entry<String, String> f : known.entrySet()) {
+            Object v = values.get(f.getKey());
+            String s = v == null ? "" : v.toString().trim();
+            if (f.getValue().equals("check")) {
+                boolean on = s.equals("1") || s.equalsIgnoreCase("true");
+                if (on || checksAlways) s = on ? "1" : "0";
+                else s = "";
+            }
+            if (s.isEmpty() || s.equals("null")) continue;
+            if (f.getValue().equals("date") && s.matches("\\d{4}-\\d{2}-\\d{2}")) s = s.substring(8, 10) + "." + s.substring(5, 7) + "." + s.substring(0, 4);
+            if (f.getValue().equals("number")) s = s.replace(" ", "").replace(".", "").replace(",", ".");
+            b.append(" ").append(f.getKey()).append("=\"").append(s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")).append("\"");
+        }
+        return b.toString();
+    }
+
     /** Multipart: "data" (the answers as JSON, the MCP tool's arguments) and, for C168, one or more "contract" files. */
     static Response create(Request r, String form) throws IOException {
         String json = r.field("data");
