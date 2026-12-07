@@ -122,7 +122,7 @@ public final class Batch {
             if (outcome.equals("card")) {
                 // a wrong PIN repeated for every file would lock the card: stop at the first signing failure
                 System.out.println(String.format("%-8s %s", "refused", in));
-                System.err.println("Semnarea a esuat (vezi " + err + "); opresc lotul ca sa nu blochez cardul cu PIN-ul gresit.");
+                System.err.println("Semnarea a esuat (vezi " + err + "); opresc rularea batch ca sa nu blochez cardul cu PIN-ul gresit.");
                 System.exit(2);
             }
             switch (outcome) {

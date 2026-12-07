@@ -16,7 +16,7 @@ Interfața grafică DUKIntegrator, cu Java inclus, pentru orice sistem (ultima v
 | Linux x64 | [`.deb`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/dukintegrator_amd64.deb) · [`.tar.gz`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-linux-x64.tar.gz) |
 | Linux ARM | [`.deb`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/dukintegrator_arm64.deb) · [`.tar.gz`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-linux-arm64.tar.gz) |
 
-Aplicațiile nu sunt semnate: la prima pornire macOS și Windows cer o confirmare ([detalii](#descărcare)). Serviciul și modul în lot sunt în [Releases](https://github.com/IncrementalCommunity/declaratii-anaf/releases).
+Aplicațiile nu sunt semnate: la prima pornire macOS și Windows cer o confirmare ([detalii](#descărcare)). Serviciul și modul batch sunt în [Releases](https://github.com/IncrementalCommunity/declaratii-anaf/releases).
 
 ## Pentru persoane fizice: C168 și D212
 
@@ -43,7 +43,7 @@ Sumele sunt doar un exemplu, nu un sfat fiscal; regulile și pragurile se schimb
 
 ## Ce face
 
-- **Validează** un XML de declarație (sau un folder întreg, în lot) și întoarce raportul validatorului ANAF, sau **creează PDF-ul inteligent** gata de depus.
+- **Validează** un XML de declarație (sau un folder întreg, în modul batch) și întoarce raportul validatorului ANAF, sau **creează PDF-ul inteligent** gata de depus.
 - **Recunoaște singur** declarația (din namespace-ul sau elementul rădăcină al XML-ului) și versiunea potrivită, sau folosește versiunea cerută, de exemplu `D300_5`.
 - **Semnează** PDF-ul cu un certificat calificat (card sau token PKCS#11) și **verifică** un PDF semnat: structură, atașament, semnătură, XML-ul din el.
 - **Nu scrie nimic pe disc**: XML-ul, raportul de erori și PDF-ul există doar în memoria procesului, pe durata cererii.
@@ -84,11 +84,11 @@ Fiecare [release](https://github.com/IncrementalCommunity/declaratii-anaf/releas
 
 | Pachet | Ce conține | Pornire |
 | --- | --- | --- |
-| `declaratii-anaf-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Serviciul și modul în lot | `declaratii-anaf` (Windows: `declaratii-anaf.cmd`) pornește serviciul pe http://127.0.0.1:5000; `declaratii-anaf batch <folder>` validează un folder ([În lot](#în-lot)) |
+| `declaratii-anaf-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Serviciul și modul batch | `declaratii-anaf` (Windows: `declaratii-anaf.cmd`) pornește serviciul pe http://127.0.0.1:5000; `declaratii-anaf batch <folder>` validează un folder ([Batch](#batch-un-folder-întreg-de-exemplu-din-cron)) |
 | `DUKIntegrator-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Interfața grafică DUKIntegrator 1.4.18.3.3 | `DUKIntegrator` (Windows: `DUKIntegrator.cmd`, macOS: dublu clic pe `DUKIntegrator.command`); cu argumente, linia de comandă (`-v`, `-p`, `-s`) |
 | `DUKIntegrator-<versiune>-macos-<arh>.dmg` (macOS, `arm64` pentru Apple Silicon, `x64` pentru Intel), `DUKIntegrator-<versiune>-windows-x64-app.zip` și `.msi` (Windows), `dukintegrator_<versiune>_<arh>.deb` (Linux) | Aceeași interfață grafică, ca aplicație | Dublu clic: pe macOS trageți `DUKIntegrator.app` în Applications; pe Windows `DUKIntegrator.exe` din arhivă sau instalați `.msi`; pe Linux instalați `.deb` și o găsiți în meniul de aplicații |
 
-- **Serviciul și lotul** folosesc catalogul din pachet ca [oglindă leneșă](#oglinda-leneșă), cu fișierele aduse păstrate în `%LOCALAPPDATA%\declaratii-anaf` (Windows), `~/Library/Caches/declaratii-anaf` (macOS) sau `~/.cache/declaratii-anaf` (Linux); `ANAF_CACHE` alege alt folder, `ANAF_MIRROR` o oglindă completă. Toate versiunile istorice sunt disponibile, nu doar cele curente.
+- **Serviciul și modul batch** folosesc catalogul din pachet ca [oglindă leneșă](#oglinda-leneșă), cu fișierele aduse păstrate în `%LOCALAPPDATA%\declaratii-anaf` (Windows), `~/Library/Caches/declaratii-anaf` (macOS) sau `~/.cache/declaratii-anaf` (Linux); `ANAF_CACHE` alege alt folder, `ANAF_MIRROR` o oglindă completă. Toate versiunile istorice sunt disponibile, nu doar cele curente.
 - **Interfața grafică** listează declarațiile curente; la alegerea uneia îi aduce validatorul și generatorul PDF în `lib/` din pachet. Pachetul trebuie deci despachetat într-un folder în care se poate scrie.
 - **Aplicația** își ține configurarea (inclusiv fișierele `.cfg` ale cardurilor) și validatoarele aduse în folderul utilizatorului: `~/Library/Application Support/DUKIntegrator` (macOS), `%LOCALAPPDATA%\DUKIntegrator` (Windows), `~/.local/share/DUKIntegrator` (Linux), pentru că folderul aplicației nu poate fi modificat.
 - **Aplicațiile nu sunt semnate.** macOS blochează la prima pornire o aplicație descărcată care nu e semnată de un dezvoltator Apple: încercați o dată să o deschideți, apoi System Settings › Privacy & Security › Open Anyway (sau `xattr -dr com.apple.quarantine /Applications/DUKIntegrator.app`; pentru arhive, același `xattr` pe folderul despachetat). Windows poate afișa SmartScreen: More info › Run anyway.
@@ -114,7 +114,7 @@ Pachetele se construiesc cu `./gradlew portable -PanafBundleForms=false` pe sist
 
 Fișierul se trimite ca `multipart/form-data` (câmpul `file`) sau, la `/forms/…`, direct în corpul cererii; poate fi și o arhivă ZIP care conține un singur XML (sau PDF, pentru `/pdf/…`). Codurile de rezultat sunt cele ale validatoarelor ANAF: `0` fără erori, peste 0 doar atenționări, sub 0 erori.
 
-## În lot: un folder întreg, de exemplu din cron
+## Batch: un folder întreg, de exemplu din cron
 
 Același program, pornit cu `batch` în loc de modul server (`bin/api batch`, și în imaginea Docker), validează toate declarațiile dintr-un folder, fără server și fără HTTP, și lasă lângă fiecare:
 
@@ -133,7 +133,7 @@ ANAF_PIN_FILE=/etc/anaf/pin bin/api batch /date/declaratii --sign gemalto   # PD
 
 Documentele de atașat la PDF (contractul la C168) stau lângă declarație, ca la DUKIntegrator-ul oficial: `nume.zip` lângă `nume.xml` intră în PDF-ul lui `nume.xml` și nu e tratat ca declarație.
 
-O declarație al cărei rezultat e mai nou decât ea (și decât ZIP-ul ei) este sărită, deci rularea repetată nu reface nimic (`--force` reface tot). Codul de ieșire: `0` toate au trecut, `1` cel puțin una respinsă, `2` eroare de folosire sau de semnare. La prima semnare eșuată lotul se oprește, ca un PIN greșit să nu blocheze cardul încercat pe fiecare fișier. PIN-ul vine din `ANAF_PIN` sau din fișierul din `ANAF_PIN_FILE`, niciodată din linia de comandă. Alte opțiuni: `--form D300` și `--version D300_27` forțează declarația și versiunea, `--certificate` alege certificatul de pe card.
+O declarație al cărei rezultat e mai nou decât ea (și decât ZIP-ul ei) este sărită, deci rularea repetată nu reface nimic (`--force` reface tot). Codul de ieșire: `0` toate au trecut, `1` cel puțin una respinsă, `2` eroare de folosire sau de semnare. La prima semnare eșuată rularea batch se oprește, ca un PIN greșit să nu blocheze cardul încercat pe fiecare fișier. PIN-ul vine din `ANAF_PIN` sau din fișierul din `ANAF_PIN_FILE`, niciodată din linia de comandă. Alte opțiuni: `--form D300` și `--version D300_27` forțează declarația și versiunea, `--certificate` alege certificatul de pe card.
 
 Exemplu de cron, în fiecare oră:
 
