@@ -21,6 +21,7 @@ import com.itextpdf.text.Rectangle;
 import com.itextpdf.text.pdf.*;
 import dec.LogTrace;
 import java.io.*;
+import java.security.MessageDigest;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -560,6 +561,20 @@ public class Sign
 
     private String analizaEroare(Throwable ex)
     {
+        // declaratii-anaf: the whole chain of causes and the driver used, so the reason is visible in an .err.txt
+        StringBuilder chain = new StringBuilder(ex.toString());
+        for(Throwable c = ex.getCause(); c != null && c != c.getCause(); c = c.getCause())
+        {
+            chain.append(" <- ").append(c);
+        }
+        if(_library != null)
+        {
+            chain.append(" [driver ").append(_library).append(", configuratie: ").append(_pkcs11config.replace(newLine, "; ").trim()).append("]");
+        }
+        if(chain.length() > 0)
+        {
+            return chain.toString();
+        }
         String text = ex.toString();
         do
         {
@@ -924,10 +939,29 @@ public class Sign
             sap.setExternalDigest(new byte[((RSAPublicKey) _certAlias._cert.getPublicKey()).getModulus().bitLength() / 8], null, "RSA");
             sap.preClose();
             byte[] content = streamToByteArray(sap.getRangeStream());
-            Signature signature = Signature.getInstance("SHA1withRSA", _etpkcs11);
-            signature.initSign((PrivateKey) _privateKey);
-            signature.update(content);
-            byte[] signatureBytes = signature.sign();
+            byte[] signatureBytes;
+            try
+            {
+                Signature signature = Signature.getInstance("SHA1withRSA", _etpkcs11);
+                signature.initSign((PrivateKey) _privateKey);
+                signature.update(content);
+                signatureBytes = signature.sign();
+            }
+            catch(ProviderException ex)
+            {
+                // declaratii-anaf: newer tokens (SafeNet eToken 5110...) only verify with CKM_SHA1_RSA_PKCS. The same
+                // PKCS#1 v1.5 signature comes from raw RSA (CKM_RSA_PKCS) over the SHA-1 DigestInfo: identical bytes,
+                // so the PDF is signed exactly as before (adbe.x509.rsa_sha1).
+                byte[] hash = MessageDigest.getInstance("SHA-1").digest(content);
+                byte[] digestInfo = new byte[]{0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14};
+                byte[] toSign = new byte[digestInfo.length + hash.length];
+                System.arraycopy(digestInfo, 0, toSign, 0, digestInfo.length);
+                System.arraycopy(hash, 0, toSign, digestInfo.length, hash.length);
+                Signature raw = Signature.getInstance("NONEwithRSA", _etpkcs11);
+                raw.initSign((PrivateKey) _privateKey);
+                raw.update(toSign);
+                signatureBytes = raw.sign();
+            }
             // Self-Sign mode
             PdfPKCS7 sig = sap.getSigStandard().getSigner();
             sig.setExternalDigest(signatureBytes, null, "RSA");

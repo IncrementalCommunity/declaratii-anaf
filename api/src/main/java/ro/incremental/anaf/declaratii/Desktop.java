@@ -164,12 +164,13 @@ public final class Desktop {
             return;
         }
         java.util.Arrays.sort(cards);
-        javax.swing.JComboBox<String> card = new javax.swing.JComboBox<>(java.util.Arrays.stream(cards).map(c -> c.replaceAll("(?i)\\.cfg$", "")).toArray(String[]::new));
+        javax.swing.JComboBox<String> card = new javax.swing.JComboBox<>(java.util.stream.Stream.concat(java.util.stream.Stream.of(SignWebService.AUTO),
+                java.util.Arrays.stream(cards).map(c -> c.replaceAll("(?i)\\.cfg$", ""))).toArray(String[]::new));
         if (watcher.card() != null) card.setSelectedItem(watcher.card());
         javax.swing.JPasswordField pin = new javax.swing.JPasswordField(12);
         javax.swing.JTextField certificate = new javax.swing.JTextField(watcher.certificate() == null ? "" : watcher.certificate(), 20);
         javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.GridLayout(0, 1, 4, 4));
-        p.add(new javax.swing.JLabel("Cardul (fisierul .cfg din " + dir.getName() + "):"));
+        p.add(new javax.swing.JLabel("Cardul (*autoDetect: driverul gasit pe calculator care vede cardul):"));
         p.add(card);
         p.add(new javax.swing.JLabel("PIN (ramane doar in memorie):"));
         p.add(pin);

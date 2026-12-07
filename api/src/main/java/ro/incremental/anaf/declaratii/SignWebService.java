@@ -59,6 +59,11 @@ public class SignWebService {
                 out.put(o);
             }
         }
+        JsonObject auto = new JsonObject();
+        auto.put("token", AUTO);
+        auto.put("algorithm", "sunpkcs11");
+        auto.put("drivers", new JsonArray(pdf.Pkcs11Drivers.candidates(null, null)));
+        out.add(0, auto);
         JsonObject r = new JsonObject();
         r.put("configFolder", dir == null ? null : dir.getAbsolutePath());
         r.put("tokens", out);
@@ -194,8 +199,24 @@ public class SignWebService {
         return ro.incremental.anaf.memio.MemIO.file_isFile(new File(path));
     }
 
+    /** The card "*autoDetect": no .cfg chosen; the first PKCS#11 driver on this computer that sees a card is used. */
+    static final String AUTO = "*autoDetect";
+
     static Response sign(String pdf, String signed, String pin, String token, String certificate, JsonObject out) {
         File cfg = new File(configDir(), token + ".cfg");
+        if (AUTO.equalsIgnoreCase(token.trim())) {
+            // a configuration naming no driver that exists: Sign then takes the first driver that sees a card
+            // (one login, so a wrong PIN is tried once, not once per card type)
+            try {
+                cfg = File.createTempFile("autodetect", ".cfg");
+                cfg.deleteOnExit();
+                Files.writeString(cfg.toPath(), "name=SmartCard\nlibrary=autodetect\n");
+            } catch (IOException e) {
+                out.put("resultCode", -200);
+                out.put("message", "Eroare semnare PDF: " + e.getMessage());
+                return FormsWebService.json(500, out);
+            }
+        }
         Chooser chooser = new Chooser(certificate);
         String error;
         synchronized (CARD) {
@@ -274,6 +295,10 @@ public class SignWebService {
     static Response checkCard(String pin, String token) {
         File dir = configDir();
         if (dir == null) return FormsWebService.error(500, "Nu gasesc folderul cu fisierele .cfg ale cardurilor (ANAF_SIGN_CONFIG)");
+        if (AUTO.equalsIgnoreCase(String.valueOf(token).trim())) {
+            if (pin == null || pin.isEmpty()) return FormsWebService.error(400, "Lipseste PIN-ul");
+            return null;
+        }
         if (FormsWebService.blank(token) || !token.matches("[A-Za-z0-9_.-]+") || !new File(dir, token + ".cfg").isFile()) {
             return FormsWebService.error(400, "Card necunoscut: " + token + " (vezi /sign/tokens)");
         }

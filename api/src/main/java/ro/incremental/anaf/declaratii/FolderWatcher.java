@@ -30,7 +30,7 @@ import java.util.stream.Stream;
  * only once it has stopped changing, so a copy in progress is not read half-written.
  *
  * Settings (folder, on/off, card) are kept in monitorizare.properties in the user's DUKIntegrator folder; the PIN
- * never leaves memory (or comes from ANAF_PIN / ANAF_PIN_FILE).
+ * is kept in memory, or read from ANAF_PIN, ANAF_PIN_FILE or a file "pin" in the user's DUKIntegrator folder (chmod 600).
  */
 final class FolderWatcher {
 
@@ -85,7 +85,23 @@ final class FolderWatcher {
     }
 
     boolean signing() {
+        if (suspendedAt != 0) {
+            // stopped after a failed signing: until signing is set again, or the pin file changes
+            if (pinFileTime() == suspendedAt) return false;
+            suspendedAt = 0;
+            pin = envPin();
+        }
+        if (pin == null) pin = envPin();   // a pin file written while the app runs
         return card() != null && pin != null && !pin.isEmpty();
+    }
+
+    /** Signing failed (wrong PIN, card missing): no more attempts until it is set again, so the card is not locked. */
+    private volatile long suspendedAt;
+
+    private static long pinFileTime() {
+        String f = System.getenv("ANAF_PIN_FILE");
+        File file = f != null && !f.isEmpty() ? new File(f) : new File(general.UserData.dir(), "pin");
+        return file.isFile() ? Math.max(1, file.lastModified()) : 1;
     }
 
     void setFolder(File folder) {
@@ -107,6 +123,7 @@ final class FolderWatcher {
         if (certificate == null || certificate.isBlank()) settings.remove("certificate");
         else settings.setProperty("certificate", certificate);
         this.pin = pin;
+        this.suspendedAt = 0;
         save();
     }
 
@@ -127,9 +144,11 @@ final class FolderWatcher {
         }
     }
 
+    /** The PIN from ANAF_PIN, else the file ANAF_PIN_FILE names, else the file "pin" in the user's DUKIntegrator folder. */
     private static String envPin() {
         String p = System.getenv("ANAF_PIN");
         String f = System.getenv("ANAF_PIN_FILE");
+        if ((f == null || f.isEmpty()) && new File(general.UserData.dir(), "pin").isFile()) f = new File(general.UserData.dir(), "pin").getPath();
         if ((p == null || p.isEmpty()) && f != null && !f.isEmpty()) {
             try {
                 p = Files.readString(Path.of(f)).trim();
@@ -210,6 +229,7 @@ final class FolderWatcher {
             if (outcome.equals("card")) {
                 // a wrong PIN tried on every file would lock the card: stop signing until it is set again
                 this.pin = null;
+                this.suspendedAt = pinFileTime();
                 notify.accept("Semnarea automata s-a oprit: " + base + ".err.txt spune de ce (PIN, card). Setati din nou semnarea din meniu.");
                 failed++;
             } else if (outcome.equals("refused")) {
