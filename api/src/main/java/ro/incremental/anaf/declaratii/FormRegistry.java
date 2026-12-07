@@ -274,18 +274,29 @@ public final class FormRegistry {
     }
 
     /**
-     * Forms ANAF publishes only as a smart PDF (no Java validator, so not in forms()): the codes of the declaration
-     * pages in the mirror (Declaratii_R/Z017.html -> Z017), with the page's title.
+     * Forms ANAF publishes only as a smart PDF, with no Java validator (so not in forms()): code -> the newest smart PDF.
+     * The code comes from the PDF's name (Z017_v1.0.1_21022023.pdf, D060_XML_0126_090726.pdf, Sinatra_S007_...pdf,
+     * formulare/C001.pdf), in the declarations' folders. Checked on 2026-12-07 against every mirrored PDF: each of
+     * these is an XFA form, and all but S007 and CP807 build their declaration XML in their own script.
      */
     public Map<String, String> pdfOnlyForms() {
+        Pattern name = Pattern.compile("(?:Sinatra_)?([A-Z]{1,3}\\d{1,4})(?:[_-].*)?\\.pdf");
         Map<String, String> out = new TreeMap<>();
-        Pattern page = Pattern.compile("static/10/Anaf/Declaratii_R/([A-Za-z]{0,2}\\d{3,4}[A-Za-z]?)\\.html?");
+        Map<String, Long> when = new HashMap<>();
         for (Catalog.FileEntry e : files.values()) {
-            Matcher m = page.matcher(e.path);
-            if (!m.matches()) continue;
-            String code = m.group(1).toUpperCase(Locale.ROOT);
-            boolean known = forms.containsKey(code) || forms.containsKey("D" + code) || forms.containsKey("C" + code);
-            if (!known) out.put(code, e.path);
+            boolean declarations = e.path.startsWith("static/10/Anaf/Declaratii_R/");
+            boolean formulare = e.path.startsWith("static/10/Anaf/formulare/") && !e.path.contains("OPANAF");
+            if (!declarations && !formulare) continue;
+            String file = e.path.substring(e.path.lastIndexOf('/') + 1);
+            Matcher m = name.matcher(file);
+            if (!m.matches() || formulare && !file.matches("[A-Z]{1,3}\\d{1,4}(_XML)?\\.pdf")) continue;
+            String code = m.group(1);
+            if (forms.containsKey(code) || file.toLowerCase(Locale.ROOT).contains("anexa")) continue;
+            long t = parseDate(e.lastModified);
+            if (!out.containsKey(code) || t > when.get(code)) {
+                out.put(code, e.path);
+                when.put(code, t);
+            }
         }
         return out;
     }
@@ -437,7 +448,7 @@ public final class FormRegistry {
         List<JsonObject> found = new ArrayList<>();
         for (Catalog.FileEntry e : files.values()) {
             String path = e.path;
-            if (!path.startsWith("static/10/Anaf/Declaratii_R/") || path.toLowerCase(Locale.ROOT).endsWith(".html")
+            if (!(path.startsWith("static/10/Anaf/Declaratii_R/") || path.startsWith("static/10/Anaf/formulare/")) || path.toLowerCase(Locale.ROOT).endsWith(".html")
                     || path.toLowerCase(Locale.ROOT).endsWith(".htm")) continue;
             String name = path.substring(path.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
             if (!p.matcher(name).find() || !available(e)) continue;

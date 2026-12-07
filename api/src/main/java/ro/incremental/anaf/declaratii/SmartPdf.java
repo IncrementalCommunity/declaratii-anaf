@@ -15,6 +15,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -36,16 +37,24 @@ final class SmartPdf {
     record Field(String path, String attribute, String kind, String caption, List<String> choices, String group, String repeat) {
     }
 
-    private static final Pattern VAR = Pattern.compile("\\bvar([12])\\s*=\\s*(form1|b)\\.([\\w.]+?)(?:\\.rawValue)?\\s*$");
-    private static final Pattern LOOP = Pattern.compile("\\bb\\s*=\\s*form1\\.([\\w.]+?)\\.all\\.item");
-    private static final Pattern ELEMENT = Pattern.compile("xml\\s*\\+\\s*\"\\\\n\\\\t<(\\w+)");
-    private static final Pattern ATTR = Pattern.compile("\"\\s*(\\w+)=\\\\\"\"\\s*\\+\\s*(?:test\\.EL\\([^;]*\\b(?:var1|v1)\\b|\"[01]\")");
+    private static final String APPEND = "xml\\s*(?:\\+=|=\\s*xml\\s*\\+)\\s*\"";
+    private static final Pattern ATTR = Pattern.compile(APPEND + "\\s*(\\w+)=\\\\\"\"\\s*\\+\\s*(.*)");
+    private static final Pattern ELEMENT = Pattern.compile(APPEND + "(?:\\\\[nt]|\\s)*<(\\w+)");
+    private static final Pattern LOOP = Pattern.compile("^(?:var\\s+)?(\\w+)\\s*=\\s*([A-Za-z_][\\w.]*?)\\.all\\.item\\(");
+    private static final Pattern ASSIGN = Pattern.compile("^(?:var\\s+)?(\\w+)\\s*=\\s*([A-Za-z_][\\w.]*?)(?:\\.rawValue)?$");
+    private static final Pattern INLINE = Pattern.compile("([A-Za-z_]\\w*(?:\\.\\w+)+?)\\.rawValue");
+    private static final java.util.Set<String> NOT_FIELDS = java.util.Set.of("xfa", "this", "event", "test", "app", "util", "Math", "String", "verif1", "xml", "var1", "var2", "v1", "v2");
 
     private SmartPdf() {
     }
 
     /** The newest smart PDF (soft A) the mirror has for the form. */
     static File pdfOf(String form) {
+        String newest = FormRegistry.get().pdfOnlyForms().get(form);
+        if (newest != null) {
+            File f = FormRegistry.get().file(newest);
+            if (f != null) return f;
+        }
         for (Object d : FormRegistry.get().documents(form)) {
             JsonObject o = (JsonObject) d;
             String name = o.optString("name").toLowerCase(Locale.ROOT);
@@ -61,30 +70,48 @@ final class SmartPdf {
     static List<Field> fields(File pdf) throws IOException {
         Document dom = xfa(pdf);
         String script = scripts(dom);
-        // walk fnXML statement by statement: var1 names the field, the next "attr=" + test.EL(var1) names its attribute;
-        // inside "for (...) b = form1.X.all.item(blo)" the fields belong to a repeated subform and element
+        // walk the XML-building script statement by statement. An assignment names a field (var1 = form1.sB.den11,
+        // var1 = b1.cif after var b1 = Sub2) or a repeated subform (b = form1.sD.motivul.all.item(i)); an
+        // xml += " attr=\"" + ... names the attribute it feeds, from var1 or a field read inline (form1.final.an_r.rawValue)
         record Raw(String path, String group, String repeat) {
         }
         Map<String, Raw> attrOf = new LinkedHashMap<>();
-        String var = null, loop = null, element = null;
+        Map<String, String> alias = new HashMap<>();
+        String loop = null, element = null;
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        Map<String, String> where = new HashMap<>();
         for (String line : script.split("\\R")) {
             String code = line.strip();
             if (code.startsWith("//")) continue;
-            for (String st : code.split(";")) {
+            for (String piece : code.split(";")) {
+                String st = piece.strip().replaceFirst("^(?:if\\s*\\(.*?\\)\\s*|else\\s+|\\{\\s*|\\}\\s*)+", "").strip();
                 Matcher m;
-                if ((m = LOOP.matcher(st)).find()) loop = m.group(1);
-                if ((m = ELEMENT.matcher(st)).find()) element = m.group(1);
-                if ((m = VAR.matcher(st.strip())).find()) {
-                    String path = m.group(3);
-                    String full = m.group(2).equals("b") ? (loop == null ? null : loop + "." + path) : path;
-                    if (full != null) seen.add(full);
-                    if (m.group(1).equals("1")) var = full;
+                if ((m = LOOP.matcher(st)).find()) {
+                    String path = resolve(dom, m.group(2), alias, where);
+                    if (path != null) {
+                        alias.put(m.group(1), path);
+                        loop = path;
+                    }
+                    continue;
                 }
-                if ((m = ATTR.matcher(st)).find() && var != null) {
-                    boolean repeated = loop != null && element != null && var.startsWith(loop + ".");
+                if ((m = ELEMENT.matcher(st)).find()) element = m.group(1);
+                if ((m = ASSIGN.matcher(st)).find() && !m.group(2).matches("\\d.*|true|false|null|new")) {
+                    String path = resolve(dom, m.group(2), alias, where);
+                    if (path != null) {
+                        alias.put(m.group(1), path);
+                        if (m.group(1).matches("var\\d") && find(dom, path) != null) seen.add(path);
+                    } else alias.remove(m.group(1));
+                    continue;
+                }
+                if ((m = ATTR.matcher(st)).find()) {
+                    String expr = m.group(2), path = null;
+                    Matcher in = INLINE.matcher(expr);
+                    while (path == null && in.find()) if (!in.group(1).startsWith("var1") && !in.group(1).startsWith("v1")) path = resolve(dom, in.group(1), alias, where);
+                    if (path == null && (expr.matches("(?s).*\\b(?:var1|v1)\\b.*") || expr.matches("(?s)\"[01]\".*"))) path = alias.get("var1");
+                    if (path == null || find(dom, path) == null) continue;
+                    boolean repeated = loop != null && element != null && path.startsWith(loop + ".");
                     String key = repeated ? element + "." + m.group(1) : m.group(1);
-                    attrOf.putIfAbsent(key, new Raw(var, repeated ? element : null, repeated ? loop : null));
+                    attrOf.putIfAbsent(key, new Raw(path, repeated ? element : null, repeated ? loop : null));
                 }
             }
         }
@@ -296,6 +323,53 @@ final class SmartPdf {
         NodeList s = dom.getElementsByTagNameNS("*", "script");
         for (int i = 0; i < s.getLength(); i++) b.append(s.item(i).getTextContent()).append('\n');
         return b.toString();
+    }
+
+    /** A script's reference (form1.sB.den11, b1.cif, Sub2.inf0) as a path under form1, or null if it is not a field's. */
+    private static String resolve(Document dom, String expr, Map<String, String> alias, Map<String, String> where) {
+        String[] parts = expr.replaceFirst("\\.rawValue$", "").split("\\.");
+        String first = parts[0], base;
+        if (first.equals("form1")) base = "";
+        else if (alias.containsKey(first)) base = alias.get(first);
+        else if (NOT_FIELDS.contains(first) || parts.length > 1 && List.of("all", "length", "instanceManager").contains(parts[1])) return null;
+        else base = where.computeIfAbsent(first, n -> {
+            String p = pathOf(dom, n);
+            return p == null ? "" : p;
+        });
+        if (base.isEmpty() && !first.equals("form1") && !alias.containsKey(first)) return null;
+        StringBuilder b = new StringBuilder(base);
+        for (int i = 1; i < parts.length; i++) {
+            if (List.of("all", "item", "rawValue", "length", "presence").contains(parts[i])) return null;
+            if (b.length() > 0) b.append('.');
+            b.append(parts[i]);
+        }
+        String path = b.toString();
+        return path.isEmpty() ? null : path;
+    }
+
+    /** The path under form1 of the first container with this name, unnamed subforms skipped. */
+    private static String pathOf(Document dom, String name) {
+        NodeList ts = dom.getElementsByTagNameNS("*", "template");
+        for (int i = 0; i < ts.getLength(); i++) {
+            Element form1 = named((Element) ts.item(i), "form1");
+            if (form1 == null) continue;
+            String p = search(form1, name, "");
+            if (p != null) return p;
+        }
+        return null;
+    }
+
+    private static String search(Element parent, String name, String prefix) {
+        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (!(n instanceof Element el)) continue;
+            if (!List.of("subform", "field", "exclGroup", "subformSet", "area").contains(el.getLocalName())) continue;
+            String own = el.getAttribute("name");
+            String path = own.isEmpty() || el.getLocalName().equals("subformSet") || el.getLocalName().equals("area") ? prefix : (prefix.isEmpty() ? own : prefix + "." + own);
+            if (name.equals(own)) return path;
+            String inner = search(el, name, path);
+            if (inner != null) return inner;
+        }
+        return null;
     }
 
     /** The field (or exclusion group) at the SOM path under form1: each part a named child, unnamed subforms skipped. */
