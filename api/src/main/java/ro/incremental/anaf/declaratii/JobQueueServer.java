@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
  * The validator service on the JDK's own HTTP server (com.sun.net.httpserver), one virtual thread per request,
  * or, with "batch", a run over a folder of declarations without any server (Batch).
  *
- *   PORT (5000), HOST (127.0.0.1), ANAF_TOKEN / ANAF_TOKEN_SCOPE (AccessFilter), ANAF_ALLOWED_ORIGINS (CORSFilter),
+ *   PORT (5180; 5000 is AirPlay's on macOS), HOST (127.0.0.1), ANAF_TOKEN / ANAF_TOKEN_SCOPE (AccessFilter), ANAF_ALLOWED_ORIGINS (CORSFilter),
  *   ANAF_TLS_KEYSTORE / ANAF_TLS_PASSWORD (HTTPS), ANAF_MAX_UPLOAD_MB (64)
  *
  * Created on 18/03/16.
@@ -118,7 +118,7 @@ public class JobQueueServer {
     }
 
     static void serve() throws Exception {
-        serve(System.getenv("PORT") != null ? Integer.parseInt(System.getenv("PORT")) : 5000);
+        serve(System.getenv("PORT") != null ? Integer.parseInt(System.getenv("PORT")) : Desktop.DEFAULT_PORT);
     }
 
     static void serve(int port) throws Exception {

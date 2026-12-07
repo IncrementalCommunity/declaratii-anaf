@@ -20,7 +20,7 @@ Aplicațiile nu sunt semnate: la prima pornire macOS și Windows cer o confirmar
 
 ## Asistent AI pentru C168 și D212 (MCP)
 
-Aplicația DUKIntegrator descărcată (`.dmg`, `.exe`, `.msi`, `.deb`) rulează și serviciul în fundal, cu o iconiță în tray (bara de meniu pe macOS): fereastra se poate închide, iar din tray se redeschide, se deschide pagina web sau folderul cu PDF-uri. Prin același serviciu se poate conecta un asistent AI, prin [MCP](https://modelcontextprotocol.io) (Model Context Protocol), care completează declarația punând întrebări:
+Aplicația DUKIntegrator descărcată (`.dmg`, `.exe`, `.msi`, `.deb`) rulează și serviciul în fundal (fereastra DUKIntegrator și serviciul folosesc același cache pentru validatoarele aduse, deci nimic nu se descarcă de două ori), cu o iconiță în tray (bara de meniu pe macOS): fereastra se poate închide, iar din tray se redeschide, se deschide pagina web sau folderul cu PDF-uri. Prin același serviciu se poate conecta un asistent AI, prin [MCP](https://modelcontextprotocol.io) (Model Context Protocol), care completează declarația punând întrebări:
 
 1. Persoana spune ce vrea („am închiriat apartamentul, ce trebuie să depun?”).
 2. Asistentul întreabă pe rând ce lipsește (nume, CNP, adrese, contract, chirie) și confirmă datele.
@@ -36,7 +36,7 @@ Conectarea, din tray › „Conectare asistent AI (MCP)…”, care arată și c
   ```
 
   Pe Windows `command` este calea către `DUKIntegrator.exe`; din pachetul `declaratii-anaf`, `declaratii-anaf mcp`.
-- **Clienți MCP pe HTTP**: `http://127.0.0.1:5180/mcp` cât timp aplicația rulează (serviciul `declaratii-anaf` obișnuit răspunde la `/mcp` pe portul lui).
+- **Clienți MCP pe HTTP**: `http://127.0.0.1:5180/mcp` cât timp aplicația rulează (la fel și serviciul `declaratii-anaf` pornit separat).
 
 Unelte:
 
@@ -45,7 +45,7 @@ Unelte:
 | `create_c168` | Înregistrarea contractului de închiriere: proprietar, contract, chiriași și contractul scanat (atașat ca ZIP). |
 | `create_d212_rent` | Declarația unică pentru chirii: calculează venitul net (20% cheltuieli forfetare) și impozitul (10%); refuză, cu explicație, cazurile cu CASS. |
 | `validate_xml`, `create_pdf` | Orice formular: validare și PDF dintr-un XML scris de asistent. |
-| `list_forms`, `form_info`, `get_schema`, `get_structure` | Ce formulare există, ce documente ANAF au, schema XSD și regulile fiecărui câmp, ca asistentul să poată completa și alte formulare. |
+| `list_forms`, `form_info`, `get_schema`, `get_structure`, `read_document` | Orice formular din mirror: versiunea curentă, documentele ANAF (instrucțiuni, structura, schema XSD, PDF-ul inteligent, istoricul versiunilor) citite ca text, regulile fiecărui câmp. Așa asistentul poate completa și alte formulare decât cele două de mai sus. |
 
 Totul rulează pe calculatorul persoanei: datele nu pleacă nicăieri în afară de asistentul ales; serviciul ascultă doar pe `127.0.0.1` și refuză paginile web de pe alte site-uri. Asistentul nu dă sfaturi fiscale; sumele le verifică persoana.
 
@@ -119,7 +119,7 @@ Fiecare [release](https://github.com/IncrementalCommunity/declaratii-anaf/releas
 
 | Pachet | Ce conține | Pornire |
 | --- | --- | --- |
-| `declaratii-anaf-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Serviciul și modul batch | `declaratii-anaf` (Windows: `declaratii-anaf.cmd`) pornește serviciul pe http://127.0.0.1:5000; `declaratii-anaf batch <folder>` validează un folder ([Batch](#batch-un-folder-întreg-de-exemplu-din-cron)) |
+| `declaratii-anaf-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Serviciul și modul batch | `declaratii-anaf` (Windows: `declaratii-anaf.cmd`) pornește serviciul pe http://127.0.0.1:5180; `declaratii-anaf batch <folder>` validează un folder ([Batch](#batch-un-folder-întreg-de-exemplu-din-cron)) |
 | `DUKIntegrator-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Interfața grafică DUKIntegrator 1.4.18.3.3 | `DUKIntegrator` (Windows: `DUKIntegrator.cmd`, macOS: dublu clic pe `DUKIntegrator.command`); cu argumente, linia de comandă (`-v`, `-p`, `-s`) |
 | `DUKIntegrator-<versiune>-macos-<arh>.dmg` (macOS, `arm64` pentru Apple Silicon, `x64` pentru Intel), `DUKIntegrator-<versiune>-windows-x64-app.zip` și `.msi` (Windows), `dukintegrator_<versiune>_<arh>.deb` (Linux) | Aceeași interfață grafică, ca aplicație | Dublu clic: pe macOS trageți `DUKIntegrator.app` în Applications; pe Windows `DUKIntegrator.exe` din arhivă sau instalați `.msi`; pe Linux instalați `.deb` și o găsiți în meniul de aplicații |
 
@@ -259,7 +259,7 @@ Apelurile de pe alt calculator trimit atunci `Authorization: Bearer <token>`; f�
 
 | Variabilă | Implicit | Rol |
 | --- | --- | --- |
-| `PORT`, `HOST` | `5000`, `127.0.0.1` | Unde ascultă serviciul. |
+| `PORT`, `HOST` | `5180`, `127.0.0.1` | Unde ascultă serviciul (nu 5000: pe macOS e ocupat de AirPlay). |
 | `ANAF_MIRROR` | primul `lib/catalog.xml` găsit în sus de folderul curent | Mirror-ul ANAF (complet, sau doar `catalog.xml` pentru lazy mirror). |
 | `ANAF_CACHE` | folderul de cache al utilizatorului | Unde păstrează pachetul descărcat fișierele aduse de pe ANAF. |
 | `ANAF_SOURCES` | `ghcr,anaf` | De unde aduce lazy mirror-ul (și interfața grafică) fișierele lipsă, în ordine: copia de pe GitHub, static.anaf.ro. |

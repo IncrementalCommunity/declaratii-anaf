@@ -171,6 +171,7 @@ final class McpServer {
                 case "form_info" -> formInfo(args);
                 case "get_schema" -> getSchema(args);
                 case "get_structure" -> getStructure(args);
+                case "read_document" -> readDocument(args);
                 case "validate_xml" -> validateXml(args);
                 case "create_pdf" -> createPdf(args);
                 case "create_c168" -> createC168(args);
@@ -208,6 +209,11 @@ final class McpServer {
                 "Textul documentului ANAF de structura (anexa de validari): ce inseamna fiecare camp si regulile verificate. Lung: foloseste 'find' pentru a primi doar fragmentele care contin un cuvant.",
                 props(p("form", "string", "Codul formularului"), p("find", "string", "Optional: doar paragrafele care contin acest text, de exemplu un nume de atribut")),
                 List.of("form")));
+        tools.add(tool("read_document", "Documentele ANAF ale formularului",
+                "Fara 'name': lista documentelor pe care mirror-ul le are pentru formular (instructiuni, structura, schema XSD, PDF inteligent, soft J, istoricul versiunilor). "
+                        + "Cu 'name': continutul documentului ca text (PDF-urile convertite in text, XSD/TXT/HTML ca atare, arhivele ca lista de fisiere). 'find' intoarce doar fragmentele cu un cuvant.",
+                props(p("form", "string", "Codul formularului"), p("name", "string", "Optional: numele documentului din lista, sau 'istoric'"),
+                        p("find", "string", "Optional: doar fragmentele care contin acest text")), List.of("form")));
         tools.add(tool("validate_xml", "Validare XML",
                 "Valideaza un XML de declaratie cu validatorul ANAF (declaratia si versiunea se recunosc din XML) si intoarce raportul.",
                 props(p("xml", "string", "Continutul XML"), p("form", "string", "Optional: codul formularului")), List.of("xml")));
@@ -383,6 +389,64 @@ final class McpServer {
             }
         }
         if (f == null) f = document(form, "anexa");
+        return excerpt(f.getName(), pdfText(f), a.optString("find").trim());
+    }
+
+    private static String readDocument(JsonObject a) throws IOException {
+        String form = need(a, "form").toUpperCase(Locale.ROOT);
+        if (FormRegistry.get().versions(form).isEmpty()) throw new IllegalArgumentException("Formular necunoscut: " + form);
+        JsonArray docs = FormRegistry.get().documents(form);
+        String history = historyPath(form);
+        String name = blankToNull(a.optString("name"));
+        if (name == null) {
+            StringBuilder b = new StringBuilder("Documentele pentru " + form + " (cele mai noi primele; cititi unul cu 'name'):\n");
+            for (Object d : docs) {
+                JsonObject o = (JsonObject) d;
+                b.append("- ").append(o.optString("name")).append(" [").append(o.optString("kind")).append("]")
+                        .append(o.has("labels") ? " " + o.get("labels") : "").append(o.has("lastModified") ? ", " + o.optString("lastModified") : "").append('\n');
+            }
+            if (history != null) b.append("- istoric [istoricul versiunilor validatorului si al PDF-ului]\n");
+            return b.toString();
+        }
+        String path = null;
+        if (name.equalsIgnoreCase("istoric")) path = history;
+        for (Object d : docs) {
+            JsonObject o = (JsonObject) d;
+            if (path == null && o.optString("name").equalsIgnoreCase(name)) path = o.optString("path").replaceFirst("^/anaf/", "");
+        }
+        if (path == null) throw new IllegalArgumentException("Nu exista documentul " + name + " pentru " + form + " (vedeti lista fara 'name')");
+        File f = FormRegistry.get().file(path);
+        if (f == null) throw new IllegalArgumentException("Documentul " + name + " nu poate fi adus acum");
+        String lower = f.getName().toLowerCase(Locale.ROOT);
+        String text;
+        if (lower.endsWith(".pdf")) text = pdfText(f);
+        else if (lower.endsWith(".zip")) {
+            StringBuilder b = new StringBuilder("Arhiva contine:\n");
+            try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(f)) {
+                z.stream().forEach(e -> b.append("- ").append(e.getName()).append(" (").append(e.getSize()).append(" octeti)\n"));
+            }
+            text = b.toString();
+        } else {
+            byte[] bytes = Files.readAllBytes(f.toPath());
+            String t = new String(bytes, StandardCharsets.UTF_8);
+            if (t.contains("\uFFFD")) t = new String(bytes, java.nio.charset.Charset.forName("windows-1250"));
+            if (lower.endsWith(".htm") || lower.endsWith(".html")) t = t.replaceAll("(?s)<(script|style).*?</\\1>", "").replaceAll("<[^>]+>", " ").replaceAll("[ \t]+", " ");
+            if (lower.endsWith(".xsd")) t = t.replaceAll("(?s)<xs:annotation>.*?</xs:annotation>", "");
+            text = t;
+        }
+        return excerpt(f.getName(), text, a.optString("find").trim());
+    }
+
+    private static String historyPath(String form) {
+        try {
+            for (var c : FormRegistry.get().catalog().current.values()) if (c.name().equalsIgnoreCase(form)) return c.history();
+        } catch (RuntimeException ignored) {
+            // no current entry
+        }
+        return null;
+    }
+
+    private static String pdfText(File f) throws IOException {
         StringBuilder text = new StringBuilder();
         com.itextpdf.text.pdf.PdfReader reader = new com.itextpdf.text.pdf.PdfReader(f.getAbsolutePath());
         try {
@@ -393,12 +457,15 @@ final class McpServer {
         } finally {
             reader.close();
         }
-        String find = a.optString("find").trim();
-        String all = text.toString();
+        return text.toString();
+    }
+
+    /** The whole text (up to 60,000 characters), or with find only the passages around each match. */
+    private static String excerpt(String name, String all, String find) {
         if (find.isEmpty()) {
-            return f.getName() + " (" + all.length() + " caractere):\n" + (all.length() > 60000 ? all.substring(0, 60000) + "\n[...] (folositi 'find')" : all);
+            return name + " (" + all.length() + " caractere):\n" + (all.length() > 60000 ? all.substring(0, 60000) + "\n[...] (folositi 'find')" : all);
         }
-        StringBuilder out = new StringBuilder(f.getName() + ", fragmente cu \"" + find + "\":\n");
+        StringBuilder out = new StringBuilder(name + ", fragmente cu \"" + find + "\":\n");
         String[] lines = all.split("\n");
         int hits = 0, shownUpTo = -1;
         for (int i = 0; i < lines.length && hits < 40; i++) {
@@ -409,7 +476,7 @@ final class McpServer {
             for (int j = from; j <= to; j++) out.append(lines[j]).append('\n');
             shownUpTo = Math.max(shownUpTo, to);
         }
-        return hits == 0 ? "Textul \"" + find + "\" nu apare in " + f.getName() : out.toString();
+        return hits == 0 ? "Textul \"" + find + "\" nu apare in " + name : out.toString();
     }
 
     private static String validateXml(JsonObject a) {

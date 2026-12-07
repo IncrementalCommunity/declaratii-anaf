@@ -70,7 +70,7 @@ public final class UserData {
         set("pdf.PdfSuperCreator", "_libPath", Main._libPath);
     }
 
-    private static void set(String cls, String field, String value) {
+    static void set(String cls, String field, String value) {
         try {
             Field f = Class.forName(cls).getDeclaredField(field);
             f.setAccessible(true);

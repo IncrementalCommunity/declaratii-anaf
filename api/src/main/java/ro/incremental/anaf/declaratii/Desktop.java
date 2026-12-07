@@ -33,13 +33,16 @@ public final class Desktop {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].startsWith("-")) {
+            general.Main.main(args);     // DUKIntegrator's own command line: -v, -p, -s, -c ...
+            return;
+        }
         if (args.length > 0 && !args[0].equals("desktop")) {
             JobQueueServer.main(args);   // mcp, serve, batch
             return;
         }
         boolean tray = SystemTray.isSupported();
         System.setProperty("duk.tray", String.valueOf(tray));
-        // its own port (5000 is taken by AirPlay on macOS); PORT chooses another
         int port = System.getenv("PORT") != null ? Integer.parseInt(System.getenv("PORT")) : DEFAULT_PORT;
         boolean serving = true;
         try {

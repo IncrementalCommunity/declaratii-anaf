@@ -20,8 +20,8 @@ import java.util.Map;
  * Lazy forms: the package does not carry the validators and PDF creators of the declarations. config/formulare.txt
  * (written at build time from ANAF's current manifest and the mirror's catalog) lists, for each declaration, its
  * current versions and where its two jars are on static.anaf.ro, with their sha256. The first time a declaration is
- * chosen its jars are fetched into lib/ (from the repository's copy on ghcr.io, else from static.anaf.ro), checked,
- * and kept there; the official DUKIntegrator used to download every
+ * chosen its jars are fetched (from the repository's copy on ghcr.io, else from static.anaf.ro), checked, and kept
+ * in the download cache the service shares; the official DUKIntegrator used to download every
  * declaration up front instead.
  *
  * Lines: FORM;versionJ;versionP;validatorPath;validatorSha256;pdfPath;pdfSha256
@@ -83,23 +83,50 @@ public final class LazyForms {
     }
 
     /**
-     * The jars of the declaration in libPath, fetched when missing. False (with the reason on stderr) when they
-     * are missing and cannot be fetched; the validator then reports the missing file as before.
+     * The declaration's jars, ready for ANAF's Validator and PdfSuperCreator. Jars already in libPath (bundled with
+     * the application) are used from there. Otherwise they are fetched into the shared download cache, laid out like
+     * static.anaf.ro (the same folder the service's lazy mirror uses, so neither downloads what the other has), and
+     * ANAF's classes are pointed at the version's folder there. False (reason on stderr) when they cannot be fetched.
      */
     public static boolean ensure(String form, String configPath, String libPath) {
-        if (form == null || libPath == null) return true;
+        if (form == null) return true;
+        if (libPath != null && new File(libPath, form + "Validator.jar").isFile()) return true;
         Map<String, String[]> m = forms(configPath);
         if (m == null) return true;
         String[] f = m.get(form.toUpperCase());
         if (f == null) return true;
         try {
-            fetch(f[3], f[4], new File(libPath, form + "Validator.jar"));
-            fetch(f[5], f[6], new File(libPath, form + "Pdf.jar"));
+            File cache = cacheDir();
+            File validator = new File(cache, f[3]);
+            fetch(f[3], f[4], validator);
+            if (!f[5].isEmpty()) fetch(f[5], f[6], new File(cache, f[5]));
+            String folder = validator.getParentFile().getAbsolutePath() + File.separator;
+            UserData.set("validator.Validator", "_libPath", folder);
+            UserData.set("validator.Validator", "_rootPath", folder);
+            UserData.set("pdf.PdfSuperCreator", "_libPath", folder);
             return true;
         } catch (IOException e) {
-            System.err.println("Nu am putut aduce " + form + " de pe static.anaf.ro: " + e.getMessage());
+            System.err.println("Nu am putut aduce " + form + ": " + e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * The download cache shared with the service (FormRegistry's lazy mirror): ANAF_MIRROR (a mirror folder, full or
+     * lazy), else ANAF_CACHE, else %LOCALAPPDATA%\declaratii-anaf (Windows), ~/Library/Caches/declaratii-anaf (macOS),
+     * $XDG_CACHE_HOME or ~/.cache/declaratii-anaf (Linux).
+     */
+    static File cacheDir() {
+        for (String env : new String[]{"ANAF_MIRROR", "ANAF_CACHE"}) {
+            String v = System.getenv(env);
+            if (v != null && !v.isBlank()) return new File(v.trim());
+        }
+        String os = System.getProperty("os.name", "").toLowerCase();
+        String home = System.getProperty("user.home");
+        if (os.contains("win") && System.getenv("LOCALAPPDATA") != null) return new File(System.getenv("LOCALAPPDATA"), "declaratii-anaf");
+        if (os.contains("mac")) return new File(home, "Library/Caches/declaratii-anaf");
+        String xdg = System.getenv("XDG_CACHE_HOME");
+        return new File(xdg != null && !xdg.isBlank() ? xdg : home + "/.cache", "declaratii-anaf");
     }
 
     private static void fromAnaf(String path, Path tmp) throws IOException, InterruptedException {

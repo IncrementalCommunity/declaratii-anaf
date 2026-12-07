@@ -356,6 +356,11 @@ public final class FormRegistry {
         return v;
     }
 
+    /** The catalog (lib/catalog.xml) the registry was built from. */
+    Catalog catalog() {
+        return catalog;
+    }
+
     /** How many of the catalog's files are in the mirror folder now (the rest are fetched when needed). */
     long localFiles() {
         return files.values().stream().filter(f -> new File(lib, f.path).isFile()).count();
