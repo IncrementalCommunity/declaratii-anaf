@@ -41,8 +41,8 @@ final class SmartPdf {
     private static final Pattern ATTR = Pattern.compile(APPEND + "\\s*(\\w+)=\\\\\"\"\\s*\\+\\s*(.*)");
     private static final Pattern ELEMENT = Pattern.compile(APPEND + "(?:\\\\[nt]|\\s)*<(\\w+)");
     private static final Pattern LOOP = Pattern.compile("^(?:var\\s+)?(\\w+)\\s*=\\s*([A-Za-z_][\\w.]*?)\\.all\\.item\\(");
-    private static final Pattern ASSIGN = Pattern.compile("^(?:var\\s+)?(\\w+)\\s*=\\s*([A-Za-z_][\\w.]*?)(?:\\.rawValue)?$");
-    private static final Pattern INLINE = Pattern.compile("([A-Za-z_]\\w*(?:\\.\\w+)+?)\\.rawValue");
+    private static final Pattern ASSIGN = Pattern.compile("^(?:var\\s+)?(\\w+)\\s*=\\s*([A-Za-z_][\\w.]*?)(?:\\.(?:rawValue|editValue|formattedValue))?$");
+    private static final Pattern INLINE = Pattern.compile("([A-Za-z_]\\w*(?:\\.\\w+)+?)\\.(?:rawValue|editValue|formattedValue)");
     private static final java.util.Set<String> NOT_FIELDS = java.util.Set.of("xfa", "this", "event", "test", "app", "util", "Math", "String", "verif1", "xml", "var1", "var2", "v1", "v2");
 
     private SmartPdf() {
@@ -69,7 +69,8 @@ final class SmartPdf {
     /** The form's fields that feed an XML attribute, from the PDF's own fnXML script and its template. */
     static List<Field> fields(File pdf) throws IOException {
         Document dom = xfa(pdf);
-        String script = scripts(dom);
+        // block comments hold dead code in several ANAF forms (Z05's Nrinreg, Z11's telefon)
+        String script = scripts(dom).replaceAll("(?m)^\\s*//.*$", "").replaceAll("(?ms)^\\s*/\\*.*?\\*/", "");
         // walk the XML-building script statement by statement. An assignment names a field (var1 = form1.sB.den11,
         // var1 = b1.cif after var b1 = Sub2) or a repeated subform (b = form1.sD.motivul.all.item(i)); an
         // xml += " attr=\"" + ... names the attribute it feeds, from var1 or a field read inline (form1.final.an_r.rawValue)
@@ -107,7 +108,11 @@ final class SmartPdf {
                     String expr = m.group(2), path = null;
                     Matcher in = INLINE.matcher(expr);
                     while (path == null && in.find()) if (!in.group(1).startsWith("var1") && !in.group(1).startsWith("v1")) path = resolve(dom, in.group(1), alias, where);
-                    if (path == null && (expr.matches("(?s).*\\b(?:var1|v1)\\b.*") || expr.matches("(?s)\"[01]\".*"))) path = alias.get("var1");
+                    boolean literal = expr.matches("(?s)\"[^\"]{1,3}\".*");
+                    if (path == null && (expr.matches("(?s).*\\b(?:var1|v1)\\b.*") || literal && piece.matches("(?s)\\s*if\\s*\\(.*\\bvar1\\.rawValue.*"))) path = alias.get("var1");
+                    // a constant written when another attribute's field is filled (Z07: d_rec="0" if an_r) is not that field's
+                    String field = path;
+                    if (literal && field != null && attrOf.values().stream().anyMatch(r -> r.path().equals(field))) continue;
                     if (path == null || find(dom, path) == null) continue;
                     boolean repeated = loop != null && element != null && path.startsWith(loop + ".");
                     String key = repeated ? element + "." + m.group(1) : m.group(1);
@@ -161,7 +166,7 @@ final class SmartPdf {
             byPath.put(f.path(), f);
         }
         Document data = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
-        Element root = data.createElement("form1");
+        Element root = data.createElement(rootName(xfa(pdf)));
         data.appendChild(root);
         for (Map.Entry<String, Object> v : values.entrySet()) {
             if (v.getValue() instanceof List<?> rows) {
@@ -325,18 +330,28 @@ final class SmartPdf {
         return b.toString();
     }
 
+    /** The form's root subform: form1 in most ANAF forms, TopmostSubform in the Z0x ones. */
+    private static String rootName(Document dom) {
+        NodeList ts = dom.getElementsByTagNameNS("*", "template");
+        for (int i = 0; i < ts.getLength(); i++)
+            for (Node n = ts.item(i).getFirstChild(); n != null; n = n.getNextSibling())
+                if (n instanceof Element el && el.getLocalName().equals("subform") && !el.getAttribute("name").isEmpty()) return el.getAttribute("name");
+        return "form1";
+    }
+
     /** A script's reference (form1.sB.den11, b1.cif, Sub2.inf0) as a path under form1, or null if it is not a field's. */
     private static String resolve(Document dom, String expr, Map<String, String> alias, Map<String, String> where) {
         String[] parts = expr.replaceFirst("\\.rawValue$", "").split("\\.");
         String first = parts[0], base;
-        if (first.equals("form1")) base = "";
+        String top = rootName(dom);
+        if (first.equals(top)) base = "";
         else if (alias.containsKey(first)) base = alias.get(first);
         else if (NOT_FIELDS.contains(first) || parts.length > 1 && List.of("all", "length", "instanceManager").contains(parts[1])) return null;
         else base = where.computeIfAbsent(first, n -> {
             String p = pathOf(dom, n);
             return p == null ? "" : p;
         });
-        if (base.isEmpty() && !first.equals("form1") && !alias.containsKey(first)) return null;
+        if (base.isEmpty() && !first.equals(top) && !alias.containsKey(first)) return null;
         StringBuilder b = new StringBuilder(base);
         for (int i = 1; i < parts.length; i++) {
             if (List.of("all", "item", "rawValue", "length", "presence").contains(parts[i])) return null;
@@ -351,7 +366,7 @@ final class SmartPdf {
     private static String pathOf(Document dom, String name) {
         NodeList ts = dom.getElementsByTagNameNS("*", "template");
         for (int i = 0; i < ts.getLength(); i++) {
-            Element form1 = named((Element) ts.item(i), "form1");
+            Element form1 = named((Element) ts.item(i), rootName(dom));
             if (form1 == null) continue;
             String p = search(form1, name, "");
             if (p != null) return p;
@@ -377,7 +392,7 @@ final class SmartPdf {
         // the config packet has a <template> of its own: the form's is the one holding subforms
         Element at = null;
         NodeList ts = dom.getElementsByTagNameNS("*", "template");
-        for (int i = 0; i < ts.getLength() && at == null; i++) at = named((Element) ts.item(i), "form1");
+        for (int i = 0; i < ts.getLength() && at == null; i++) at = named((Element) ts.item(i), rootName(dom));
         for (String part : path.split("\\.")) {
             if (at == null) return null;
             at = named(at, part);
