@@ -158,11 +158,25 @@ public final class FormRegistry {
         }
     }
 
-    /** <package>/anaf/catalog.xml, shipped in a downloaded package. */
+    /** <package>/anaf/catalog.xml, shipped in a downloaded package (or beside the jars, in the desktop application). */
     private static File packagedCatalog() {
         File home = packageHome();
-        File catalog = home == null ? null : new File(home, "anaf/" + Catalog.FILE_NAME);
-        return catalog != null && catalog.isFile() ? catalog : null;
+        if (home == null) return null;
+        for (File dir : new File[]{home, jarFolder()}) {
+            File catalog = dir == null ? null : new File(dir, "anaf/" + Catalog.FILE_NAME);
+            if (catalog != null && catalog.isFile()) return catalog;
+        }
+        return null;
+    }
+
+    /** The folder that holds this class's jar. */
+    static File jarFolder() {
+        try {
+            File jar = new File(FormRegistry.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            return jar.isFile() ? jar.getParentFile() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /**

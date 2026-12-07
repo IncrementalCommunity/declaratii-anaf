@@ -289,8 +289,13 @@ public class SignWebService {
             File c = new File(dir, "DUKIntegrator/config");
             if (c.isDirectory()) return c;
         }
+        if (System.getProperty("duk.installed") != null && general.Main._configPath != null) {
+            return new File(general.Main._configPath);   // the desktop application: the card settings in the user's folder
+        }
         File home = FormRegistry.packageHome();
         if (home != null && new File(home, "config").isDirectory()) return new File(home, "config");
+        File jars = FormRegistry.jarFolder();
+        if (jars != null && new File(jars, "config").isDirectory()) return new File(jars, "config");
         File local = new File("config").getAbsoluteFile();
         return local.isDirectory() ? local : null;
     }

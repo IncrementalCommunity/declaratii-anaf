@@ -18,6 +18,37 @@ Interfața grafică DUKIntegrator, cu Java inclus, pentru orice sistem (ultima v
 
 Aplicațiile nu sunt semnate: la prima pornire macOS și Windows cer o confirmare ([detalii](#descărcare)). Serviciul și modul batch sunt în [Releases](https://github.com/IncrementalCommunity/declaratii-anaf/releases).
 
+## Asistent AI pentru C168 și D212 (MCP)
+
+Aplicația DUKIntegrator descărcată (`.dmg`, `.exe`, `.msi`, `.deb`) rulează și serviciul în fundal, cu o iconiță în tray (bara de meniu pe macOS): fereastra se poate închide, iar din tray se redeschide, se deschide pagina web sau folderul cu PDF-uri. Prin același serviciu se poate conecta un asistent AI, prin [MCP](https://modelcontextprotocol.io) (Model Context Protocol), care completează declarația punând întrebări:
+
+1. Persoana spune ce vrea („am închiriat apartamentul, ce trebuie să depun?”).
+2. Asistentul întreabă pe rând ce lipsește (nume, CNP, adrese, contract, chirie) și confirmă datele.
+3. DUKIntegrator construiește XML-ul, îl validează cu validatorul ANAF și scrie PDF-ul în `Documents/DUKIntegrator`.
+4. Persoana încarcă PDF-ul în SPV. Fără semnătură electronică.
+
+Conectarea, din tray › „Conectare asistent AI (MCP)…”, care arată și copiază configurația:
+
+- **Claude Desktop** (sau alt client MCP pe stdio): în `claude_desktop_config.json` (Settings › Developer › Edit Config)
+
+  ```json
+  { "mcpServers": { "dukintegrator": { "command": "/Applications/DUKIntegrator.app/Contents/MacOS/DUKIntegrator", "args": ["mcp"] } } }
+  ```
+
+  Pe Windows `command` este calea către `DUKIntegrator.exe`; din pachetul `declaratii-anaf`, `declaratii-anaf mcp`.
+- **Clienți MCP pe HTTP**: `http://127.0.0.1:5180/mcp` cât timp aplicația rulează (serviciul `declaratii-anaf` obișnuit răspunde la `/mcp` pe portul lui).
+
+Unelte:
+
+| Unealtă | Ce face |
+| --- | --- |
+| `create_c168` | Înregistrarea contractului de închiriere: proprietar, contract, chiriași și contractul scanat (atașat ca ZIP). |
+| `create_d212_rent` | Declarația unică pentru chirii: calculează venitul net (20% cheltuieli forfetare) și impozitul (10%); refuză, cu explicație, cazurile cu CASS. |
+| `validate_xml`, `create_pdf` | Orice formular: validare și PDF dintr-un XML scris de asistent. |
+| `list_forms`, `form_info`, `get_schema`, `get_structure` | Ce formulare există, ce documente ANAF au, schema XSD și regulile fiecărui câmp, ca asistentul să poată completa și alte formulare. |
+
+Totul rulează pe calculatorul persoanei: datele nu pleacă nicăieri în afară de asistentul ales; serviciul ascultă doar pe `127.0.0.1` și refuză paginile web de pe alte site-uri. Asistentul nu dă sfaturi fiscale; sumele le verifică persoana.
+
 ## Pentru persoane fizice: C168 și D212
 
 Două formulare pe care le depune o persoană fizică obișnuită, nu o firmă, și pe care DUKIntegrator le validează și le transformă în PDF:

@@ -28,6 +28,7 @@ tasks.test {
     useJUnitPlatform()
     workingDir = projectDir
     environment("ANAF_WORKDIR", layout.buildDirectory.dir("tmp/anaf-work").get().asFile.absolutePath)
+    environment("ANAF_OUTPUT", layout.buildDirectory.dir("tmp/mcp-out").get().asFile.absolutePath)
 }
 
 application {

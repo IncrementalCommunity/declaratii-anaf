@@ -82,6 +82,9 @@ public class JobQueueServer {
         route("GET", "/mirror", r -> Response.status(302).header("Location", "/mirror/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm").build());
         route("GET", "/mirror/{path...}", r -> forms.mirror(r.p("path"), mirrorBase(r)));
 
+        route("POST", "/mcp", McpServer::http);
+        route("GET", "/mcp", r -> FormsWebService.error(405, "MCP: trimiteti mesajele JSON-RPC cu POST"));
+
         route("GET", "/sign/tokens", r -> sign.tokens());
         route("POST", "/pdf/sign", r -> sign.signPdf(Uploads.pdf(r.file("file")), r.field("pin"), r.field("token"), r.field("certificate")));
         route("POST", "/pdf/check", r -> sign.check(r.q("form"), Uploads.pdf(r.file("file"))));
@@ -91,21 +94,34 @@ public class JobQueueServer {
      * bin/api                     the service (default)
      * bin/api serve               the same
      * bin/api batch <folder> ...  no server: validate a folder and leave PDFs or .err.txt files (see Batch)
+     * bin/api mcp                 MCP over stdio, for an AI assistant (see McpServer)
+     * bin/api desktop             the service in the background, DUKIntegrator's window and a tray icon (see Desktop)
      */
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && args[0].equals("batch")) {
             Batch.main(java.util.Arrays.copyOfRange(args, 1, args.length));
             return;
         }
+        if (args.length > 0 && args[0].equals("mcp")) {
+            McpServer.stdio();
+            return;
+        }
+        if (args.length > 0 && args[0].equals("desktop")) {
+            Desktop.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
         if (args.length > 0 && !args[0].equals("serve")) {
-            System.err.println("Folosire: api [serve] | api batch <folder> [optiuni] (api batch --help)");
+            System.err.println("Folosire: api [serve] | api batch <folder> [optiuni] | api mcp | api desktop");
             System.exit(2);
         }
         serve();
     }
 
     static void serve() throws Exception {
-        int port = System.getenv("PORT") != null ? Integer.parseInt(System.getenv("PORT")) : 5000;
+        serve(System.getenv("PORT") != null ? Integer.parseInt(System.getenv("PORT")) : 5000);
+    }
+
+    static void serve(int port) throws Exception {
         String host = System.getenv("HOST");
         if (host == null || host.isEmpty()) host = "127.0.0.1";   // this machine only, unless HOST says otherwise
 

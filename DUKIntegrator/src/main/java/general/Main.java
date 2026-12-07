@@ -60,6 +60,20 @@ public class Main
     public static String _newLine = System.getProperty("line.separator");
     public static String _rootPath = null;
     public static String _libPath = null;
+    /** Started by the desktop application with a tray icon (-Dduk.tray=true): the window can close and reopen. */
+    public static final boolean TRAY = Boolean.getBoolean("duk.tray");
+
+    /** Opens the window again (from the tray), with the folders found at start. */
+    public static void openWindow()
+    {
+        javax.swing.SwingUtilities.invokeLater(() ->
+        {
+            DUKFrame frm = new DUKFrame(_rootPath, _configPath, null, null);
+            frm.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+            frm.setVisible(true);
+            frm.toFront();
+        });
+    }
     public static String _configPath = null;
     public static String _xmlFile = null;
     public static String _errFile = null;
@@ -898,6 +912,11 @@ public class Main
                 {
                     DUKFrame frm = new DUKFrame(_rootPath,
                             _configPath, _xmlFile, _errFile);
+                    if(TRAY)
+                    {
+                        // in the tray: closing the window keeps the application (and its service) running
+                        frm.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+                    }
                     frm.setVisible(true);
                 }
             }

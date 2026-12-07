@@ -1,0 +1,728 @@
+package ro.incremental.anaf.declaratii;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * An MCP server (Model Context Protocol), so an AI assistant can help a person fill in a declaration: it asks the
+ * questions, calls a tool with the answers, and the tool builds the XML, has ANAF's validator check it and writes the
+ * PDF to ANAF_OUTPUT (default ~/Documents/DUKIntegrator). The person uploads that PDF to their SPV.
+ *
+ *   HTTP   POST /mcp on the running service (Streamable HTTP, JSON answers), same access rules as the rest
+ *   stdio  "api mcp" (or "DUKIntegrator mcp"): one JSON-RPC message per line, for Claude Desktop and similar clients
+ *
+ * Tools for natural persons: create_c168 (lease registration) and create_d212_rent (declaratia unica for rent);
+ * generic ones for any form: list_forms, form_info, get_schema, get_structure, validate_xml, create_pdf.
+ * Only the JDK: JSON-RPC by hand (JsonParser, JsonObject).
+ */
+final class McpServer {
+
+    static final String PROTOCOL = "2025-06-18";
+    private static final DateTimeFormatter RO_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+
+    private McpServer() {
+    }
+
+    // ---------------------------------------------------------------- transports
+
+    /** POST /mcp: one JSON-RPC message (or a batch); a notification gets 202 and no body. */
+    static Response http(Request r) throws IOException {
+        Object msg;
+        try {
+            msg = JsonParser.parse(new String(r.body(), StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            return Response.ok(error(null, -32700, e.getMessage()).toString(), "application/json").build();
+        }
+        Object answer = dispatch(msg);
+        if (answer == null) return Response.status(202).build();
+        return Response.ok(answer.toString(), "application/json").header("Mcp-Session-Id", "local").build();
+    }
+
+    /** "mcp" on the command line: stdio transport. Logs go to stderr, so stdout carries only the protocol. */
+    static void stdio() throws IOException {
+        PrintStream protocol = new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, StandardCharsets.UTF_8);
+        System.setOut(System.err);
+        BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        String line;
+        while ((line = in.readLine()) != null) {
+            if (line.isBlank()) continue;
+            Object answer;
+            try {
+                answer = dispatch(JsonParser.parse(line));
+            } catch (IOException e) {
+                answer = error(null, -32700, e.getMessage());
+            }
+            if (answer != null) {
+                protocol.println(answer);
+                protocol.flush();
+            }
+        }
+    }
+
+    static Object dispatch(Object msg) {
+        if (msg instanceof JsonArray batch) {
+            JsonArray out = new JsonArray();
+            for (Object m : batch) {
+                Object a = handle(m);
+                if (a != null) out.add(a);
+            }
+            return out.isEmpty() ? null : out;
+        }
+        return handle(msg);
+    }
+
+    private static JsonObject handle(Object m) {
+        if (!(m instanceof JsonObject msg)) return error(null, -32600, "Cererea nu este un obiect JSON-RPC");
+        Object id = msg.get("id");
+        String method = msg.optString("method");
+        if (method.isEmpty()) return null;   // a response from the client: nothing to do
+        JsonObject params = msg.optJSONObject("params");
+        if (params == null) params = new JsonObject();
+        try {
+            JsonObject result = switch (method) {
+                case "initialize" -> initialize(params);
+                case "ping" -> new JsonObject();
+                case "tools/list" -> toolsList();
+                case "tools/call" -> toolsCall(params);
+                case "resources/list" -> obj("resources", new JsonArray());
+                case "prompts/list" -> obj("prompts", new JsonArray());
+                default -> {
+                    if (id == null) yield null;   // notifications/initialized and other notifications
+                    throw new Unknown(method);
+                }
+            };
+            if (id == null) return null;
+            JsonObject out = obj("jsonrpc", "2.0");
+            out.put("id", id);
+            out.put("result", result);
+            return out;
+        } catch (Unknown e) {
+            return error(id, -32601, "Metoda necunoscuta: " + e.getMessage());
+        } catch (Exception e) {
+            return error(id, -32603, e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
+    private static final class Unknown extends Exception {
+        Unknown(String m) {
+            super(m);
+        }
+    }
+
+    private static JsonObject error(Object id, int code, String message) {
+        JsonObject out = obj("jsonrpc", "2.0");
+        out.put("id", id);
+        JsonObject e = obj("code", (long) code);
+        e.put("message", message);
+        out.put("error", e);
+        return out;
+    }
+
+    private static JsonObject obj(String k, Object v) {
+        JsonObject o = new JsonObject();
+        o.put(k, v);
+        return o;
+    }
+
+    // ---------------------------------------------------------------- MCP methods
+
+    private static JsonObject initialize(JsonObject params) {
+        JsonObject r = new JsonObject();
+        String asked = params.optString("protocolVersion");
+        r.put("protocolVersion", asked.isEmpty() ? PROTOCOL : asked);
+        r.put("capabilities", obj("tools", obj("listChanged", Boolean.FALSE)));
+        JsonObject info = obj("name", "declaratii-anaf");
+        info.put("title", "DUKIntegrator (declaratii ANAF)");
+        info.put("version", "1.0");
+        r.put("serverInfo", info);
+        r.put("instructions", """
+                Ajuti o persoana fizica sa completeze declaratii ANAF. Vorbeste in limba romana, simplu, fara jargon fiscal.
+                Pentru inregistrarea unui contract de inchiriere foloseste create_c168; pentru declaratia unica a veniturilor \
+                din chirii foloseste create_d212_rent. Intreaba pe rand doar ce lipseste (nume, CNP, adrese, date contract, \
+                chirie), confirma datele cu persoana inainte de a genera, apoi spune-i unde a fost salvat PDF-ul: il incarca \
+                asa cum este in Spatiul Privat Virtual (SPV), fara semnatura electronica. Pentru alte formulare: list_forms, \
+                form_info, get_structure (semnificatia campurilor), get_schema, validate_xml si create_pdf. \
+                Nu da sfaturi fiscale; sumele si regulile le verifica persoana.""");
+        return r;
+    }
+
+    private static JsonObject toolsCall(JsonObject params) throws Exception {
+        String name = params.optString("name");
+        JsonObject args = params.optJSONObject("arguments");
+        if (args == null) args = new JsonObject();
+        try {
+            String text = switch (name) {
+                case "list_forms" -> listForms(args);
+                case "form_info" -> formInfo(args);
+                case "get_schema" -> getSchema(args);
+                case "get_structure" -> getStructure(args);
+                case "validate_xml" -> validateXml(args);
+                case "create_pdf" -> createPdf(args);
+                case "create_c168" -> createC168(args);
+                case "create_d212_rent" -> createD212Rent(args);
+                default -> throw new IllegalArgumentException("Unealta necunoscuta: " + name);
+            };
+            return toolResult(text, false);
+        } catch (IllegalArgumentException | IOException e) {
+            return toolResult(e.getMessage(), true);
+        }
+    }
+
+    private static JsonObject toolResult(String text, boolean isError) {
+        JsonObject c = obj("type", "text");
+        c.put("text", text);
+        JsonObject r = obj("content", new JsonArray().put(c));
+        r.put("isError", isError);
+        return r;
+    }
+
+    // ---------------------------------------------------------------- tool list
+
+    private static JsonObject toolsList() {
+        JsonArray tools = new JsonArray();
+        tools.add(tool("list_forms", "Formulare ANAF disponibile",
+                "Lista formularelor ANAF (cod si versiunea curenta). Optional filtreaza dupa text, de exemplu \"212\".",
+                props(p("filter", "string", "Text cautat in codul formularului (optional)")), List.of()));
+        tools.add(tool("form_info", "Detalii formular",
+                "Versiunea curenta a unui formular, daca PDF-ul cere o arhiva ZIP atasata si documentele ANAF (schema XSD, structura, PDF inteligent, soft J).",
+                props(p("form", "string", "Codul formularului, de exemplu D212 sau C168")), List.of("form")));
+        tools.add(tool("get_schema", "Schema XSD",
+                "Schema XSD publicata de ANAF pentru formular (cea mai noua de pe pagina lui). Arata elementele si atributele XML-ului.",
+                props(p("form", "string", "Codul formularului")), List.of("form")));
+        tools.add(tool("get_structure", "Structura si regulile campurilor",
+                "Textul documentului ANAF de structura (anexa de validari): ce inseamna fiecare camp si regulile verificate. Lung: foloseste 'find' pentru a primi doar fragmentele care contin un cuvant.",
+                props(p("form", "string", "Codul formularului"), p("find", "string", "Optional: doar paragrafele care contin acest text, de exemplu un nume de atribut")),
+                List.of("form")));
+        tools.add(tool("validate_xml", "Validare XML",
+                "Valideaza un XML de declaratie cu validatorul ANAF (declaratia si versiunea se recunosc din XML) si intoarce raportul.",
+                props(p("xml", "string", "Continutul XML"), p("form", "string", "Optional: codul formularului")), List.of("xml")));
+        tools.add(tool("create_pdf", "PDF din XML",
+                "Valideaza XML-ul si, daca nu are erori, scrie PDF-ul inteligent in folderul de iesire. 'attachments': fisiere de pe disc puse intr-o arhiva ZIP atasata la PDF (de exemplu contractul la C168).",
+                props(p("xml", "string", "Continutul XML"), p("form", "string", "Optional: codul formularului"),
+                        arr("attachments", "Optional: cai catre fisiere de atasat (PDF, JPG...) sau o arhiva .zip"),
+                        p("file_name", "string", "Optional: numele PDF-ului, fara cale")), List.of("xml")));
+
+        // C168
+        JsonObject person = props(
+                p("last_name", "string", "Numele de familie"), p("first_name", "string", "Prenumele"),
+                p("cnp", "string", "CNP-ul (13 cifre)"), address(), p("phone", "string", "Optional: telefon (doar cifre)"),
+                p("email", "string", "Optional: e-mail"));
+        JsonObject tenant = props(p("name", "string", "Numele si prenumele chiriasului, sau denumirea firmei"),
+                p("cnp_or_cif", "string", "Optional: CNP-ul sau CIF-ul chiriasului"), address());
+        tools.add(tool("create_c168", "C168: inregistrarea contractului de inchiriere",
+                "Pentru proprietarul persoana fizica (rezident) care inregistreaza la ANAF un contract de inchiriere a unei locuinte, in 30 de zile de la semnare. "
+                        + "Construieste XML-ul C168, il valideaza, pune contractul scanat intr-o arhiva ZIP atasata si scrie PDF-ul de incarcat in SPV. "
+                        + "Adresele: judet = codul judetului din nomenclatorul ANAF (Alba 1 ... Bucuresti sector 1-6 = 41-46); codurile SIRUTA ale localitatii si strazii sunt optionale (daca lipsesc se completeaza 0 si trebuie verificate in PDF-ul inteligent ANAF).",
+                props(o("landlord", "Proprietarul (cel care depune)", person),
+                        o("contract", "Contractul", props(p("number", "string", "Numarul contractului"), p("date", "string", "Data semnarii, zz.ll.aaaa"),
+                                p("start", "string", "Inceputul inchirierii, zz.ll.aaaa"), p("end", "string", "Sfarsitul inchirierii, zz.ll.aaaa (optional)"),
+                                p("monthly_rent", "number", "Chiria lunara, numar intreg"), p("currency", "string", "Moneda: RON, EUR... (implicit RON)"),
+                                o("property_address", "Adresa locuintei inchiriate", addressProps()))),
+                        arrObj("tenants", "Chiriasii", tenant),
+                        arr("contract_files", "Cai catre contractul scanat (PDF, JPG...) sau o arhiva .zip cu el"),
+                        p("year", "number", "Optional: anul depunerii (implicit anul datei contractului)")),
+                List.of("landlord", "contract", "tenants", "contract_files")));
+
+        // D212 rent
+        tools.add(tool("create_d212_rent", "D212: declaratia unica pentru chirii",
+                "Pentru persoana fizica rezidenta care a incasat chirie dintr-o locuinta inchiriata unei persoane fizice. Calculeaza venitul net (venit brut minus 20% cheltuieli forfetare) si impozitul de 10%, "
+                        + "construieste XML-ul D212 pentru anul veniturilor, il valideaza si scrie PDF-ul de incarcat in SPV. Nu acopera CASS: daca venitul net total depaseste 6 salarii minime, raspunde ca e nevoie de declaratia completa.",
+                props(p("year", "number", "Anul in care s-au incasat chiriile, de exemplu 2025"),
+                        p("last_name", "string", "Numele de familie"), p("first_name", "string", "Prenumele"), p("cnp", "string", "CNP-ul"),
+                        p("address", "string", "Adresa de domiciliu, intr-un singur rand"), p("phone", "string", "Optional: telefon"), p("email", "string", "Optional: e-mail"),
+                        arrObj("rentals", "Cate o intrare pentru fiecare contract", props(
+                                p("property_address", "string", "Adresa locuintei inchiriate"),
+                                p("monthly_rent", "number", "Chiria lunara in lei (sau gross_income)"),
+                                p("months", "number", "Cate luni s-a incasat chiria in anul respectiv"),
+                                p("gross_income", "number", "Optional: venitul brut total din acest contract in an, daca nu e chirie lunara x luni"),
+                                p("start", "string", "Optional: de cand, zz.ll.aaaa (implicit 01.01.an)"),
+                                p("end", "string", "Optional: pana cand, zz.ll.aaaa (implicit 31.12.an)")))),
+                List.of("year", "last_name", "first_name", "cnp", "address", "rentals")));
+        return obj("tools", tools);
+    }
+
+    private static JsonObject tool(String name, String title, String description, JsonObject properties, List<String> required) {
+        JsonObject t = obj("name", name);
+        t.put("title", title);
+        t.put("description", description);
+        JsonObject schema = obj("type", "object");
+        schema.put("properties", properties);
+        if (!required.isEmpty()) schema.put("required", new JsonArray(required));
+        t.put("inputSchema", schema);
+        return t;
+    }
+
+    private static Map.Entry<String, JsonObject> p(String name, String type, String description) {
+        JsonObject o = obj("type", type);
+        o.put("description", description);
+        return Map.entry(name, o);
+    }
+
+    private static Map.Entry<String, JsonObject> arr(String name, String description) {
+        JsonObject o = obj("type", "array");
+        o.put("items", obj("type", "string"));
+        o.put("description", description);
+        return Map.entry(name, o);
+    }
+
+    private static Map.Entry<String, JsonObject> o(String name, String description, JsonObject properties) {
+        JsonObject o = obj("type", "object");
+        o.put("description", description);
+        o.put("properties", properties);
+        return Map.entry(name, o);
+    }
+
+    private static Map.Entry<String, JsonObject> arrObj(String name, String description, JsonObject properties) {
+        JsonObject item = obj("type", "object");
+        item.put("properties", properties);
+        JsonObject o = obj("type", "array");
+        o.put("items", item);
+        o.put("description", description);
+        return Map.entry(name, o);
+    }
+
+    @SafeVarargs
+    private static JsonObject props(Map.Entry<String, JsonObject>... entries) {
+        JsonObject o = new JsonObject();
+        for (Map.Entry<String, JsonObject> e : entries) o.put(e.getKey(), e.getValue());
+        return o;
+    }
+
+    private static Map.Entry<String, JsonObject> address() {
+        return o("address", "Adresa in Romania", addressProps());
+    }
+
+    private static JsonObject addressProps() {
+        return props(
+                p("county_code", "number", "Codul judetului din nomenclatorul ANAF (Bucuresti sector 1-6 = 41-46)"),
+                p("locality", "string", "Localitatea"), p("street", "string", "Strada"), p("number", "string", "Numarul"),
+                p("details", "string", "Optional: bloc, scara, etaj, apartament"), p("postal_code", "string", "Optional: cod postal"),
+                p("locality_code", "number", "Optional: codul SIRUTA al localitatii"), p("street_code", "number", "Optional: codul strazii din nomenclatorul ANAF"));
+    }
+
+    // ---------------------------------------------------------------- generic tools
+
+    private static String listForms(JsonObject a) {
+        String filter = a.optString("filter").toUpperCase(Locale.ROOT);
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        for (String form : FormRegistry.get().forms()) {
+            if (!filter.isEmpty() && !form.toUpperCase(Locale.ROOT).contains(filter)) continue;
+            FormRegistry.Version v = FormRegistry.get().find(form, "latest");
+            b.append(form).append(v == null ? "" : " (" + v.id + ")").append('\n');
+            n++;
+        }
+        return n == 0 ? "Niciun formular nu contine \"" + filter + "\"" : n + " formulare:\n" + b;
+    }
+
+    private static String need(JsonObject a, String key) {
+        String v = a.optString(key).trim();
+        if (v.isEmpty() || v.equals("null")) throw new IllegalArgumentException("Lipseste '" + key + "'");
+        return v;
+    }
+
+    private static String formInfo(JsonObject a) {
+        String form = need(a, "form").toUpperCase(Locale.ROOT);
+        FormRegistry.Version v = FormRegistry.get().find(form, "latest");
+        if (v == null) throw new IllegalArgumentException("Formular necunoscut: " + form);
+        int zip = FormsWebService.zipOption(v);
+        StringBuilder b = new StringBuilder();
+        b.append(form).append(", versiunea curenta ").append(v.id).append('\n');
+        b.append("Arhiva ZIP la PDF: ").append(zip < 0 ? "nu se ataseaza" : zip == 0 ? "optionala" : "obligatorie").append('\n');
+        b.append("Documente ANAF (cele mai noi primele):\n");
+        for (Object d : FormRegistry.get().documents(form)) {
+            JsonObject o = (JsonObject) d;
+            b.append("- ").append(o.optString("kind")).append(": ").append(o.optString("name"))
+                    .append(" (https://static.anaf.ro/").append(o.optString("path").replaceFirst("^/anaf/", "")).append(")\n");
+        }
+        return b.toString();
+    }
+
+    /** The newest document of the form of this kind (schema, anexa...), as a file in the mirror. */
+    private static File document(String form, String kind) {
+        for (Object d : FormRegistry.get().documents(form)) {
+            JsonObject o = (JsonObject) d;
+            if (!o.optString("kind").equals(kind)) continue;
+            File f = FormRegistry.get().file(o.optString("path").replaceFirst("^/anaf/", ""));
+            if (f != null) return f;
+        }
+        throw new IllegalArgumentException("Nu gasesc documentul (" + kind + ") pentru " + form);
+    }
+
+    private static String getSchema(JsonObject a) throws IOException {
+        String form = need(a, "form").toUpperCase(Locale.ROOT);
+        File f = document(form, "schema");
+        String xsd = Files.readString(f.toPath(), StandardCharsets.UTF_8);
+        // annotations are long and repeat the structure document: keep the elements and their types
+        return f.getName() + ":\n" + xsd.replaceAll("(?s)<xs:annotation>.*?</xs:annotation>", "");
+    }
+
+    private static String getStructure(JsonObject a) throws IOException {
+        String form = need(a, "form").toUpperCase(Locale.ROOT);
+        File f = null;
+        for (Object d : FormRegistry.get().documents(form)) {
+            JsonObject o = (JsonObject) d;
+            if (o.optString("kind").equals("anexa") && o.optString("name").toLowerCase(Locale.ROOT).startsWith("structura")) {
+                f = FormRegistry.get().file(o.optString("path").replaceFirst("^/anaf/", ""));
+                if (f != null) break;
+            }
+        }
+        if (f == null) f = document(form, "anexa");
+        StringBuilder text = new StringBuilder();
+        com.itextpdf.text.pdf.PdfReader reader = new com.itextpdf.text.pdf.PdfReader(f.getAbsolutePath());
+        try {
+            for (int i = 1; i <= reader.getNumberOfPages(); i++) {
+                text.append(com.itextpdf.text.pdf.parser.PdfTextExtractor.getTextFromPage(reader, i,
+                        new com.itextpdf.text.pdf.parser.SimpleTextExtractionStrategy())).append('\n');
+            }
+        } finally {
+            reader.close();
+        }
+        String find = a.optString("find").trim();
+        String all = text.toString();
+        if (find.isEmpty()) {
+            return f.getName() + " (" + all.length() + " caractere):\n" + (all.length() > 60000 ? all.substring(0, 60000) + "\n[...] (folositi 'find')" : all);
+        }
+        StringBuilder out = new StringBuilder(f.getName() + ", fragmente cu \"" + find + "\":\n");
+        String[] lines = all.split("\n");
+        int hits = 0, shownUpTo = -1;
+        for (int i = 0; i < lines.length && hits < 40; i++) {
+            if (!lines[i].toLowerCase(Locale.ROOT).contains(find.toLowerCase(Locale.ROOT))) continue;
+            hits++;
+            int from = Math.max(shownUpTo + 1, i - 3), to = Math.min(lines.length - 1, i + 8);
+            if (from > shownUpTo + 1 && shownUpTo >= 0) out.append("----\n");
+            for (int j = from; j <= to; j++) out.append(lines[j]).append('\n');
+            shownUpTo = Math.max(shownUpTo, to);
+        }
+        return hits == 0 ? "Textul \"" + find + "\" nu apare in " + f.getName() : out.toString();
+    }
+
+    private static String validateXml(JsonObject a) {
+        FormsWebService.Prepared p = FormsWebService.prepare(blankToNull(a.optString("form")), null, need(a, "xml"), false, null, null);
+        if (p.error != null) throw new IllegalArgumentException(String.valueOf(p.error.entity));
+        try {
+            return report(p);
+        } finally {
+            p.chosen.result.cleanup();
+        }
+    }
+
+    private static String report(FormsWebService.Prepared p) {
+        Result r = p.chosen.result;
+        return p.chosen.version.form + " " + p.chosen.version.id + ": " + (r.resultCode == 0 ? "fara erori" : r.resultCode > 0 ? "cu atentionari" : "RESPINS")
+                + " (cod " + r.resultCode + ")\n" + r.message.trim();
+    }
+
+    private static String createPdf(JsonObject a) throws IOException {
+        List<String> files = strings(a.get("attachments"));
+        return makePdf(need(a, "xml"), blankToNull(a.optString("form")), files, blankToNull(a.optString("file_name")));
+    }
+
+    /** Validates, makes the PDF with the files zipped as attachment, writes it to the output folder. */
+    private static String makePdf(String xml, String form, List<String> attachments, String fileName) throws IOException {
+        File zip = null;
+        boolean tempZip = false;
+        try {
+            if (!attachments.isEmpty()) {
+                if (attachments.size() == 1 && attachments.get(0).toLowerCase(Locale.ROOT).endsWith(".zip")) {
+                    zip = existing(attachments.get(0));
+                } else {
+                    zip = zipOf(attachments);
+                    tempZip = true;
+                }
+            }
+            FormsWebService.Prepared p = FormsWebService.prepare(form, null, xml, true, zip, null);
+            if (p.error != null) throw new IllegalArgumentException(String.valueOf(p.error.entity));
+            try {
+                Result r = p.chosen.result;
+                if (!r.hasPdf()) throw new IllegalArgumentException("PDF-ul nu a fost creat.\n" + report(p) + "\n\nXML-ul folosit:\n" + xml);
+                String name = fileName != null ? fileName.replaceAll("[\\\\/:*?\"<>|]", "_") : p.chosen.version.form + "_" + LocalDate.now() + ".pdf";
+                if (!name.toLowerCase(Locale.ROOT).endsWith(".pdf")) name += ".pdf";
+                Path out = uniqueFile(outputDir().resolve(name));
+                Files.write(out, r.pdf());
+                Path xmlOut = out.resolveSibling(out.getFileName().toString().replaceAll("(?i)\\.pdf$", ".xml"));
+                Files.writeString(xmlOut, xml, StandardCharsets.UTF_8);
+                return "PDF creat: " + out + "\nXML: " + xmlOut + "\n" + report(p)
+                        + "\n\nPersoana incarca PDF-ul asa cum este in SPV (Spatiul Privat Virtual), la depunerea declaratiilor; nu e nevoie de semnatura electronica.";
+            } finally {
+                p.chosen.result.cleanup();
+            }
+        } finally {
+            if (tempZip && zip != null) FormsWebService.deleteTemp(zip);
+        }
+    }
+
+    // ---------------------------------------------------------------- C168
+
+    private static String createC168(JsonObject a) throws IOException {
+        JsonObject landlord = object(a, "landlord");
+        JsonObject contract = object(a, "contract");
+        List<JsonObject> tenants = objects(a.get("tenants"), "tenants");
+        List<String> files = strings(a.get("contract_files"));
+        if (files.isEmpty()) throw new IllegalArgumentException("Lipseste contractul scanat ('contract_files'): ANAF cere contractul atasat la C168");
+
+        String last = up(need(landlord, "last_name")), first = up(need(landlord, "first_name"));
+        String cnp = cnp(need(landlord, "cnp"));
+        JsonObject la = object(landlord, "address");
+        LocalDate signed = date(need(contract, "date"), "contract.date");
+        String year = a.optString("year").isBlank() || a.optString("year").equals("null") ? String.valueOf(signed.getYear()) : integer(a.optString("year"), "year");
+        List<String> warnings = new ArrayList<>();
+
+        StringBuilder x = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        x.append("<c168 xmlns=\"mfp:anaf:dgti:c168:declaratie:v3\"").append(attr("an", year)).append(attr("luna", "12"))
+                .append(attr("nume_decl", last)).append(attr("pren_decl", first)).append(attr("func_decl", "PROPRIETAR"))
+                .append(attr("d_rec", "0")).append(attr("den_L", last + " " + first)).append(attr("cif", cnp))
+                .append(attr("tip_locator", "1")).append(attr("RS_L", "1"))
+                .append(addressAttrs(la, "_L", true, warnings, "proprietar"))
+                .append(attrOpt("tel_L", digits(landlord.optString("phone")))).append(attrOpt("email_L", landlord.optString("email")))
+                .append(">\n");
+        JsonObject pa = object(contract, "property_address");
+        x.append("  <contract").append(attr("ID_contract", "1")).append(attr("bifa_modif", "0")).append(attr("bifa_incet", "0"))
+                .append(attr("nr_I", need(contract, "number"))).append(attr("data_I", RO_DATE.format(signed)))
+                .append(attr("per1_C", RO_DATE.format(date(need(contract, "start"), "contract.start"))))
+                .append(attrOpt("per2_C", contract.optString("end").isBlank() || contract.optString("end").equals("null") ? "" : RO_DATE.format(date(contract.optString("end"), "contract.end"))))
+                .append(attr("bifa_bun", "1"))
+                .append(addressAttrs(pa, "_C", false, warnings, "locuinta"))
+                .append(attr("chirie1", integer(need(contract, "monthly_rent"), "monthly_rent")))
+                .append(attr("moneda1", contract.optString("currency").isBlank() || contract.optString("currency").equals("null") ? "RON" : up(contract.optString("currency"))))
+                .append(">\n");
+        int i = 1;
+        for (JsonObject t : tenants) {
+            String tc = t.optString("cnp_or_cif").replaceAll("\\s", "");
+            x.append("    <locatar").append(attr("ID_locatar", String.valueOf(i++))).append(attr("den_Ch", up(need(t, "name"))))
+                    .append(attrOpt("cif_Ch", tc.equals("null") ? "" : tc)).append(attr("RS_Ch", "1"))
+                    .append(addressAttrs(object(t, "address"), "_Ch", false, warnings, "chirias"))
+                    .append("/>\n");
+        }
+        x.append("    <locator").append(attr("ID_locator", "1")).append(attr("d_decl", "1")).append(attr("den_P", last + " " + first))
+                .append(attr("cif_P", cnp)).append(attr("calit_locator_P", "1")).append(attr("tip_locator_P", "1")).append(attr("RS_P", "1"))
+                .append(addressAttrs(la, "_P", true, warnings, "proprietar"))
+                .append("/>\n");
+        x.append("  </contract>\n</c168>\n");
+
+        String done = makePdf(x.toString(), "C168", files, "C168_" + last + "_" + RO_DATE.format(signed).replace('.', '-') + ".pdf");
+        return warnings.isEmpty() ? done : done + "\n\nDe verificat:\n- " + String.join("\n- ", warnings);
+    }
+
+    /** judet, localit, strada, nr (+ codes, details, postal code) with the suffix of the section. */
+    private static String addressAttrs(JsonObject ad, String sfx, boolean codesRequired, List<String> warnings, String who) {
+        StringBuilder b = new StringBuilder();
+        String county = integer(need(ad, "county_code"), "county_code");
+        b.append(attr("judet" + sfx, county));
+        String lc = ad.optString("locality_code"), sc = ad.optString("street_code");
+        boolean noLc = lc.isBlank() || lc.equals("null"), noSc = sc.isBlank() || sc.equals("null");
+        if (codesRequired || !noLc) b.append(attr("cod_localit" + sfx, noLc ? "0" : integer(lc, "locality_code")));
+        if (codesRequired || !noSc) b.append(attr("cod_strada" + sfx, noSc ? "0" : integer(sc, "street_code")));
+        if (codesRequired && (noLc || noSc) && warnings.stream().noneMatch(w -> w.contains(" " + who + " "))) {
+            warnings.add("codurile SIRUTA ale localitatii/strazii pentru " + who + " au fost completate cu 0: verificati-le in PDF-ul inteligent ANAF");
+        }
+        b.append(attr("localit" + sfx, up(need(ad, "locality")))).append(attr("strada" + sfx, up(need(ad, "street"))))
+                .append(attr("nr" + sfx, up(need(ad, "number"))));
+        String details = ad.optString("details");
+        if (!details.isBlank() && !details.equals("null")) b.append(attr("adresa" + sfx, up(details)));
+        String pc = ad.optString("postal_code");
+        if (!pc.isBlank() && !pc.equals("null")) b.append(attr("codp" + sfx, pc.trim()));
+        return b.toString();
+    }
+
+    // ---------------------------------------------------------------- D212, rent
+
+    /** Gross minimum wage per year, for the CASS threshold of 6 minimum wages (Codul fiscal art. 170). */
+    private static long minimumWage(int year) {
+        return switch (year) {
+            case 2023 -> 3000;
+            case 2024 -> 3300;
+            case 2025 -> 4050;
+            default -> 4050;   // assumed the same as 2025 until a newer one is added here
+        };
+    }
+
+    private static String createD212Rent(JsonObject a) throws IOException {
+        int year = Integer.parseInt(integer(need(a, "year"), "year"));
+        if (year < 2025) throw new IllegalArgumentException("Unealta acopera veniturile din 2025 incolo (formularul curent); pentru ani anteriori folositi create_pdf cu XML-ul complet");
+        String last = up(need(a, "last_name")), first = up(need(a, "first_name"));
+        String cnp = cnp(need(a, "cnp"));
+        List<JsonObject> rentals = objects(a.get("rentals"), "rentals");
+        StringBuilder caps = new StringBuilder();
+        long totalTax = 0, totalNet = 0;
+        StringBuilder calc = new StringBuilder();
+        for (JsonObject r : rentals) {
+            long gross;
+            String g = r.optString("gross_income");
+            if (!g.isBlank() && !g.equals("null")) gross = Long.parseLong(integer(g, "gross_income"));
+            else gross = Long.parseLong(integer(need(r, "monthly_rent"), "monthly_rent")) * Long.parseLong(integer(need(r, "months"), "months"));
+            long expenses = Math.round(gross * 0.20);
+            long net = gross - expenses;
+            long tax = Math.round(net * 0.10);
+            totalNet += net;
+            totalTax += tax;
+            String start = r.optString("start"), end = r.optString("end");
+            String s = start.isBlank() || start.equals("null") ? "01.01." + year : RO_DATE.format(date(start, "start"));
+            String e = end.isBlank() || end.equals("null") ? "31.12." + year : RO_DATE.format(date(end, "end"));
+            caps.append("  <cap11").append(attr("scutire", "0")).append(attr("reg", "0")).append(attr("categ_venit", "1015"))
+                    .append(attr("det_ven_net", "1")).append(attr("descriere_sediu_bun", up(need(r, "property_address"))))
+                    .append(attr("data_incep", s)).append(attr("data_sf", e))
+                    .append(attr("venit_brut", String.valueOf(gross))).append(attr("chelt_deduc", String.valueOf(expenses)))
+                    .append(attr("venit_net_anual", String.valueOf(net))).append(attr("impozit11", String.valueOf(tax))).append("/>\n");
+            calc.append(String.format("- %s: venit brut %,d lei, cheltuieli forfetare 20%% %,d, venit net %,d, impozit 10%% %,d lei%n",
+                    r.optString("property_address"), gross, expenses, net, tax));
+        }
+        long threshold = 6 * minimumWage(year);
+        if (totalNet >= threshold) {
+            throw new IllegalArgumentException(String.format("Venitul net din chirii (%,d lei) atinge pragul de 6 salarii minime (%,d lei) pentru %d: se datoreaza si CASS, "
+                    + "pe care aceasta unealta nu il completeaza. Folositi get_structure/create_pdf cu XML-ul complet sau PDF-ul inteligent ANAF.", totalNet, threshold, year));
+        }
+        int digitSum = 0;
+        for (char c : cnp.toCharArray()) digitSum += c - '0';
+        StringBuilder x = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        x.append("<d212 xmlns=\"mfp:anaf:dgti:d212:declaratie:v11\"").append(attr("d_rec", "0")).append(attr("rectif1", "0")).append(attr("rectif2", "0"))
+                .append(attr("totalPlata_A", String.valueOf(digitSum)))   // ANAF's control rule R4: the sum of the CNP's digits
+                .append(attr("luna_r", "12")).append(attr("an_r", String.valueOf(year))).append(attr("bifa_succesor", "0"))
+                .append(attr("anulare_litA", "0")).append(attr("anulare_litB", "0")).append(attr("bifa_conformare", "0"))
+                .append(attr("bifa111", "1")).append(attr("bifa112", "0")).append(attr("bifa113", "0")).append(attr("bifa121", "0"))
+                .append(attr("bifa122", "0")).append(attr("bifa131", "0")).append(attr("bifa132", "0")).append(attr("bifa14", "0"))
+                .append(attr("bifa15", "0")).append(attr("bifa18", "0"))
+                .append(attr("nume_c", last + " " + first)).append(attr("adresa_c", up(need(a, "address"))))
+                .append(attrOpt("telefon_c", digits(a.optString("phone")))).append(attrOpt("email_c", a.optString("email")))
+                .append(attr("cif", cnp)).append(attr("nerezident", "0")).append(">\n");
+        x.append("  <oblig_realizat").append(attr("oblimpoz_real_total", String.valueOf(totalTax))).append(attr("oblimpoz_real_anticipat", "0"))
+                .append(attr("oblimpoz_real_dif_deplata", String.valueOf(totalTax))).append(attr("oblimpoz_real_dif_restituit", "0"))
+                .append(attr("impozit_venit_plus", String.valueOf(totalTax))).append(attr("impozit_venit_minus", "0"))
+                .append(attr("dif_de_plata", String.valueOf(totalTax))).append(attr("dif_de_restituit", "0")).append("/>\n");
+        x.append(caps).append("</d212>\n");
+        String done = makePdf(x.toString(), "D212", List.of(), "D212_" + year + "_" + last + ".pdf");
+        return done + String.format("%n%nCalcul:%n%sImpozit de plata: %,d lei. Venitul net total (%,d lei) este sub pragul CASS de 6 salarii minime (%,d lei).%n"
+                + "Termen: 25 mai %d. Verificati sumele inainte de depunere; acesta nu este un sfat fiscal.", calc, totalTax, totalNet, threshold, year + 1);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static JsonObject object(JsonObject a, String key) {
+        if (a.get(key) instanceof JsonObject o) return o;
+        throw new IllegalArgumentException("Lipseste '" + key + "' (obiect)");
+    }
+
+    private static List<JsonObject> objects(Object v, String key) {
+        List<JsonObject> out = new ArrayList<>();
+        if (v instanceof JsonArray arr) for (Object o : arr) if (o instanceof JsonObject j) out.add(j);
+        if (v instanceof JsonObject j) out.add(j);
+        if (out.isEmpty()) throw new IllegalArgumentException("Lipseste '" + key + "' (lista)");
+        return out;
+    }
+
+    private static List<String> strings(Object v) {
+        List<String> out = new ArrayList<>();
+        if (v instanceof JsonArray arr) for (Object o : arr) if (o != null && !o.toString().isBlank()) out.add(o.toString());
+        if (v instanceof String s && !s.isBlank()) out.add(s);
+        return out;
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() || s.equals("null") ? null : s.trim();
+    }
+
+    private static String up(String s) {
+        return s.trim().toUpperCase(new Locale("ro"));
+    }
+
+    private static String digits(String s) {
+        return s == null || s.equals("null") ? "" : s.replaceAll("\\D", "");
+    }
+
+    private static String integer(String s, String field) {
+        try {
+            return new BigDecimal(s.trim().replace(",", ".")).setScale(0, java.math.RoundingMode.HALF_UP).toPlainString();
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("'" + field + "' trebuie sa fie un numar: " + s);
+        }
+    }
+
+    private static LocalDate date(String s, String field) {
+        String t = s.trim();
+        for (String pattern : new String[]{"dd.MM.yyyy", "d.M.yyyy", "yyyy-MM-dd", "dd/MM/yyyy"}) {
+            try {
+                return LocalDate.parse(t, DateTimeFormatter.ofPattern(pattern));
+            } catch (Exception ignored) {
+                // next
+            }
+        }
+        throw new IllegalArgumentException("'" + field + "' nu este o data (zz.ll.aaaa): " + s);
+    }
+
+    /** A CNP with a correct control digit. */
+    private static String cnp(String s) {
+        String c = s.replaceAll("\\s", "");
+        if (!c.matches("\\d{13}")) throw new IllegalArgumentException("CNP-ul are 13 cifre: " + s);
+        String k = "279146358279";
+        int sum = 0;
+        for (int i = 0; i < 12; i++) sum += (c.charAt(i) - '0') * (k.charAt(i) - '0');
+        int control = sum % 11 == 10 ? 1 : sum % 11;
+        if (control != c.charAt(12) - '0') throw new IllegalArgumentException("CNP-ul " + c + " nu este valid (cifra de control)");
+        return c;
+    }
+
+    private static String attr(String name, String value) {
+        return " " + name + "=\"" + esc(value) + "\"";
+    }
+
+    private static String attrOpt(String name, String value) {
+        return value == null || value.isBlank() || value.equals("null") ? "" : attr(name, value.trim());
+    }
+
+    private static String esc(String v) {
+        return v.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    private static File existing(String path) {
+        File f = new File(path.replaceFirst("^~", System.getProperty("user.home")));
+        if (!f.isFile()) throw new IllegalArgumentException("Nu gasesc fisierul: " + path);
+        return f;
+    }
+
+    private static File zipOf(List<String> paths) throws IOException {
+        Path dir = Files.createTempDirectory(Result.workDir(), "anaf");
+        File zip = dir.resolve("contract.zip").toFile();
+        try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(zip.toPath()))) {
+            for (String p : paths) {
+                File f = existing(p);
+                z.putNextEntry(new ZipEntry(f.getName()));
+                Files.copy(f.toPath(), z);
+                z.closeEntry();
+            }
+        }
+        return zip;
+    }
+
+    /** ANAF_OUTPUT, else ~/Documents/DUKIntegrator. */
+    static Path outputDir() throws IOException {
+        String env = System.getenv("ANAF_OUTPUT");
+        Path dir = env != null && !env.isBlank() ? Path.of(env.trim()) : Path.of(System.getProperty("user.home"), "Documents", "DUKIntegrator");
+        Files.createDirectories(dir);
+        return dir;
+    }
+
+    private static Path uniqueFile(Path p) {
+        if (!Files.exists(p)) return p;
+        String n = p.getFileName().toString();
+        String base = n.replaceAll("(?i)\\.pdf$", "");
+        for (int i = 2; ; i++) {
+            Path q = p.resolveSibling(base + "_" + i + ".pdf");
+            if (!Files.exists(q)) return q;
+        }
+    }
+}

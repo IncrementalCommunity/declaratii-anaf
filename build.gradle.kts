@@ -204,11 +204,14 @@ tasks.register("portable") {
 // Started with -Dduk.installed=true: config and downloaded validators live in the user's folder (general.UserData).
 val appVersion = releaseVersion.takeIf { it.matches(Regex("""[1-9]\d*(\.\d+){0,2}""")) } ?: "1.0.0"
 val appDir = layout.buildDirectory.dir("app")
+// The desktop application: the service's jars (which include the GUI), DUKIntegrator's config with the lazy forms
+// list, and the catalog for the lazy mirror. Main class: Desktop (window + service + tray + MCP).
 val appInput = tasks.register<Sync>("appInput") {
-    dependsOn(":gui:installDist")
+    dependsOn(":gui:installDist", ":api:installDist")
     into(layout.buildDirectory.dir("app/input"))
-    from(provider { project(":gui").layout.buildDirectory.dir("install/gui/lib").get().asFile })
+    from(provider { project(":api").layout.buildDirectory.dir("install/api/lib").get().asFile })
     from(provider { project(":gui").layout.buildDirectory.dir("install/gui/config").get().asFile }) { into("config") }
+    from("lib/catalog.xml") { into("anaf") }
     from("LICENSE")
 }
 
@@ -222,11 +225,11 @@ fun jpackage(type: String, extra: List<String> = emptyList()) = tasks.register<E
     doFirst { delete(out) }
     executable = tool.get()
     argumentProviders.add(CommandLineArgumentProvider {
-        val mainJar = appInput.get().destinationDir.listFiles()!!.first { it.name.startsWith("gui-") && it.name.endsWith(".jar") }.name
+        val mainJar = "api.jar"
         listOf("--type", type, "--name", "DUKIntegrator", "--app-version", appVersion,
             "--vendor", "Incremental Community", "--description", "DUKIntegrator: validare, PDF si semnare pentru declaratiile ANAF",
             "--copyright", "ANAF; Incremental Community (AGPL)",
-            "--input", appInput.get().destinationDir.absolutePath, "--main-jar", mainJar, "--main-class", "general.Main",
+            "--input", appInput.get().destinationDir.absolutePath, "--main-jar", mainJar, "--main-class", "ro.incremental.anaf.declaratii.Desktop",
             "--runtime-image", portableRuntime.get().outputs.files.singleFile.absolutePath,
             "--java-options", "-Xms512m -Xmx1024m -Dduk.installed=true " +
                 "--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11.wrapper=ALL-UNNAMED " +
