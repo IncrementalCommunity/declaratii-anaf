@@ -227,7 +227,13 @@ public final class Batch {
     private static String pin() throws IOException {
         String pin = System.getenv("ANAF_PIN");
         String file = System.getenv("ANAF_PIN_FILE");
-        if ((pin == null || pin.isEmpty()) && file != null && !file.isEmpty()) pin = Files.readString(Path.of(file)).trim();
+        if ((pin == null || pin.isEmpty()) && file != null && !file.isEmpty()) {
+            if (!Files.isRegularFile(Path.of(file))) {
+                System.err.println("ANAF_PIN_FILE nu exista: " + file);
+                System.exit(2);
+            }
+            pin = Files.readString(Path.of(file)).trim();
+        }
         if (pin == null || pin.isEmpty()) {
             System.err.println("Semnarea cere PIN-ul in ANAF_PIN sau intr-un fisier numit de ANAF_PIN_FILE");
             System.exit(2);
