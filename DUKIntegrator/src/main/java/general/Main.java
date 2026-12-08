@@ -917,7 +917,10 @@ public class Main
                         // in the tray: closing the window keeps the application (and its service) running
                         frm.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
                     }
-                    frm.setVisible(true);
+                    // declaratii-anaf: the desktop application shows its own welcome window first (-Dduk.nowindow=true);
+                    // this window opens from the tray
+                    if(TRAY && Boolean.getBoolean("duk.nowindow")) frm.dispose();
+                    else frm.setVisible(true);
                 }
             }
             if(_mode == 1)

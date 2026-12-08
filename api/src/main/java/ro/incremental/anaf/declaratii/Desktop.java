@@ -52,8 +52,13 @@ public final class Desktop {
             serving = false;   // another copy is already running: its service answers
             System.err.println("ANAF Interactive: portul " + port + " este deja folosit; folosesc serviciul care ruleaza deja");
         }
+        // with a tray: the welcome window first, DUKIntegrator's window from the tray or from the welcome window
+        if (tray) System.setProperty("duk.nowindow", "true");
         general.Main.main(new String[0]);
-        if (tray) addTray(port, serving);
+        if (tray) {
+            addTray(port, serving);
+            if (!welcomeHidden().isFile()) showWelcome("http://127.0.0.1:" + port);
+        }
     }
 
     private static void addTray(int port, boolean serving) throws AWTException {
@@ -93,6 +98,7 @@ public final class Desktop {
             menu.add(watchedFolderMenu(icon));
         }
         menu.addSeparator();
+        menu.add(item("Bun venit…", () -> showWelcome(base)));
         menu.add(item("Despre ANAF Interactive", () -> browse(base + "/despre")));
         menu.add(item("Ieșire", () -> System.exit(0)));
         icon.setImageAutoSize(true);
@@ -206,6 +212,71 @@ public final class Desktop {
         MenuItem m = new MenuItem(label);
         m.addActionListener(e -> action.run());
         return m;
+    }
+
+    private static File welcomeHidden() {
+        return new File(general.UserData.dir(), "fara-bun-venit");
+    }
+
+    /** What the app does and where it lives, with the ways in; shown at start until the person turns it off. */
+    static void showWelcome(String base) {
+        java.awt.EventQueue.invokeLater(() -> {
+            javax.swing.JFrame f = new javax.swing.JFrame("ANAF Interactive");
+            javax.swing.JPanel panel = new javax.swing.JPanel();
+            panel.setLayout(new javax.swing.BoxLayout(panel, javax.swing.BoxLayout.Y_AXIS));
+            panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(18, 22, 14, 22));
+            javax.swing.JLabel text = new javax.swing.JLabel("<html><div style='width:430px'>"
+                    + "<div style='font-size:16px'><b>ANAF Interactive</b></div>"
+                    + "<p>Un mod mai simplu de a lucra cu ANAF, pe calculatorul dumneavoastră. Aplicația rămâne în tray "
+                    + "(bara de meniu), de unde se deschide orice de mai jos.</p>"
+                    + "<p>&bull; <b>Mesaje SPV și facturi electronice</b>: arhivă locală, adusă cu certificatul de pe card.<br>"
+                    + "&bull; <b>Formulare pentru persoane fizice</b>: contractul de închiriere (C168) și declarația unică (D212).<br>"
+                    + "&bull; <b>DUKIntegrator</b>: validare, PDF și semnare pentru toate declarațiile.<br>"
+                    + "&bull; <b>Folder monitorizat</b> și <b>asistent AI</b> (MCP), din meniul din tray.</p>"
+                    + "<p style='color:gray'>Proiect neoficial, gratuit, cu sursele la vedere. Datele rămân pe acest calculator.</p></div></html>");
+            text.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+            panel.add(text);
+            panel.add(javax.swing.Box.createVerticalStrut(10));
+            Object[][] links = {
+                    {"Mesaje SPV și facturi electronice", (Runnable) () -> browse(base + "/spv")},
+                    {"Închirieri: C168 și D212 pentru chirii", (Runnable) () -> browse(base + "/formular")},
+                    {"Declarația unică D212, completă", (Runnable) () -> browse(base + "/formular/d212")},
+                    {"Deschide DUKIntegrator", (Runnable) general.Main::openWindow},
+                    {"Despre", (Runnable) () -> browse(base + "/despre")}};
+            for (Object[] l : links) {
+                JButton b = new JButton((String) l[0]);
+                b.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+                b.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, b.getPreferredSize().height));
+                b.addActionListener(e -> ((Runnable) l[1]).run());
+                panel.add(b);
+                panel.add(javax.swing.Box.createVerticalStrut(4));
+            }
+            javax.swing.JCheckBox hide = new javax.swing.JCheckBox("Nu mai arăta la pornire");
+            JButton ok = new JButton("OK");
+            ok.addActionListener(e -> {
+                try {
+                    if (hide.isSelected()) {
+                        welcomeHidden().getParentFile().mkdirs();
+                        welcomeHidden().createNewFile();
+                    }
+                } catch (Exception ignored) {
+                }
+                f.dispose();
+            });
+            javax.swing.JPanel bottom = new javax.swing.JPanel(new java.awt.BorderLayout());
+            bottom.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+            bottom.add(hide, java.awt.BorderLayout.WEST);
+            bottom.add(ok, java.awt.BorderLayout.EAST);
+            panel.add(javax.swing.Box.createVerticalStrut(8));
+            panel.add(bottom);
+            f.setContentPane(panel);
+            f.getRootPane().setDefaultButton(ok);
+            f.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+            f.pack();
+            f.setLocationRelativeTo(null);
+            f.setVisible(true);
+            f.toFront();
+        });
     }
 
     /** The app's own service, as the SPV page and the browser reach it. */
