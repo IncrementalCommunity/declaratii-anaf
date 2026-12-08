@@ -281,15 +281,19 @@ final class SpvService {
     private static Response receipts(Request r) throws IOException {
         byte[] body = r.bodyStream().readNBytes(2_000_000);
         String text = new String(body, StandardCharsets.UTF_8);
+        java.util.List<Receipts.Line> lines = null;
         if (text.stripLeading().startsWith("{")) {
             try {
-                if (JsonParser.parse(text) instanceof JsonObject j) text = j.optString("text");
+                if (JsonParser.parse(text) instanceof JsonObject j) {
+                    if (j.get("pairs") != null) lines = Receipts.pairs(j);
+                    else text = j.optString("text");
+                }
             } catch (Exception ignored) {
                 // not JSON after all: the text as it came
             }
         }
         try {
-            return FormsWebService.json(200, Receipts.sync(text));
+            return FormsWebService.json(200, lines != null ? Receipts.sync(lines) : Receipts.sync(text));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return error(503, "interrupted", "Sincronizarea recipiselor a fost intrerupta");

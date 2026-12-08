@@ -32,7 +32,7 @@ final class Receipts {
     static final String BASE = System.getenv().getOrDefault("ANAF_STARE_URL", "https://epatrim.anaf.ro/StareD112/");
 
     /** One "recipisa pentru CIF" line of the e-mail. */
-    record Line(String cif, String form, String index, String registered, String period) {
+    record Line(String cif, String form, String index, String registered, String period, boolean counter) {
     }
 
     private static final Pattern LINE = Pattern.compile(
@@ -47,13 +47,38 @@ final class Receipts {
         List<Line> out = new ArrayList<>();
         if (text == null) return out;
         Matcher m = LINE.matcher(text);
-        while (m.find()) out.add(new Line(m.group(1), m.group(2).toUpperCase(java.util.Locale.ROOT), m.group(3), m.group(4), m.group(5)));
+        while (m.find()) out.add(new Line(m.group(1), m.group(2).toUpperCase(java.util.Locale.ROOT), m.group(3), m.group(4), m.group(5), false));
+        return out;
+    }
+
+    /**
+     * Pairs already read by the caller (the page reads the text as the person types): {"pairs": [{"cif", "id",
+     * "ghiseu": true for a document filed at the counter, "period"}]}.
+     */
+    static List<Line> pairs(JsonObject body) {
+        List<Line> out = new ArrayList<>();
+        if (body.get("pairs") instanceof JsonArray pairs) {
+            for (Object x : pairs) {
+                if (!(x instanceof JsonObject o)) continue;
+                String cif = o.optString("cif").trim(), id = o.optString("id").trim();
+                if (!cif.matches("\\d{2,13}") || !id.matches("[\\w./-]{1,40}")) continue;
+                String period = o.optString("period").trim();
+                out.add(new Line(cif, "", id, "", period.isEmpty() || period.equals("null") ? null : period, "true".equals(o.optString("ghiseu"))));
+            }
+        }
         return out;
     }
 
     /** Looks up each tax code in the text once and archives the receipts that are not archived yet. */
-    static synchronized JsonObject sync(String text) throws Exception {
-        List<Line> lines = parse(text);
+    static JsonObject sync(String text) throws Exception {
+        return sync(parse(text));
+    }
+
+    /**
+     * Filed over the internet: one lookup per tax code (ANAF answers with all its documents). Filed at the counter:
+     * one lookup per pair, since what ANAF lists for a counter number is not known to cover the others.
+     */
+    static synchronized JsonObject sync(List<Line> lines) throws Exception {
         JsonObject result = new JsonObject();
         result.put("lines", lines.size());
         if (lines.isEmpty()) {
@@ -63,7 +88,7 @@ final class Receipts {
         Map<String, Line> firstByCif = new LinkedHashMap<>();
         Map<String, Line> byIndex = new LinkedHashMap<>();
         for (Line l : lines) {
-            firstByCif.putIfAbsent(l.cif(), l);
+            firstByCif.putIfAbsent(l.counter() ? "ghiseu " + l.cif() + " " + l.index() : l.cif(), l);
             byIndex.putIfAbsent(l.index(), l);
         }
         Archive.Store store = Archive.store();
@@ -77,7 +102,8 @@ final class Receipts {
             try {
                 HttpResponse<byte[]> res = http.send(HttpRequest.newBuilder(URI.create(BASE + "vizualizareStare.do")).timeout(Duration.ofSeconds(60))
                         .header("Content-Type", "application/x-www-form-urlencoded")
-                        .POST(HttpRequest.BodyPublishers.ofString("ghiseu=N&id=" + first.index() + "&cui=" + first.cif())).build(), HttpResponse.BodyHandlers.ofByteArray());
+                        .POST(HttpRequest.BodyPublishers.ofString("ghiseu=" + (first.counter() ? "Y" : "N") + "&id="
+                                + java.net.URLEncoder.encode(first.index(), StandardCharsets.UTF_8) + "&cui=" + first.cif())).build(), HttpResponse.BodyHandlers.ofByteArray());
                 if (res.statusCode() != 200) throw new java.io.IOException("ANAF " + res.statusCode());
                 html = new String(res.body(), StandardCharsets.ISO_8859_1);
             } catch (Exception e) {
@@ -91,7 +117,7 @@ final class Receipts {
                 List<String> cells = new ArrayList<>();
                 Matcher cell = CELL.matcher(rowHtml);
                 while (cell.find()) cells.add(cell.group(1));
-                if (cells.size() < 6 || !plain(cells.get(0)).matches("\\d{5,}")) continue;
+                if (cells.size() < 6 || !plain(cells.get(0)).matches("[\\w./-]*\\d[\\w./-]*")) continue;
                 rows++;
                 found++;
                 String index = plain(cells.get(0)), form = plain(cells.get(1)), state = plain(cells.get(2)), registered = plain(cells.get(3)), loaded = plain(cells.get(5));
@@ -109,7 +135,7 @@ final class Receipts {
                         Line mail = byIndex.get(index);
                         String created = Archive.normalDate(loaded.replace("-", "") + "0000");
                         Archive.Message info = new Archive.Message("recipisa", index, first.cif(), form, "recipisa " + form + ", " + registered
-                                + (mail != null && mail.period() != null ? ", perioada raportare " + mail.period() : "") + ": " + state + " (fara PDF pe pagina ANAF)",
+                                + (mail != null && mail.period() != null ? ", perioada raportare " + mail.period() : "") + ": " + state + (first.counter() ? " (depus la ghiseu)" : "") + " (fara PDF pe pagina ANAF)",
                                 loaded, created, index, "", "", "", 0, Instant.now().toString());
                         store.add(info);
                         fresh.add(info.json());
@@ -130,7 +156,7 @@ final class Receipts {
                     Line mail = byIndex.get(index);
                     String created = Archive.normalDate(loaded.replace("-", "") + "0000");
                     String file = Archive.save("recipisa", first.cif(), created, index, body);
-                    String details = "recipisa " + form + ", " + registered + (mail != null && mail.period() != null ? ", perioada raportare " + mail.period() : "") + ": " + state;
+                    String details = "recipisa " + form + ", " + registered + (mail != null && mail.period() != null ? ", perioada raportare " + mail.period() : "") + ": " + state + (first.counter() ? " (depus la ghiseu)" : "");
                     Archive.Message msg = new Archive.Message("recipisa", index, first.cif(), form, details, loaded, created, index, file, "application/pdf",
                             HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body)), body.length, Instant.now().toString());
                     store.add(msg);
@@ -147,7 +173,8 @@ final class Receipts {
             }
             if (rows == 0) {
                 failed++;
-                problems.add("CIF " + first.cif() + ": ANAF nu a dat nicio lista pentru indexul " + first.index() + " (mai vechi de trei luni, sau CIF gresit)");
+                problems.add("CIF " + first.cif() + ": ANAF nu a dat nicio lista pentru " + (first.counter() ? "numarul de la ghiseu " : "indexul ") + first.index()
+                        + " (mai vechi de trei luni, sau CIF gresit)");
             }
         }
         result.put("taxCodes", firstByCif.size());

@@ -21,6 +21,8 @@
   body.dragging iframe { pointer-events: none; }
   .detail-bar { display: flex; gap: .5rem; align-items: center; padding: 0 0 .4rem .2rem; }
   tr.sel td { background: #1565c018; }
+  button.tab.on { border-color: var(--accent); color: var(--accent); }
+  #receiptsParsed table { font-size: .82rem; } #receiptsParsed td, #receiptsParsed th { padding: .2rem .5rem; }
   h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
   p.lead { color: var(--muted); margin: 0 0 1.25rem; }
   section { border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; margin: 0 0 1rem; }
@@ -93,16 +95,19 @@
 </div>
 </div>
 
-<dialog id="receiptsDialog" style="max-width:760px;width:92vw;border:1px solid var(--line);border-radius:10px;padding:1rem 1.2rem">
-  <h2 style="font-size:1.05rem;margin:0 0 .4rem">Sincronizează recipise</h2>
-  <p class="muted" style="margin:0 0 .6rem">Lipiți textul e-mailului „Documente noi SPV” de la ANAF. Din liniile cu „recipisa pentru CIF” se iau CIF-ul și
-    indexul, iar recipisele (PDF) se aduc de pe pagina publică ANAF de stare a declarațiilor și se pun în arhivă. Nu e nevoie de card.</p>
-  <textarea id="receiptsText" rows="12" style="width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:6px;padding:.5rem;background:transparent;color:inherit"
-    placeholder="- CIF 123: recipisa pentru CIF 123, tip D406, numar_inregistrare INTERNT-1324713515-2026/02-12-2026, perioada raportare 10.2026"></textarea>
+<dialog id="receiptsDialog" style="max-width:820px;width:92vw;border:1px solid var(--line);border-radius:10px;padding:1rem 1.2rem">
+  <h2 style="font-size:1.05rem;margin:0 0 .6rem">Sincronizează recipise</h2>
+  <div class="row" style="gap:.3rem;margin-bottom:.6rem">
+    <button id="tabInternet" class="tab on">Depuse prin internet</button>
+    <button id="tabGhiseu" class="tab">Depuse la ghișeu</button>
+  </div>
+  <p class="muted" id="receiptsHelp" style="margin:0 0 .6rem"></p>
+  <textarea id="receiptsText" rows="9" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:6px;padding:.5rem;background:transparent;color:inherit"></textarea>
+  <div id="receiptsParsed" style="max-height:30vh;overflow:auto;margin-top:.5rem"></div>
   <p id="receiptsResult" class="muted" style="min-height:1.2rem;white-space:pre-wrap"></p>
   <div class="row" style="justify-content:flex-end">
     <button id="receiptsCancel">Închide</button>
-    <button class="primary" id="receiptsGo">Adu recipisele</button>
+    <button class="primary" id="receiptsGo" disabled>Adu recipisele</button>
   </div>
 </dialog>
 
@@ -249,26 +254,88 @@ $('sync').onclick = async () => {
 $('accept').onclick = async () => { await call('POST', '/spv/page/open').catch(() => {}); refresh(); };
 $('decline').onclick = async () => { await call('POST', '/spv/page/decline').catch(() => {}); refresh(); };
 $('close').onclick = async () => { await call('POST', '/spv/page/close').catch(() => {}); refresh(); };
-$('receipts').onclick = () => { $('receiptsResult').textContent = ''; $('receiptsDialog').showModal(); };
+// the receipts dialog: two ways in, read as the person types, sent as pairs
+const HELP = {
+  internet: 'Lipiți textul e-mailului „Documente noi SPV” de la ANAF. Din liniile cu „recipisa pentru CIF” se iau CIF-ul și indexul. Ajunge un index pentru fiecare CIF: ANAF răspunde cu toate documentele lui din ultimele trei luni.',
+  ghiseu: 'Câte o pereche pe linie: CIF-ul și numărul de înregistrare primit la ghișeu, despărțite prin spațiu, virgulă, punct și virgulă sau tab.'
+};
+const HOLDER = {
+  internet: '- CIF 123: recipisa pentru CIF 123, tip D406, numar_inregistrare INTERNT-1324713515-2026/02-12-2026, perioada raportare 10.2026',
+  ghiseu: '52219829 1221808671\n34983363; 1221808672'
+};
+const texts = { internet: '', ghiseu: '' };
+let mode = 'internet', pairs = [];
+
+function parseReceipts() {
+  const text = $('receiptsText').value;
+  texts[mode] = text;
+  pairs = [];
+  const bad = [];
+  if (mode === 'internet') {
+    const re = /recipisa pentru CIF\s+(\d+)\s*,\s*tip\s+([\w-]+)\s*,\s*numar_inregistrare\s+INTERNT-(\d+)-\d{4}\/([\d.-]+)(?:\s*,\s*perioada raportare\s+([\d.]+))?/gi;
+    let m;
+    while ((m = re.exec(text))) pairs.push({ cif: m[1], id: m[3], ghiseu: false, form: m[2].toUpperCase(), date: m[4], period: m[5] || '' });
+  } else {
+    text.split(/\r?\n/).forEach((line, n) => {
+      const parts = line.trim().split(/[\s,;]+/).filter(Boolean);
+      if (!parts.length) return;
+      if (parts.length === 2 && /^\d{2,13}$/.test(parts[0]) && /^[\w.\/-]{1,40}$/.test(parts[1]) && /\d/.test(parts[1])) pairs.push({ cif: parts[0], id: parts[1], ghiseu: true });
+      else bad.push('linia ' + (n + 1) + ': ' + line.trim());
+    });
+  }
+  const seen = new Set();
+  pairs = pairs.filter(p => { const k = p.cif + ' ' + p.id; if (seen.has(k)) return false; seen.add(k); return true; });
+  const cifs = new Set(pairs.map(p => p.cif));
+  let html = '';
+  if (pairs.length) {
+    html += '<div class="muted">' + pairs.length + (mode === 'internet' ? ' recipise' : ' perechi') + ', ' + cifs.size + ' CIF-uri'
+      + (mode === 'internet' ? ' · ' + cifs.size + ' căutări la ANAF' : ' · ' + pairs.length + ' căutări la ANAF') + '</div>'
+      + '<table><thead><tr><th>CIF</th><th>' + (mode === 'internet' ? 'Index' : 'Număr de înregistrare') + '</th>' + (mode === 'internet' ? '<th>Tip</th><th>Data</th><th>Perioada</th>' : '') + '</tr></thead><tbody>'
+      + pairs.map(p => '<tr><td>' + esc(p.cif) + '</td><td>' + esc(p.id) + '</td>' + (mode === 'internet' ? '<td>' + esc(p.form) + '</td><td>' + esc(p.date) + '</td><td>' + esc(p.period) + '</td>' : '') + '</tr>').join('')
+      + '</tbody></table>';
+  } else if (text.trim()) {
+    html += '<div class="warn">' + (mode === 'internet' ? 'Nicio linie cu „recipisa pentru CIF … numar_inregistrare INTERNT-…”.' : 'Nicio pereche CIF și număr.') + '</div>';
+  }
+  if (bad.length) html += '<div class="err" style="white-space:pre-wrap;margin-top:.4rem">Nu am înțeles:\n' + esc(bad.join('\n')) + '</div>';
+  $('receiptsParsed').innerHTML = html;
+  $('receiptsGo').disabled = !pairs.length;
+}
+
+function receiptsMode(m) {
+  mode = m;
+  $('tabInternet').classList.toggle('on', m === 'internet');
+  $('tabGhiseu').classList.toggle('on', m === 'ghiseu');
+  $('receiptsHelp').textContent = HELP[m];
+  $('receiptsText').placeholder = HOLDER[m];
+  $('receiptsText').value = texts[m];
+  $('receiptsResult').textContent = '';
+  parseReceipts();
+}
+$('tabInternet').onclick = () => receiptsMode('internet');
+$('tabGhiseu').onclick = () => receiptsMode('ghiseu');
+$('receiptsText').oninput = parseReceipts;
+$('receipts').onclick = () => { receiptsMode(mode); $('receiptsDialog').showModal(); };
 $('receiptsCancel').onclick = () => $('receiptsDialog').close();
 $('receiptsGo').onclick = async () => {
   const out = $('receiptsResult');
   $('receiptsGo').disabled = true;
   out.className = 'warn'; out.textContent = 'Se caută recipisele la ANAF…';
   try {
-    const r = await fetch('/spv/page/receipts', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8', 'Accept': 'application/json' }, body: $('receiptsText').value });
+    const r = await fetch('/spv/page/receipts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ pairs: pairs.map(p => ({ cif: p.cif, id: p.id, ghiseu: p.ghiseu, period: p.period || '' })) }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.message || ('HTTP ' + r.status));
     if (!d.lines) { out.className = 'err'; out.textContent = d.message; }
     else {
       out.className = d.failed ? 'warn' : 'ok';
-      out.textContent = d.lines + ' linii cu recipise, ' + d.taxCodes + ' CIF-uri · ' + d.found + ' documente găsite la ANAF · ' + d['new'] + ' recipise noi în arhivă'
-        + (d.alreadyArchived ? ' · ' + d.alreadyArchived + ' erau deja' : '') + (d.withoutReceipt ? ' · ' + d.withoutReceipt + ' fără PDF pe pagina ANAF (ANAF nu mai oferă recipisa; datele au fost notate în arhivă)' : '')
+      out.textContent = d.found + ' documente găsite la ANAF · ' + d['new'] + ' recipise noi în arhivă'
+        + (d.alreadyArchived ? ' · ' + d.alreadyArchived + ' erau deja' : '')
+        + (d.withoutReceipt ? ' · ' + d.withoutReceipt + ' fără PDF pe pagina ANAF (ANAF nu mai oferă recipisa; datele au fost notate în arhivă)' : '')
         + (d.problems ? '\n' + d.problems.join('\n') : '');
       page = 0; load();
     }
   } catch (e) { out.className = 'err'; out.textContent = e.message; }
-  $('receiptsGo').disabled = false;
+  $('receiptsGo').disabled = !pairs.length;
 };
 let typing = null;
 $('source').onchange = $('tip').onchange = $('cif').onchange = () => { page = 0; load(); };
