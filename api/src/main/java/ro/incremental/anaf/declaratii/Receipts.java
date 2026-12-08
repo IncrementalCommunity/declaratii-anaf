@@ -97,7 +97,17 @@ final class Receipts {
                 String index = plain(cells.get(0)), form = plain(cells.get(1)), state = plain(cells.get(2)), registered = plain(cells.get(3)), loaded = plain(cells.get(5));
                 Matcher link = LINK.matcher(cells.get(4));
                 if (!link.find()) {
+                    // ANAF lists the document but no longer offers its receipt: the facts are kept, without a PDF
                     noReceipt++;
+                    if (!store.has("recipisa", index)) {
+                        Line mail = byIndex.get(index);
+                        String created = Archive.normalDate(loaded.replace("-", "") + "0000");
+                        Archive.Message info = new Archive.Message("recipisa", index, first.cif(), form, "recipisa " + form + ", " + registered
+                                + (mail != null && mail.period() != null ? ", perioada raportare " + mail.period() : "") + ": " + state + " (fara PDF pe pagina ANAF)",
+                                loaded, created, index, "", "", "", 0, Instant.now().toString());
+                        store.add(info);
+                        fresh.add(info.json());
+                    }
                     continue;
                 }
                 if (store.has("recipisa", index)) {

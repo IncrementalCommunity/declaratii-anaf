@@ -73,10 +73,10 @@
 <section>
   <div class="row">
     <label class="muted">Sursa
-      <select id="source"><option value="">toate</option><option value="spv">Mesaje SPV</option><option value="efactura">Facturi electronice</option><option value="recipisa">Recipise</option></select></label>
-    <label class="muted">Tip <select id="tip"><option value="">toate</option></select></label>
-    <label class="muted">CIF <select id="cif"><option value="">toate</option></select></label>
-    <input id="q" type="search" placeholder="Caută în detalii sau după număr" style="flex:1; min-width: 12rem">
+      <select id="source" autocomplete="off"><option value="">toate</option><option value="spv">Mesaje SPV</option><option value="efactura">Facturi electronice</option><option value="recipisa">Recipise</option></select></label>
+    <label class="muted">Tip <select id="tip" autocomplete="off"><option value="">toate</option></select></label>
+    <label class="muted">CIF <select id="cif" autocomplete="off"><option value="">toate</option></select></label>
+    <input id="q" type="search" autocomplete="off" placeholder="Caută în detalii sau după număr" style="flex:1; min-width: 12rem">
   </div>
   <p class="muted" id="count"></p>
   <table>
@@ -159,16 +159,20 @@ async function load() {
     const d = await call('GET', '/spv/page/archive?' + p);
     total = d.total;
     fillSelect('tip', d.tips); fillSelect('cif', d.cifs);
-    $('count').textContent = total + (total === 1 ? ' document' : ' documente') + ' în arhivă' + (d.folder ? ' · ' + d.folder : '');
+    const filtered = $('source').value || $('tip').value || $('cif').value || $('q').value.trim();
+    $('count').innerHTML = esc(total + (total === 1 ? ' document' : ' documente') + (filtered ? ' cu filtrele alese' : ' în arhivă') + (d.folder && !filtered ? ' · ' + d.folder : ''))
+      + (filtered ? ' · <a href="#" id="clearFilters">arată tot</a>' : '');
+    const clear = $('clearFilters');
+    if (clear) clear.onclick = e => { e.preventDefault(); $('source').value = $('tip').value = $('cif').value = $('q').value = ''; page = 0; load(); };
     $('rows').innerHTML = d.items.map(m => '<tr>'
       + '<td class="when">' + esc(m.data_creare || '') + '</td>'
       + '<td><span class="tip">' + esc(m.tip || (m.source === 'efactura' ? 'e-Factura' : '')) + '</span></td>'
       + '<td>' + (m.invoice ? '<b>' + esc(m.invoice.number) + '</b> · ' + esc(m.invoice.supplier.name) + ' → ' + esc(m.invoice.customer.name) + ' · ' + esc(m.invoice.total) + ' ' + esc(m.invoice.currency) + '<div class="muted">' + esc(m.detalii || '') + '</div>' : esc(m.detalii || '')) + '</td>'
       + '<td>' + esc(m.cif || '') + '</td>'
       + '<td>' + esc(m.id_solicitare || '') + '</td>'
-      + '<td class="act">' + (m.invoice ? '<a href="#" data-src="/spv/page/invoice/' + encodeURIComponent(m.id) + '">Vezi</a> · ' : m.contentType === 'application/pdf' ? '<a href="#" data-src="/spv/page/archive/' + esc(m.source + '/' + m.id) + '">Vezi</a> · ' : '')
-      + '<a href="/spv/page/archive/' + encodeURIComponent(m.source) + '/' + encodeURIComponent(m.id) + '?download=1">Descarcă</a></td>'
-      + '</tr>').join('') || '<tr><td colspan="6" class="muted">Nimic în arhivă încă. Apăsați „Sincronizează”.</td></tr>';
+      + '<td class="act">' + (!m.size ? '<span class="muted">fără PDF</span>' : (m.invoice ? '<a href="#" data-src="/spv/page/invoice/' + encodeURIComponent(m.id) + '">Vezi</a> · ' : m.contentType === 'application/pdf' ? '<a href="#" data-src="/spv/page/archive/' + esc(m.source + '/' + m.id) + '">Vezi</a> · ' : '')
+      + '<a href="/spv/page/archive/' + encodeURIComponent(m.source) + '/' + encodeURIComponent(m.id) + '?download=1">Descarcă</a>') + '</td>'
+      + '</tr>').join('') || '<tr><td colspan="6" class="muted">' + (filtered ? 'Niciun document cu filtrele alese.' : 'Nimic în arhivă încă. Apăsați „Sincronizează”.') + '</td></tr>';
     pager();
   } catch (e) {
     $('count').innerHTML = '<span class="err">' + esc(e.message) + '</span>';
@@ -259,7 +263,7 @@ $('receiptsGo').onclick = async () => {
     else {
       out.className = d.failed ? 'warn' : 'ok';
       out.textContent = d.lines + ' linii cu recipise, ' + d.taxCodes + ' CIF-uri · ' + d.found + ' documente găsite la ANAF · ' + d['new'] + ' recipise noi în arhivă'
-        + (d.alreadyArchived ? ' · ' + d.alreadyArchived + ' erau deja' : '') + (d.withoutReceipt ? ' · ' + d.withoutReceipt + ' fără recipisă disponibilă' : '')
+        + (d.alreadyArchived ? ' · ' + d.alreadyArchived + ' erau deja' : '') + (d.withoutReceipt ? ' · ' + d.withoutReceipt + ' fără PDF pe pagina ANAF (ANAF nu mai oferă recipisa; datele au fost notate în arhivă)' : '')
         + (d.problems ? '\n' + d.problems.join('\n') : '');
       page = 0; load();
     }

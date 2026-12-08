@@ -111,6 +111,7 @@ final class Archive {
 
     /** The archived file, only if it is really inside the archive folder. */
     static File file(Message m) throws IOException {
+        if (m.file() == null || m.file().isBlank()) return null;
         File f = new File(dir(), m.file()).getCanonicalFile();
         return f.getPath().startsWith(dir().getCanonicalPath() + File.separator) && f.isFile() ? f : null;
     }
