@@ -223,7 +223,7 @@ final class SpvService {
             if (!backfilled) backfilled = Invoices.backfill() >= 0;
             int size = Math.max(1, Math.min(100, number(r.q("size"), 20))), page = Math.max(0, number(r.q("page"), 0));
             Archive.Store store = Archive.store();
-            Archive.Page result = store.list(r.q("source"), r.q("tip"), r.q("cif"), r.q("q"), page * size, size);
+            Archive.Page result = store.list(r.q("source"), r.q("tip"), r.q("cif"), r.q("q"), r.q("since"), page * size, size);
             JsonObject o = new JsonObject();
             o.put("total", result.total());
             o.put("page", page);
@@ -239,6 +239,7 @@ final class SpvService {
             o.put("tips", new JsonArray(store.distinct("tip")));
             o.put("cifs", new JsonArray(store.distinct("cif")));
             o.put("folder", Archive.dir().getAbsolutePath());
+            o.put("now", java.time.Instant.now().toString());   // pass it back as "since" to ask only for what came after
             return FormsWebService.json(200, o);
         } catch (Throwable e) {
             String why = e.getMessage() == null ? "" : e.getMessage();

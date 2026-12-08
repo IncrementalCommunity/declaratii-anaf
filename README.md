@@ -306,6 +306,12 @@ Facturile electronice vin de la ANAF ca ZIP (XML-ul facturii și semnătura mini
 
 Fiecare apel `/spv` cere `Authorization: Bearer <cheie>`: cheia se creează la prima pornire în `spv-key`, în folderul easyforme.ro al utilizatorului (citibil doar de el), sau vine din `ANAF_SPV_KEY` / `ANAF_SPV_KEY_FILE`. PIN-ul nu trece prin API: vine din fișierul PIN al folderului monitorizat sau îl scrie persoana în fereastră. În aplicație, SPV răspunde doar apelurilor de pe calculator (nu dintr-o pagină web), iar sesiunea se închide când scoateți cardul, închideți fereastra sesiunii, blocați ecranul, calculatorul doarme sau se schimbă utilizatorul. Într-un container, PIN-ul vine dintr-un Docker secret (`ANAF_PIN_FILE=/run/secrets/...`), sesiunea se deschide la cerere cât timp cardul e accesibil, iar apelurile pot veni și din rețeaua containerelor.
 
+### Registrele publice ANAF
+
+Pentru programele de pe calculator, fără card: `POST /registers/v1/vat` (registrul TVA, v9), `/registers/v1/efactura` (registrul RO e-Factura), `/registers/v1/farmers` (agricultori, regim special), `/registers/v1/religious` (unități de cult), cu `{"codes": [123, ...], "date": "aaaa-ll-zz"}`, și `GET /registers/v1/statements?year=aaaa&cui=123` (bilanțul anual). Răspunsul este JSON-ul ANAF, cu data întrebată și momentul interogării (`fetchedAt`). Se respectă limitele ANAF: 100, respectiv 500 de coduri pe cerere (listele mai lungi se împart) și o cerere pe secundă pentru tot programul. Când ANAF nu răspunde, răspunsul este 503 `{"error": "unavailable"}`, nu o listă goală.
+
+Arhiva: `GET /archive/v1/messages?since=<moment ISO>` dă doar ce s-a arhivat de atunci; fiecare răspuns are `now`, de trimis înapoi ca `since` la următoarea întrebare.
+
 ### Cardul de pe alt calculator, în containere (p11-kit)
 
 Calea obișnuită rămâne cea de mai sus: cardul stă pe calculatorul dumneavoastră, iar serverul îi trimite PDF-ul de semnat. Pentru containerele care au nevoie de card ele însele (unul semnează, altul intră în SPV, pe rând), cardul se poate împărți la nivel PKCS#11, nu ca dispozitiv USB:

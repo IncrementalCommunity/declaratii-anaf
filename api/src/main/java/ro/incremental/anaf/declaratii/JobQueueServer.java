@@ -112,6 +112,9 @@ public class JobQueueServer {
         route("GET", "/spv/page/archive", SpvService::pageArchive);
         route("GET", "/spv/page/archive/{source}/{id}", SpvService::pageArchived);
         route("GET", "/spv/page/invoice/{id}", SpvService::pageInvoice);
+        // ANAF's public registers (Registers)
+        route("GET", "/registers/v1/statements", Registers::statements);
+        route("POST", "/registers/v1/{register}", Registers::lookup);
         // the local archive, for other programs
         route("GET", "/archive/v1/messages", SpvService::apiArchive);
         route("GET", "/archive/v1/messages/{source}/{id}", SpvService::apiArchived);

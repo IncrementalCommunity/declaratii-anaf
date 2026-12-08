@@ -63,7 +63,12 @@ final class Archive {
         void remove(String source, String id) throws Exception;
 
         /** Newest first; null or empty filters match everything. */
-        Page list(String source, String tip, String cif, String text, int offset, int limit) throws Exception;
+        default Page list(String source, String tip, String cif, String text, int offset, int limit) throws Exception {
+            return list(source, tip, cif, text, null, offset, limit);
+        }
+
+        /** The same, only what was archived at or after "since" (an ISO instant, as downloadedAt gives it). */
+        Page list(String source, String tip, String cif, String text, String since, int offset, int limit) throws Exception;
 
         /** The distinct values of "tip" or "cif". */
         List<String> distinct(String column) throws Exception;
@@ -322,12 +327,13 @@ final class Archive {
         }
 
         @Override
-        public synchronized Page list(String source, String tip, String cif, String text, int offset, int limit) throws SQLException {
+        public synchronized Page list(String source, String tip, String cif, String text, String since, int offset, int limit) throws SQLException {
             StringBuilder where = new StringBuilder(" WHERE 1 = 1");
             List<String> args = new ArrayList<>();
             if (source != null && !source.isBlank()) { where.append(" AND source = ?"); args.add(source); }
             if (tip != null && !tip.isBlank()) { where.append(" AND tip = ?"); args.add(tip); }
             if (cif != null && !cif.isBlank()) { where.append(" AND cif = ?"); args.add(cif); }
+            if (since != null && !since.isBlank()) { where.append(" AND downloaded_at >= ?"); args.add(since.trim()); }
             if (text != null && !text.isBlank()) {
                 where.append(" AND (LOWER(detalii) LIKE ? OR id_solicitare LIKE ? OR id LIKE ?)");
                 String like = "%" + text.trim().toLowerCase(Locale.ROOT) + "%";
