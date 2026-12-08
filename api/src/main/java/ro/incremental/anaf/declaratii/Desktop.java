@@ -61,6 +61,7 @@ public final class Desktop {
         PopupMenu menu = new PopupMenu();
         menu.add(item("Deschide DUKIntegrator", general.Main::openWindow));
         menu.add(item("Formulare C168 și D212", () -> browse(base + "/formular")));
+        menu.add(item("Mesaje SPV", () -> browse(base + "/spv")));
         menu.add(item("Pagina web (validare, PDF)", () -> browse(base + "/")));
         menu.add(item("Folderul cu PDF-urile create de asistent", () -> {
             try {
@@ -202,7 +203,13 @@ public final class Desktop {
         return m;
     }
 
-    private static void browse(String url) {
+    /** The app's own service, as the SPV page and the browser reach it. */
+    static String base() {
+        String p = System.getenv("PORT");
+        return "http://127.0.0.1:" + (p != null ? p : String.valueOf(DEFAULT_PORT));
+    }
+
+    static void browse(String url) {
         try {
             java.awt.Desktop.getDesktop().browse(URI.create(url));
         } catch (Exception e) {

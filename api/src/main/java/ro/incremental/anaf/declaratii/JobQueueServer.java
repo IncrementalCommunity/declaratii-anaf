@@ -101,6 +101,14 @@ public class JobQueueServer {
         route("POST", "/spv/v1/session/request", SpvService::requestSession);
         route("GET", "/spv/v1/messages", SpvService::messages);
         route("GET", "/spv/v1/messages/{id}", SpvService::message);
+        // the desktop app's own SPV page
+        route("GET", "/spv", SpvService::page);
+        route("GET", "/spv/page/state", SpvService::pageState);
+        route("POST", "/spv/page/open", SpvService::pageOpen);
+        route("POST", "/spv/page/decline", SpvService::pageDecline);
+        route("POST", "/spv/page/close", SpvService::pageClose);
+        route("GET", "/spv/page/messages", SpvService::pageMessages);
+        route("GET", "/spv/page/messages/{id}", SpvService::pageMessage);
     }
 
     /**

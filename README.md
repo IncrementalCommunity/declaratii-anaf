@@ -290,6 +290,8 @@ Pentru un program de pe același calculator (de exemplu un program de contabilit
 | `GET /spv/v1/messages?days=1..60` | lista ANAF, fără CNP și seria certificatului; 423 fără sesiune |
 | `GET /spv/v1/messages/{id}` | mesajul (PDF sau ZIP) cu `X-Content-Sha256`; 423 fără sesiune |
 
+În aplicație, tray › „Mesaje SPV” deschide pagina `/spv`: sesiunea se deschide de acolo, cu un clic, iar mesajele apar ca în SPV (ultimele 5–60 de zile, pe pagini de câte 20, cu filtre după tip și CIF și căutare), cu vizualizare și descărcare. Când un program cere o sesiune, aplicația deschide aceeași pagină, cu cererea lui deasupra; sesiunea durează cât e pagina deschisă.
+
 Fiecare apel `/spv` cere `Authorization: Bearer <cheie>`: cheia se creează la prima pornire în `spv-key`, în folderul DUKIntegrator al utilizatorului (citibil doar de el), sau vine din `ANAF_SPV_KEY` / `ANAF_SPV_KEY_FILE`. PIN-ul nu trece prin API: vine din fișierul PIN al folderului monitorizat sau îl scrie persoana în fereastră. În aplicație, SPV răspunde doar apelurilor de pe calculator (nu dintr-o pagină web), iar sesiunea se închide când scoateți cardul, închideți fereastra sesiunii, blocați ecranul, calculatorul doarme sau se schimbă utilizatorul. Într-un container, PIN-ul vine dintr-un Docker secret (`ANAF_PIN_FILE=/run/secrets/...`), sesiunea se deschide la cerere cât timp cardul e accesibil, iar apelurile pot veni și din rețeaua containerelor.
 
 ### Cardul de pe alt calculator, în containere (p11-kit)

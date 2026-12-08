@@ -83,7 +83,10 @@ final class SpvService {
 
     static Response messages(Request r) {
         Response refused = guard(r);
-        if (refused != null) return refused;
+        return refused != null ? refused : listMessages(r);
+    }
+
+    private static Response listMessages(Request r) {
         int days;
         try {
             days = Integer.parseInt(r.q("days") == null ? "60" : r.q("days"));
@@ -107,7 +110,10 @@ final class SpvService {
 
     static Response message(Request r) {
         Response refused = guard(r);
-        if (refused != null) return refused;
+        return refused != null ? refused : download(r);
+    }
+
+    private static Response download(Request r) {
         String id = r.p("id");
         if (id == null || !id.matches("\\d{1,20}")) return error(400, "id", "Identificatorul mesajului este numeric");
         var client = SpvSession.get().client();
@@ -128,6 +134,83 @@ final class SpvService {
         } catch (Exception e) {
             return error(502, "anaf", "Apelul catre ANAF nu a reusit: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
         }
+    }
+
+    // ------------------------------------------------------------------ the app's own SPV page (desktop)
+
+    private static final String PAGE = WebForms.resourceText("/spv.html");
+
+    static Response page(Request r) {
+        Response refused = pageGuard(r, false);
+        return refused != null ? refused : Response.ok(PAGE, "text/html;charset=utf-8").build();
+    }
+
+    /** The session as the page shows it; each call also tells the session the page is still open. */
+    static Response pageState(Request r) {
+        Response refused = pageGuard(r, false);
+        if (refused != null) return refused;
+        SpvSession s = SpvSession.get();
+        s.pageSeen();
+        JsonObject o = s.describe();
+        String why = s.pendingReason();
+        if (why != null) o.put("requestedBy", why.isBlank() ? "un program de pe acest calculator" : why);
+        o.put("pinFile", FolderWatcher.envPin() != null);
+        return FormsWebService.json(200, o);
+    }
+
+    static Response pageOpen(Request r) {
+        Response refused = pageGuard(r, true);
+        if (refused != null) return refused;
+        SpvSession.get().accept();
+        return FormsWebService.json(200, SpvSession.get().describe());
+    }
+
+    static Response pageDecline(Request r) {
+        Response refused = pageGuard(r, true);
+        if (refused != null) return refused;
+        SpvSession.get().decline();
+        return FormsWebService.json(200, SpvSession.get().describe());
+    }
+
+    static Response pageClose(Request r) {
+        Response refused = pageGuard(r, true);
+        if (refused != null) return refused;
+        SpvSession.get().close("closed_by_person");
+        return FormsWebService.json(200, SpvSession.get().describe());
+    }
+
+    static Response pageMessages(Request r) {
+        Response refused = pageGuard(r, false);
+        return refused != null ? refused : listMessages(r);
+    }
+
+    static Response pageMessage(Request r) {
+        Response refused = pageGuard(r, false);
+        if (refused != null) return refused;
+        Response res = download(r);
+        // shown in the browser, not saved, unless the page asks for a download
+        if (!"1".equals(r.q("download"))) {
+            res.headers.removeIf(h -> h[0].equalsIgnoreCase("Content-Disposition"));
+            res.headers.add(new String[]{"Content-Disposition", "inline"});
+        }
+        return res;
+    }
+
+    /**
+     * The page and its calls: only from this machine, at 127.0.0.1 or localhost, and from the page itself (a page of
+     * another site gets nothing: no Origin of its own, and the browser marks the call as cross-site).
+     */
+    private static Response pageGuard(Request r, boolean changes) {
+        if (SpvSession.headless()) return error(404, "no_page", "Pagina SPV exista doar in aplicatia ANAF Interactive");
+        if (!AccessFilter.isLoopback(r.remoteAddress())) return error(403, "not_local", "Pagina SPV se deschide doar pe acest calculator");
+        String host = r.header("Host");
+        if (host == null || !host.matches("(127\\.0\\.0\\.1|localhost)(:\\d+)?")) return error(403, "host", "Deschideti pagina la 127.0.0.1");
+        String site = r.header("Sec-Fetch-Site");
+        if (site != null && !site.equals("same-origin") && !site.equals("none")) return error(403, "cross_site", "Pagina SPV nu se foloseste din alt site");
+        String origin = r.header("Origin");
+        if (origin != null && !origin.equals("http://" + host)) return error(403, "cross_site", "Pagina SPV nu se foloseste din alt site");
+        if (changes && origin == null && site == null) return error(403, "cross_site", "Cererea trebuie sa vina din pagina SPV");
+        return null;
     }
 
     // ------------------------------------------------------------------ helpers

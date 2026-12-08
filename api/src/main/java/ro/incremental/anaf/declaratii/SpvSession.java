@@ -30,7 +30,8 @@ import java.util.Locale;
 /**
  * The token session for SPV: the card's certificate as the TLS client certificate towards ANAF's web services.
  *
- * Desktop: a person accepts the request in the app's own window and the session lasts while that window is open.
+ * Desktop: the person opens the session on the app's SPV page (a program's request opens that page) and the session
+ * lasts while the page is open.
  * Container (no screen): the session opens when asked, if a PIN file is given (ANAF_PIN_FILE, a Docker secret).
  * Either way the PIN comes from the PIN file the watched folder uses, or the person types it; it never crosses the API.
  * The session closes when the card is removed or replaced, the window closes, the screen locks, the computer sleeps or
@@ -55,7 +56,9 @@ final class SpvSession {
     private HttpClient http;
     private String tokenSerial;
     private Thread monitor;
-    private java.awt.Window window;
+    private String hint;
+    /** Desktop: the last time the SPV page asked for the state; the session ends when the page has gone. */
+    private volatile long pageSeen;
 
     static boolean headless() {
         return java.awt.GraphicsEnvironment.isHeadless() || !"true".equals(System.getProperty("duk.tray"));
@@ -85,14 +88,50 @@ final class SpvSession {
         return state == State.open ? http : null;
     }
 
-    /** false when a request is already waiting for the person. */
-    synchronized boolean request(String why, String certificateHint) {
-        if (state == State.pending) return false;
-        if (state == State.open) return true;
-        state = State.pending;
-        reason = why;
-        Thread.ofPlatform().name("spv-session").daemon().start(() -> open(certificateHint));
+    /**
+     * false when a request is already waiting for the person. Desktop: the app's SPV page opens in the browser and
+     * the person opens the session there (accept); container: the session opens now, with the PIN file.
+     */
+    boolean request(String why, String certificateHint) {
+        synchronized (this) {
+            if (state == State.pending) return false;
+            if (state == State.open) return true;
+            state = State.pending;
+            reason = why;
+            hint = certificateHint;
+        }
+        if (headless()) Thread.ofPlatform().name("spv-session").daemon().start(() -> open(certificateHint));
+        else Desktop.browse(Desktop.base() + "/spv");
         return true;
+    }
+
+    synchronized String pendingReason() {
+        return state == State.pending ? reason : null;
+    }
+
+    /** The person opened the session from the SPV page (desktop). */
+    void accept() {
+        String h;
+        synchronized (this) {
+            if (state == State.open) return;
+            state = State.pending;
+            h = hint;
+        }
+        pageSeen = System.currentTimeMillis();
+        open(h);
+    }
+
+    /** The person declined a program's request on the SPV page. */
+    synchronized void decline() {
+        if (state == State.pending) {
+            state = State.declined;
+            closedReason = "declined";
+            closedAt = Instant.now();
+        }
+    }
+
+    void pageSeen() {
+        pageSeen = System.currentTimeMillis();
     }
 
     private void open(String hint) {
@@ -105,13 +144,12 @@ final class SpvSession {
                 return;
             }
             String filePin = FolderWatcher.envPin();
-            if (!headless()) {
-                Object[] answer = askPerson(reason, filePin == null);
-                if (answer == null) {
+            if (!headless() && filePin == null) {
+                pin = askPin();
+                if (pin == null) {
                     finish(null, "declined");
                     return;
                 }
-                if (filePin == null) pin = (char[]) answer[0];
             } else if (filePin == null) {
                 finish(null, "no_pin_file");
                 return;
@@ -147,7 +185,6 @@ final class SpvSession {
                 closedReason = null;
                 state = State.open;
             }
-            if (!headless()) showOpenWindow();
             startMonitor();
         } catch (Exception e) {
             finish(p, e.getMessage() != null && e.getMessage().toLowerCase(Locale.ROOT).contains("pin") ? "pin_refused" : "card_error");
@@ -174,9 +211,6 @@ final class SpvSession {
         subject = thumbprint = null;
         if (provider != null) logout(provider);
         provider = null;
-        java.awt.Window w = window;
-        window = null;
-        if (w != null) java.awt.EventQueue.invokeLater(w::dispose);
     }
 
     private static void logout(Provider p) {
@@ -270,6 +304,7 @@ final class SpvSession {
                 if (now - last > 20_000) close("sleep");
                 else if (lib != null && serial(lib) == null) close("token_removed");
                 else if (expected != null && !expected.equals(serial(lib))) close("certificate_changed");
+                else if (!headless() && now - pageSeen > 45_000) close("window_closed");
                 else if (!headless() && screenLocked()) close("screen_locked");
                 else if (!headless() && user != null && !user.equals(consoleUser())) close("user_switch");
                 last = now;
@@ -316,54 +351,18 @@ final class SpvSession {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(c.getEncoded())).toUpperCase(Locale.ROOT);
     }
 
-    // ------------------------------------------------------------------ the windows (desktop only)
+    // ------------------------------------------------------------------ the PIN, when there is no PIN file (desktop only)
 
-    /** {pin or null} when the person accepts, null when they decline. Asks for the PIN only when there is no PIN file. */
-    private static Object[] askPerson(String why, boolean needPin) throws Exception {
-        Object[][] result = new Object[1][];
+    /** The card's PIN typed in a dialog of the app itself, never through the page or the API; null when cancelled. */
+    private static char[] askPin() throws Exception {
+        char[][] result = new char[1][];
         java.awt.EventQueue.invokeAndWait(() -> {
-            javax.swing.JPanel panel = new javax.swing.JPanel(new java.awt.BorderLayout(0, 8));
-            panel.add(new javax.swing.JLabel("<html><b>Deschideti sesiunea cu ANAF (SPV) cu certificatul de pe card?</b><br>"
-                    + "Cerut de: " + escape(why == null || why.isBlank() ? "un program de pe acest calculator" : why)
-                    + "<br>Sesiunea se inchide cand scoateti cardul, inchideti fereastra sesiunii sau blocati ecranul.</html>"), java.awt.BorderLayout.NORTH);
             javax.swing.JPasswordField field = new javax.swing.JPasswordField(12);
-            if (needPin) {
-                javax.swing.JPanel row = new javax.swing.JPanel();
-                row.add(new javax.swing.JLabel("PIN-ul cardului:"));
-                row.add(field);
-                panel.add(row, java.awt.BorderLayout.CENTER);
-            }
-            int choice = javax.swing.JOptionPane.showConfirmDialog(null, panel, "ANAF Interactive: sesiune SPV",
-                    javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.QUESTION_MESSAGE);
-            result[0] = choice == javax.swing.JOptionPane.OK_OPTION ? new Object[]{needPin ? field.getPassword() : null} : null;
+            int choice = javax.swing.JOptionPane.showConfirmDialog(null, new Object[]{"PIN-ul cardului pentru sesiunea SPV:", field},
+                    "ANAF Interactive: sesiune SPV", javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.QUESTION_MESSAGE);
+            result[0] = choice == javax.swing.JOptionPane.OK_OPTION ? field.getPassword() : null;
         });
         return result[0];
     }
 
-    private void showOpenWindow() {
-        java.awt.EventQueue.invokeLater(() -> {
-            javax.swing.JFrame f = new javax.swing.JFrame("ANAF Interactive: sesiune SPV deschisa");
-            javax.swing.JLabel label = new javax.swing.JLabel("<html>Sesiune SPV deschisa cu<br>" + escape(subject)
-                    + "<br><br>Inchideti fereastra pentru a o incheia.</html>");
-            label.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 12, 12, 12));
-            f.add(label);
-            f.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
-            f.addWindowListener(new java.awt.event.WindowAdapter() {
-                @Override
-                public void windowClosed(java.awt.event.WindowEvent e) {
-                    close("window_closed");
-                }
-            });
-            f.pack();
-            f.setLocationByPlatform(true);
-            f.setVisible(true);
-            synchronized (SpvSession.this) {
-                window = f;
-            }
-        });
-    }
-
-    private static String escape(String s) {
-        return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    }
 }

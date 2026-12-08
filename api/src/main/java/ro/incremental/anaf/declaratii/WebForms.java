@@ -41,6 +41,11 @@ final class WebForms {
     private static final String D212_MODEL = resource("/d212-v11.json");
     private static final java.util.Map<String, java.util.Map<String, String>> D212_FIELDS = d212Fields();
 
+    /** A text resource of the app (a page), as resource() reads it. */
+    static String resourceText(String name) {
+        return resource(name);
+    }
+
     private static String resource(String name) {
         try (InputStream in = WebForms.class.getResourceAsStream(name)) {
             return in == null ? "{}" : new String(in.readAllBytes(), StandardCharsets.UTF_8);

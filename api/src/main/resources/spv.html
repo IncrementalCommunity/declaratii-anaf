@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesaje SPV · ANAF Interactive</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #888; --ok: #2e7d32; --warn: #b26a00; --err: #c62828; --accent: #1565c0; }
+  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+  p.lead { color: var(--muted); margin: 0 0 1.25rem; }
+  section { border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; margin: 0 0 1rem; }
+  input, select, button { font: inherit; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  .muted { color: var(--muted); font-size: .85rem; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+  .banner { border-color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: .8rem; }
+  td.when { white-space: nowrap; }
+  td.act { white-space: nowrap; }
+  .tip { display: inline-block; padding: .05rem .45rem; border: 1px solid var(--line); border-radius: 999px; font-size: .78rem; }
+  .pager { display: flex; gap: .3rem; justify-content: flex-end; align-items: center; margin-top: .75rem; flex-wrap: wrap; }
+  .pager button.on { border-color: var(--accent); color: var(--accent); }
+  a { color: var(--accent); }
+  #viewer { width: 100%; height: 75vh; border: 1px solid var(--line); border-radius: 8px; display: none; margin-top: .75rem; }
+</style>
+</head>
+<body>
+<h1>Mesaje SPV</h1>
+<p class="lead">Mesajele din Spațiul Privat Virtual, citite cu certificatul de pe card. Nimic nu se păstrează pe calculator:
+  lista și documentele vin de la ANAF când le cereți. <a href="/">ANAF Interactive</a> · <a href="/formular">Formulare</a></p>
+
+<section id="request" class="banner" hidden>
+  <div class="row">
+    <div><b>Cerere de sesiune:</b> <span id="requestedBy"></span> vrea să citească mesajele SPV.</div>
+    <button class="primary" id="accept">Deschide sesiunea</button>
+    <button id="decline">Refuz</button>
+  </div>
+</section>
+
+<section>
+  <div class="row">
+    <div id="state" class="muted">Se verifică sesiunea…</div>
+    <span style="flex:1"></span>
+    <button class="primary" id="open" hidden>Deschide sesiunea cu cardul</button>
+    <button id="close" hidden>Închide sesiunea</button>
+  </div>
+  <div class="muted" id="hint" style="margin-top:.5rem">Sesiunea se închide singură când scoateți cardul, închideți această pagină, blocați ecranul sau calculatorul intră în repaus.</div>
+</section>
+
+<section id="list" hidden>
+  <div class="row">
+    <label class="muted">Perioada
+      <select id="days">
+        <option value="5">ultimele 5 zile</option>
+        <option value="15">ultimele 15 zile</option>
+        <option value="30">ultimele 30 de zile</option>
+        <option value="60" selected>ultimele 60 de zile</option>
+      </select></label>
+    <label class="muted">Tip <select id="tip"><option value="">toate</option></select></label>
+    <label class="muted">CIF <select id="cif"><option value="">toate</option></select></label>
+    <input id="q" type="search" placeholder="Caută în detalii" style="flex:1; min-width: 12rem">
+    <button id="reload">Reîncarcă</button>
+  </div>
+  <p class="muted" id="count"></p>
+  <table>
+    <thead><tr><th>Data</th><th>Tip</th><th>Detalii</th><th>CIF</th><th>Nr. cerere</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="pager" id="pager"></div>
+  <iframe id="viewer" title="Mesajul"></iframe>
+</section>
+
+<script>
+const PAGE = 20;
+let all = [], shown = [], page = 0, lastState = null;
+const $ = id => document.getElementById(id);
+
+async function call(method, path) {
+  const r = await fetch(path, { method, headers: { 'Accept': 'application/json' } });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(body.message || ('HTTP ' + r.status)), { body, status: r.status });
+  return body;
+}
+
+const REASONS = {
+  service_started: 'nu a fost deschisă de la pornirea aplicației', declined: 'cererea a fost refuzată',
+  token_removed: 'cardul a fost scos', certificate_changed: 'cardul a fost schimbat', window_closed: 'pagina a fost închisă',
+  screen_locked: 'ecranul a fost blocat', sleep: 'calculatorul a intrat în repaus', user_switch: 's-a schimbat utilizatorul',
+  closed_by_person: 'ați închis-o', no_card: 'nu găsesc cardul (e introdus?)', no_pin_file: 'lipsește fișierul cu PIN-ul',
+  no_certificate: 'pe card nu este niciun certificat', pin_refused: 'cardul nu a acceptat PIN-ul', card_error: 'cardul nu a răspuns'
+};
+
+async function refresh() {
+  let s;
+  try { s = await call('GET', '/spv/page/state'); } catch (e) { $('state').textContent = e.message; $('state').className = 'err'; return; }
+  const wasOpen = lastState && lastState.open;
+  lastState = s;
+  $('request').hidden = !(s.state === 'pending' && s.requestedBy);
+  if (s.requestedBy) $('requestedBy').textContent = s.requestedBy;
+  if (s.open) {
+    const cn = (s.subject || '').match(/CN=([^,]+)/);
+    $('state').innerHTML = '<span class="ok">Sesiune deschisă</span> cu ' + esc(cn ? cn[1] : s.subject) + ' · din ' + new Date(s.openedAt).toLocaleTimeString('ro-RO');
+    $('state').className = '';
+  } else if (s.state === 'pending') {
+    $('state').textContent = s.requestedBy ? 'Un program cere o sesiune.' : 'Se deschide sesiunea…';
+    $('state').className = 'warn';
+  } else {
+    $('state').textContent = 'Sesiune închisă' + (s.closedReason ? ': ' + (REASONS[s.closedReason] || s.closedReason) : '') + '.';
+    $('state').className = s.closedReason && !['service_started', 'closed_by_person'].includes(s.closedReason) ? 'warn' : 'muted';
+  }
+  $('open').hidden = s.open || s.state === 'pending';
+  $('close').hidden = !s.open;
+  $('list').hidden = !s.open;
+  if (s.open && !wasOpen) load();
+}
+
+async function load() {
+  $('count').textContent = 'Se citesc mesajele de la ANAF…';
+  $('rows').innerHTML = ''; $('pager').innerHTML = '';
+  try {
+    const d = await call('GET', '/spv/page/messages?days=' + $('days').value);
+    all = (d.mesaje || []).slice().sort((a, b) => when(b.data_creare) - when(a.data_creare));
+    fillSelect('tip', [...new Set(all.map(m => m.tip).filter(Boolean))].sort());
+    fillSelect('cif', [...new Set(all.map(m => m.cif).filter(Boolean))].sort());
+    if (d.eroare) $('count').textContent = d.eroare;
+    filter();
+  } catch (e) {
+    $('count').innerHTML = '<span class="err">' + esc(e.message) + '</span>';
+  }
+}
+
+function fillSelect(id, values) {
+  const sel = $(id), keep = sel.value;
+  sel.innerHTML = '<option value="">toate</option>' + values.map(v => '<option>' + esc(v) + '</option>').join('');
+  if (values.includes(keep)) sel.value = keep;
+}
+
+function filter() {
+  const q = $('q').value.trim().toLowerCase(), tip = $('tip').value, cif = $('cif').value;
+  shown = all.filter(m => (!tip || m.tip === tip) && (!cif || m.cif === cif)
+    && (!q || (m.detalii || '').toLowerCase().includes(q) || String(m.id_solicitare || '').includes(q)));
+  page = 0;
+  render();
+}
+
+function render() {
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  page = Math.min(page, pages - 1);
+  const slice = shown.slice(page * PAGE, page * PAGE + PAGE);
+  $('count').textContent = shown.length === all.length ? all.length + ' mesaje' : shown.length + ' din ' + all.length + ' mesaje';
+  $('rows').innerHTML = slice.map(m => '<tr>'
+    + '<td class="when">' + esc(m.data_creare || '') + '</td>'
+    + '<td><span class="tip">' + esc(m.tip || '') + '</span></td>'
+    + '<td>' + esc(m.detalii || '') + '</td>'
+    + '<td>' + esc(m.cif || '') + '</td>'
+    + '<td>' + esc(m.id_solicitare || '') + '</td>'
+    + '<td class="act"><a href="#" data-view="' + esc(m.id) + '">Vezi</a> · <a href="/spv/page/messages/' + encodeURIComponent(m.id) + '?download=1">Descarcă</a></td>'
+    + '</tr>').join('') || '<tr><td colspan="6" class="muted">Niciun mesaj.</td></tr>';
+  let p = '';
+  if (pages > 1) {
+    p += '<button ' + (page === 0 ? 'disabled' : '') + ' data-page="' + (page - 1) + '">‹</button>';
+    for (let i = 0; i < pages; i++) {
+      if (pages > 9 && i > 1 && i < pages - 2 && Math.abs(i - page) > 2) { if (!p.endsWith('…</span>')) p += '<span class="muted">…</span>'; continue; }
+      p += '<button class="' + (i === page ? 'on' : '') + '" data-page="' + i + '">' + (i + 1) + '</button>';
+    }
+    p += '<button ' + (page === pages - 1 ? 'disabled' : '') + ' data-page="' + (page + 1) + '">›</button>';
+  }
+  $('pager').innerHTML = p;
+}
+
+function when(s) { // "dd.MM.yyyy HH:mm:ss" or yyyyMMddHHmm as ANAF gives it
+  if (!s) return 0;
+  let m = String(s).match(/^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
+  m = String(s).match(/^(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime();
+  return Date.parse(s) || 0;
+}
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+
+$('pager').addEventListener('click', e => { const b = e.target.closest('button[data-page]'); if (b && !b.disabled) { page = +b.dataset.page; render(); } });
+$('rows').addEventListener('click', e => {
+  const a = e.target.closest('a[data-view]'); if (!a) return;
+  e.preventDefault();
+  $('viewer').src = '/spv/page/messages/' + encodeURIComponent(a.dataset.view);
+  $('viewer').style.display = 'block';
+  $('viewer').scrollIntoView({ behavior: 'smooth' });
+});
+$('open').onclick = $('accept').onclick = async () => {
+  $('open').disabled = $('accept').disabled = true;
+  $('state').textContent = 'Se deschide sesiunea cu cardul…'; $('state').className = 'warn';
+  try { await call('POST', '/spv/page/open'); } catch (e) { $('state').textContent = e.message; $('state').className = 'err'; }
+  $('open').disabled = $('accept').disabled = false;
+  refresh();
+};
+$('decline').onclick = async () => { await call('POST', '/spv/page/decline').catch(() => {}); refresh(); };
+$('close').onclick = async () => { await call('POST', '/spv/page/close').catch(() => {}); $('viewer').style.display = 'none'; $('viewer').src = 'about:blank'; refresh(); };
+$('days').onchange = load;
+$('reload').onclick = load;
+$('tip').onchange = $('cif').onchange = filter;
+$('q').oninput = filter;
+refresh();
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>
