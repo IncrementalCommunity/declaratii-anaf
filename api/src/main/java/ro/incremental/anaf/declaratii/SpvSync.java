@@ -179,7 +179,7 @@ final class SpvSync {
                 }
                 String created = Archive.normalDate(m.optString("data_creare"));
                 String cif = m.optString("cif");
-                String file = Archive.save(source, cif, created, id, body);
+                String file = Archive.save(source, cif, source.equals("efactura") ? Invoices.folder(m.optString("tip")) : null, created, id, body);
                 Archive.Message msg = new Archive.Message(source, id, cif, m.optString("tip"), m.optString("detalii"), m.optString("data_creare"), created,
                         m.optString("id_solicitare"), file, body[0] == '%' ? "application/pdf" : "application/zip",
                         HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body)), body.length, Instant.now().toString());

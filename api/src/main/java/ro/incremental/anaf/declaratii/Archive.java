@@ -101,15 +101,26 @@ final class Archive {
 
     /** Writes the file under the archive folder and returns its path relative to it. */
     static String save(String source, String cif, String createdAt, String id, byte[] bytes) throws IOException {
+        return save(source, cif, null, createdAt, id, bytes);
+    }
+
+    /** kind: a folder under the tax code (e-invoices: achizitii, vanzari, altele); null for none. */
+    static String save(String source, String cif, String kind, String createdAt, String id, byte[] bytes) throws IOException {
         String ext = bytes.length > 4 && bytes[0] == '%' && bytes[1] == 'P' ? "pdf" : bytes.length > 2 && bytes[0] == 'P' && bytes[1] == 'K' ? "zip" : "bin";
-        String ym = createdAt != null && createdAt.length() >= 7 ? createdAt.substring(0, 4) + "/" + createdAt.substring(5, 7) : "fara-data";
-        String rel = source + "/" + (cif == null || cif.isBlank() ? "fara-cif" : cif.replaceAll("[^0-9A-Za-z]", "")) + "/" + ym + "/" + id.replaceAll("[^0-9A-Za-z_-]", "") + "." + ext;
+        String rel = relative(source, cif, kind, createdAt, id) + "." + ext;
         File f = new File(dir(), rel);
         Files.createDirectories(f.getParentFile().toPath());
         File tmp = new File(f.getPath() + ".part");
         Files.write(tmp.toPath(), bytes);
         Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
         return rel;
+    }
+
+    /** Where a document goes, without its extension: source/tax code[/kind]/year/month/id. */
+    static String relative(String source, String cif, String kind, String createdAt, String id) {
+        String ym = createdAt != null && createdAt.length() >= 7 ? createdAt.substring(0, 4) + "/" + createdAt.substring(5, 7) : "fara-data";
+        return source + "/" + (cif == null || cif.isBlank() ? "fara-cif" : cif.replaceAll("[^0-9A-Za-z]", "")) + "/" + (kind == null ? "" : kind + "/") + ym + "/"
+                + id.replaceAll("[^0-9A-Za-z_-]", "");
     }
 
     /** The archived file, only if it is really inside the archive folder. */
