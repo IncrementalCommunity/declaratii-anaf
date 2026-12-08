@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>easyforme.ro · ANAF, mai simplu, pe calculatorul tău</title>
+<meta name="description" content="Aplicație gratuită și open source pentru micii întreprinzători și contabili: arhivă locală a mesajelor SPV și a facturilor electronice, recipise, validare și PDF pentru declarațiile ANAF, asistent AI.">
+<link rel="icon" href="/icon.png">
+<meta property="og:title" content="easyforme.ro · ANAF, mai simplu">
+<meta property="og:description" content="Arhivă locală SPV și e-Factura, recipise, declarații validate și asistent AI. Gratuit, open source, datele rămân la tine.">
+<meta property="og:image" content="https://easyforme.ro/icon.png">
+<style>
+  :root { color-scheme: light dark; --bg: #fbfbfd; --fg: #15171c; --muted: #5d6470; --line: #dfe3ea; --card: #fff; --accent: #00529b; --accent-fg: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f1114; --fg: #eceef2; --muted: #9aa2af; --line: #2a2f38; --card: #171a1f; --accent: #4c9be8; --accent-fg: #0b1520; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 1.25rem; }
+  header { display: flex; align-items: center; gap: .7rem; padding: 1.2rem 0; }
+  header img { width: 36px; height: 36px; }
+  header b { font-size: 1.1rem; }
+  header nav { margin-left: auto; display: flex; gap: 1.2rem; font-size: .95rem; }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  .hero { padding: 3.5rem 0 2.5rem; }
+  h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.12; margin: 0 0 1rem; letter-spacing: -.02em; text-wrap: balance; }
+  .hero p { font-size: 1.15rem; color: var(--muted); max-width: 40rem; margin: 0 0 1.8rem; }
+  .buttons { display: flex; flex-wrap: wrap; gap: .7rem; }
+  .btn { display: inline-block; padding: .7rem 1.2rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font-weight: 600; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  .btn:hover { text-decoration: none; filter: brightness(1.06); }
+  .note { color: var(--muted); font-size: .88rem; margin-top: .9rem; }
+  h2 { font-size: 1.5rem; margin: 3rem 0 1.2rem; letter-spacing: -.01em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.2rem 1.3rem; }
+  .card h3 { margin: 0 0 .4rem; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .96rem; }
+  .gift { margin: 3rem 0; padding: 1.6rem 1.5rem; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
+  .gift p { margin: 0 0 .8rem; } .gift p:last-child { margin: 0; }
+  ol { padding-left: 1.2rem; } ol li { margin: .35rem 0; }
+  footer { margin: 3.5rem 0 2rem; padding-top: 1.2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="/icon.png" alt="">
+    <b>easyforme.ro</b>
+    <nav><a href="#ce-face">Ce face</a><a href="#descarca">Descarcă</a><a href="https://github.com/IncrementalCommunity/declaratii-anaf">GitHub</a></nav>
+  </header>
+
+  <section class="hero">
+    <h1>ANAF, mai simplu, pe calculatorul tău.</h1>
+    <p>O aplicație gratuită pentru micii întreprinzători și contabilii lor. Ține o arhivă locală cu mesajele din SPV, facturile electronice
+      și recipisele, validează declarațiile și le face PDF, și stă liniștită în tray până ai nevoie de ea.</p>
+    <div class="buttons">
+      <a class="btn primary" href="#descarca">Descarcă aplicația</a>
+      <a class="btn" href="https://github.com/IncrementalCommunity/declaratii-anaf">Vezi sursele</a>
+    </div>
+    <p class="note">Windows, macOS și Linux · open source (AGPL) · datele rămân pe calculatorul tău</p>
+  </section>
+
+  <h2 id="ce-face">Ce face</h2>
+  <div class="grid">
+    <div class="card"><h3>Arhivă SPV</h3><p>ANAF ține mesajele doar 60 de zile. easyforme.ro le aduce cu certificatul de pe card și le păstrează, pe firme, ani și luni.</p></div>
+    <div class="card"><h3>Facturi electronice</h3><p>Facturile primite și trimise prin e-Factura, cu XML-ul, semnătura ministerului și un PDF ușor de citit lângă fiecare.</p></div>
+    <div class="card"><h3>Recipise</h3><p>Lipești textul e-mailului de la ANAF și recipisele declarațiilor ajung în arhivă, cu starea fiecăreia.</p></div>
+    <div class="card"><h3>Declarații</h3><p>DUKIntegrator pentru orice sistem: validare, PDF și semnare pentru toate declarațiile, cu toate versiunile validatoarelor ANAF.</p></div>
+    <div class="card"><h3>Formulare pentru persoane fizice</h3><p>Contractul de închiriere (C168) și declarația unică (D212), completate într-o pagină simplă, fără semnătură electronică.</p></div>
+    <div class="card"><h3>Asistent AI</h3><p>Prin MCP, un asistent ca Claude poate completa declarații, crea facturi și căuta în arhivă, vorbind cu aplicația de pe calculatorul tău.</p></div>
+    <div class="card"><h3>Folder monitorizat</h3><p>Pui un XML într-un folder și primești PDF-ul validat lângă el, semnat automat dacă ai cardul conectat.</p></div>
+    <div class="card"><h3>Export pe firmă</h3><p>Arhiva unei firme este un singur folder. O exporți într-un ZIP, cu tot cu evidența ei, pentru client sau pentru backup.</p></div>
+  </div>
+
+  <h2 id="descarca">Descarcă</h2>
+  <div class="card">
+    <p style="color:inherit;margin-bottom:.8rem">Ultima versiune, cu Java inclus, de pe GitHub:</p>
+    <div class="buttons">
+      <a class="btn primary" href="https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest">Toate descărcările</a>
+    </div>
+    <ol>
+      <li><b>macOS:</b> fișierul <code>.dmg</code> (Apple Silicon sau Intel); tragi aplicația în Applications.</li>
+      <li><b>Windows:</b> instalatorul <code>.msi</code> sau arhiva cu <code>.exe</code>.</li>
+      <li><b>Linux:</b> pachetul <code>.deb</code>.</li>
+    </ol>
+    <p class="note">Aplicațiile nu sunt semnate: la prima pornire macOS și Windows cer o confirmare. Pașii sunt în
+      <a href="https://github.com/IncrementalCommunity/declaratii-anaf#descărcare">README</a>.</p>
+  </div>
+
+  <div class="gift">
+    <p><b>easyforme.ro este cadoul meu</b> pentru micii întreprinzători și contabilii lor.</p>
+    <p>Sunt Alex Proca și sunt disponibil pentru consultanță: integrări cu ANAF, automatizări contabile, software pentru firme mici.</p>
+    <p>Ceva nu merge sau lipsește? <a href="https://github.com/IncrementalCommunity/declaratii-anaf/issues">Raportează o problemă pe GitHub</a>:
+      orice problemă raportată face aplicația mai bună pentru toți.</p>
+  </div>
+
+  <footer>
+    Proiect neoficial al Incremental Community, fără legătură cu ANAF. Validatoarele și documentația aparțin ANAF.
+    Aplicația nu trimite datele tale nicăieri în afară de ANAF, la cererea ta. · <a href="https://github.com/IncrementalCommunity/declaratii-anaf">Surse</a>
+  </footer>
+</div>
+</body>
+</html>
