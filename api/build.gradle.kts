@@ -11,6 +11,13 @@ dependencies {
     implementation(project(":gui"))
     // Nothing else: the HTTP server, routing, multipart and HTTPS are the JDK's (com.sun.net.httpserver)
 
+    // The archive's database (Archive): DuckDB with the native library of the machine the build runs on
+    // (-PduckdbPlatform=linux_amd64|linux_arm64|macos_arm64|macos_amd64|windows_amd64 for another one)
+    val os = System.getProperty("os.name").lowercase()
+    val arch = if (System.getProperty("os.arch").lowercase().let { it == "aarch64" || it == "arm64" }) "arm64" else "amd64"
+    val duckdbPlatform = (findProperty("duckdbPlatform") ?: ((if (os.contains("mac")) "macos" else if (os.contains("win")) "windows" else "linux") + "_" + arch)).toString()
+    implementation("org.duckdb:duckdb_jdbc:2.0.1.0:$duckdbPlatform")
+
     // the catalog (lib/catalog.xml) and the JSON writer for the answers
     implementation(project(":mirror"))
 

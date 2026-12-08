@@ -84,6 +84,10 @@ public final class Desktop {
             menu.add(atLogin);
         }
         TrayIcon icon = new TrayIcon(icon(), "ANAF Interactive" + (serving ? " — serviciu pe " + base : ""), menu);
+        if (serving) {   // a second copy of the app leaves the archive's synchronization to the first one
+            SpvSync.notifier = msg -> icon.displayMessage("ANAF Interactive: SPV", msg, TrayIcon.MessageType.INFO);
+            SpvSync.schedule();
+        }
         if (serving) {   // a second copy of the app leaves the watched folder to the first one
             menu.addSeparator();
             menu.add(watchedFolderMenu(icon));

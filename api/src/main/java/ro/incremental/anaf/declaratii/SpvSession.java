@@ -59,6 +59,10 @@ final class SpvSession {
     private String hint;
     /** Desktop: the last time the SPV page asked for the state; the session ends when the page has gone. */
     private volatile long pageSeen;
+    /** false for a scheduled synchronization: no dialog is ever shown, the PIN file or nothing. */
+    private volatile boolean interactive = true;
+    /** A synchronization is using the session: the page being closed does not end it. */
+    private volatile boolean held;
 
     static boolean headless() {
         return java.awt.GraphicsEnvironment.isHeadless() || !"true".equals(System.getProperty("duk.tray"));
@@ -121,6 +125,34 @@ final class SpvSession {
         open(h);
     }
 
+    /**
+     * Opens the session now for a synchronization and says whether it is open. interactive: the person pressed the
+     * button, so the app may ask for the PIN when there is no PIN file; a scheduled run never asks.
+     */
+    boolean openForSync(boolean mayAsk) {
+        synchronized (this) {
+            if (state == State.open) return true;
+            state = State.pending;
+            reason = null;
+        }
+        interactive = mayAsk;
+        try {
+            open(null);
+        } finally {
+            interactive = true;
+        }
+        return isOpen();
+    }
+
+    void hold(boolean on) {
+        held = on;
+        if (!on) pageSeen = System.currentTimeMillis();
+    }
+
+    synchronized String closedReason() {
+        return closedReason;
+    }
+
     /** The person declined a program's request on the SPV page. */
     synchronized void decline() {
         if (state == State.pending) {
@@ -144,7 +176,7 @@ final class SpvSession {
                 return;
             }
             String filePin = FolderWatcher.envPin();
-            if (!headless() && filePin == null) {
+            if (!headless() && filePin == null && interactive) {
                 pin = askPin();
                 if (pin == null) {
                     finish(null, "declined");
@@ -304,7 +336,7 @@ final class SpvSession {
                 if (now - last > 20_000) close("sleep");
                 else if (lib != null && serial(lib) == null) close("token_removed");
                 else if (expected != null && !expected.equals(serial(lib))) close("certificate_changed");
-                else if (!headless() && now - pageSeen > 45_000) close("window_closed");
+                else if (!headless() && !held && now - pageSeen > 45_000) close("window_closed");
                 else if (!headless() && screenLocked()) close("screen_locked");
                 else if (!headless() && user != null && !user.equals(consoleUser())) close("user_switch");
                 last = now;

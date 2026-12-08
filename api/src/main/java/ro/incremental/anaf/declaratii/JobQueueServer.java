@@ -107,6 +107,9 @@ public class JobQueueServer {
         route("POST", "/spv/page/open", SpvService::pageOpen);
         route("POST", "/spv/page/decline", SpvService::pageDecline);
         route("POST", "/spv/page/close", SpvService::pageClose);
+        route("POST", "/spv/page/sync", SpvService::pageSync);
+        route("GET", "/spv/page/archive", SpvService::pageArchive);
+        route("GET", "/spv/page/archive/{source}/{id}", SpvService::pageArchived);
         route("GET", "/spv/page/messages", SpvService::pageMessages);
         route("GET", "/spv/page/messages/{id}", SpvService::pageMessage);
     }

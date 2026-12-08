@@ -32,8 +32,8 @@
 </head>
 <body>
 <h1>Mesaje SPV</h1>
-<p class="lead">Mesajele din Spațiul Privat Virtual, citite cu certificatul de pe card. Nimic nu se păstrează pe calculator:
-  lista și documentele vin de la ANAF când le cereți. <a href="/">ANAF Interactive</a> · <a href="/formular">Formulare</a></p>
+<p class="lead">Arhiva locală a mesajelor din Spațiul Privat Virtual și a facturilor electronice. ANAF le ține doar o perioadă;
+  aici rămân. „Sincronizează” deschide sesiunea cu cardul și aduce ce lipsește. <a href="/">ANAF Interactive</a> · <a href="/formular">Formulare</a></p>
 
 <section id="request" class="banner" hidden>
   <div class="row">
@@ -45,27 +45,21 @@
 
 <section>
   <div class="row">
-    <div id="state" class="muted">Se verifică sesiunea…</div>
+    <div id="state" class="muted">Se citește arhiva…</div>
     <span style="flex:1"></span>
-    <button class="primary" id="open" hidden>Deschide sesiunea cu cardul</button>
+    <button class="primary" id="sync">Sincronizează</button>
     <button id="close" hidden>Închide sesiunea</button>
   </div>
-  <div class="muted" id="hint" style="margin-top:.5rem">Sesiunea se închide singură când scoateți cardul, închideți această pagină, blocați ecranul sau calculatorul intră în repaus.</div>
+  <div class="muted" id="hint" style="margin-top:.5rem"></div>
 </section>
 
-<section id="list" hidden>
+<section>
   <div class="row">
-    <label class="muted">Perioada
-      <select id="days">
-        <option value="5">ultimele 5 zile</option>
-        <option value="15">ultimele 15 zile</option>
-        <option value="30">ultimele 30 de zile</option>
-        <option value="60" selected>ultimele 60 de zile</option>
-      </select></label>
+    <label class="muted">Sursa
+      <select id="source"><option value="">toate</option><option value="spv">Mesaje SPV</option><option value="efactura">Facturi electronice</option></select></label>
     <label class="muted">Tip <select id="tip"><option value="">toate</option></select></label>
     <label class="muted">CIF <select id="cif"><option value="">toate</option></select></label>
-    <input id="q" type="search" placeholder="Caută în detalii" style="flex:1; min-width: 12rem">
-    <button id="reload">Reîncarcă</button>
+    <input id="q" type="search" placeholder="Caută în detalii sau după număr" style="flex:1; min-width: 12rem">
   </div>
   <p class="muted" id="count"></p>
   <table>
@@ -73,12 +67,12 @@
     <tbody id="rows"></tbody>
   </table>
   <div class="pager" id="pager"></div>
-  <iframe id="viewer" title="Mesajul"></iframe>
+  <iframe id="viewer" title="Documentul"></iframe>
 </section>
 
 <script>
-const PAGE = 20;
-let all = [], shown = [], page = 0, lastState = null;
+const SIZE = 20;
+let page = 0, total = 0, wasRunning = false, timer = null;
 const $ = id => document.getElementById(id);
 
 async function call(method, path) {
@@ -89,79 +83,64 @@ async function call(method, path) {
 }
 
 const REASONS = {
-  service_started: 'nu a fost deschisă de la pornirea aplicației', declined: 'cererea a fost refuzată',
-  token_removed: 'cardul a fost scos', certificate_changed: 'cardul a fost schimbat', window_closed: 'pagina a fost închisă',
+  declined: 'cererea a fost refuzată', token_removed: 'cardul a fost scos', certificate_changed: 'cardul a fost schimbat',
   screen_locked: 'ecranul a fost blocat', sleep: 'calculatorul a intrat în repaus', user_switch: 's-a schimbat utilizatorul',
-  closed_by_person: 'ați închis-o', no_card: 'nu găsesc cardul (e introdus?)', no_pin_file: 'lipsește fișierul cu PIN-ul',
-  no_certificate: 'pe card nu este niciun certificat', pin_refused: 'cardul nu a acceptat PIN-ul', card_error: 'cardul nu a răspuns'
+  no_card: 'nu găsesc cardul (e introdus?)', no_pin_file: 'lipsește fișierul cu PIN-ul', no_certificate: 'pe card nu este niciun certificat',
+  pin_refused: 'cardul nu a acceptat PIN-ul', card_error: 'cardul nu a răspuns', suspended: 'sincronizarea automată e oprită până reușește una pornită de dumneavoastră',
+  no_session: 'sesiunea s-a închis'
 };
 
 async function refresh() {
   let s;
   try { s = await call('GET', '/spv/page/state'); } catch (e) { $('state').textContent = e.message; $('state').className = 'err'; return; }
-  const wasOpen = lastState && lastState.open;
-  lastState = s;
   $('request').hidden = !(s.state === 'pending' && s.requestedBy);
   if (s.requestedBy) $('requestedBy').textContent = s.requestedBy;
-  if (s.open) {
-    const cn = (s.subject || '').match(/CN=([^,]+)/);
-    $('state').innerHTML = '<span class="ok">Sesiune deschisă</span> cu ' + esc(cn ? cn[1] : s.subject) + ' · din ' + new Date(s.openedAt).toLocaleTimeString('ro-RO');
+  $('close').hidden = !s.open || s.sync.running;
+  const y = s.sync;
+  $('sync').disabled = y.running;
+  if (y.running) {
+    $('state').textContent = (y.progress || 'Se sincronizează') + '…'; $('state').className = 'warn';
+  } else if (y.lastError) {
+    $('state').textContent = 'Sincronizarea nu a reușit: ' + (REASONS[y.lastError] || y.lastError) + '.'; $('state').className = 'err';
+  } else if (y.lastRun) {
+    $('state').innerHTML = '<span class="ok">Sincronizat</span> la ' + new Date(y.lastRun).toLocaleString('ro-RO')
+      + (y.lastNew > 0 ? ' · ' + y.lastNew + ' noi' : ' · nimic nou') + (y.lastFailed ? ' · ' + y.lastFailed + ' nu au putut fi aduse' : '');
     $('state').className = '';
-  } else if (s.state === 'pending') {
-    $('state').textContent = s.requestedBy ? 'Un program cere o sesiune.' : 'Se deschide sesiunea…';
-    $('state').className = 'warn';
   } else {
-    $('state').textContent = 'Sesiune închisă' + (s.closedReason ? ': ' + (REASONS[s.closedReason] || s.closedReason) : '') + '.';
-    $('state').className = s.closedReason && !['service_started', 'closed_by_person'].includes(s.closedReason) ? 'warn' : 'muted';
+    $('state').textContent = 'Încă nesincronizat de la pornirea aplicației.'; $('state').className = 'muted';
   }
-  $('open').hidden = s.open || s.state === 'pending';
-  $('close').hidden = !s.open;
-  $('list').hidden = !s.open;
-  if (s.open && !wasOpen) load();
+  $('hint').textContent = (y.everyHours > 0 ? 'Sincronizare automată la pornire și la fiecare ' + y.everyHours + ' ore' + (s.pinFile ? '' : ' (are nevoie de fișierul cu PIN-ul)') + '. ' : 'Sincronizarea automată este oprită. ')
+    + (s.webhooks ? s.webhooks + ' webhook-uri anunțate la mesaje noi.' : 'Webhook-uri: niciunul (webhooks.txt).');
+  if (wasRunning && !y.running) load();
+  wasRunning = y.running;
+  clearTimeout(timer);
+  timer = setTimeout(refresh, y.running ? 1500 : 10000);
 }
 
 async function load() {
-  $('count').textContent = 'Se citesc mesajele de la ANAF…';
-  $('rows').innerHTML = ''; $('pager').innerHTML = '';
+  const p = new URLSearchParams({ page, size: SIZE, source: $('source').value, tip: $('tip').value, cif: $('cif').value, q: $('q').value.trim() });
   try {
-    const d = await call('GET', '/spv/page/messages?days=' + $('days').value);
-    all = (d.mesaje || []).slice().sort((a, b) => when(b.data_creare) - when(a.data_creare));
-    fillSelect('tip', [...new Set(all.map(m => m.tip).filter(Boolean))].sort());
-    fillSelect('cif', [...new Set(all.map(m => m.cif).filter(Boolean))].sort());
-    if (d.eroare) $('count').textContent = d.eroare;
-    filter();
+    const d = await call('GET', '/spv/page/archive?' + p);
+    total = d.total;
+    fillSelect('tip', d.tips); fillSelect('cif', d.cifs);
+    $('count').textContent = total + (total === 1 ? ' document' : ' documente') + ' în arhivă' + (d.folder ? ' · ' + d.folder : '');
+    $('rows').innerHTML = d.items.map(m => '<tr>'
+      + '<td class="when">' + esc(m.data_creare || '') + '</td>'
+      + '<td><span class="tip">' + esc(m.tip || (m.source === 'efactura' ? 'e-Factura' : '')) + '</span></td>'
+      + '<td>' + esc(m.detalii || '') + '</td>'
+      + '<td>' + esc(m.cif || '') + '</td>'
+      + '<td>' + esc(m.id_solicitare || '') + '</td>'
+      + '<td class="act">' + (m.contentType === 'application/pdf' ? '<a href="#" data-view="' + esc(m.source + '/' + m.id) + '">Vezi</a> · ' : '')
+      + '<a href="/spv/page/archive/' + encodeURIComponent(m.source) + '/' + encodeURIComponent(m.id) + '?download=1">Descarcă</a></td>'
+      + '</tr>').join('') || '<tr><td colspan="6" class="muted">Nimic în arhivă încă. Apăsați „Sincronizează”.</td></tr>';
+    pager();
   } catch (e) {
     $('count').innerHTML = '<span class="err">' + esc(e.message) + '</span>';
   }
 }
 
-function fillSelect(id, values) {
-  const sel = $(id), keep = sel.value;
-  sel.innerHTML = '<option value="">toate</option>' + values.map(v => '<option>' + esc(v) + '</option>').join('');
-  if (values.includes(keep)) sel.value = keep;
-}
-
-function filter() {
-  const q = $('q').value.trim().toLowerCase(), tip = $('tip').value, cif = $('cif').value;
-  shown = all.filter(m => (!tip || m.tip === tip) && (!cif || m.cif === cif)
-    && (!q || (m.detalii || '').toLowerCase().includes(q) || String(m.id_solicitare || '').includes(q)));
-  page = 0;
-  render();
-}
-
-function render() {
-  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
-  page = Math.min(page, pages - 1);
-  const slice = shown.slice(page * PAGE, page * PAGE + PAGE);
-  $('count').textContent = shown.length === all.length ? all.length + ' mesaje' : shown.length + ' din ' + all.length + ' mesaje';
-  $('rows').innerHTML = slice.map(m => '<tr>'
-    + '<td class="when">' + esc(m.data_creare || '') + '</td>'
-    + '<td><span class="tip">' + esc(m.tip || '') + '</span></td>'
-    + '<td>' + esc(m.detalii || '') + '</td>'
-    + '<td>' + esc(m.cif || '') + '</td>'
-    + '<td>' + esc(m.id_solicitare || '') + '</td>'
-    + '<td class="act"><a href="#" data-view="' + esc(m.id) + '">Vezi</a> · <a href="/spv/page/messages/' + encodeURIComponent(m.id) + '?download=1">Descarcă</a></td>'
-    + '</tr>').join('') || '<tr><td colspan="6" class="muted">Niciun mesaj.</td></tr>';
+function pager() {
+  const pages = Math.max(1, Math.ceil(total / SIZE));
   let p = '';
   if (pages > 1) {
     p += '<button ' + (page === 0 ? 'disabled' : '') + ' data-page="' + (page - 1) + '">‹</button>';
@@ -174,40 +153,36 @@ function render() {
   $('pager').innerHTML = p;
 }
 
-function when(s) { // "dd.MM.yyyy HH:mm:ss" or yyyyMMddHHmm as ANAF gives it
-  if (!s) return 0;
-  let m = String(s).match(/^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/);
-  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
-  m = String(s).match(/^(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?/);
-  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime();
-  return Date.parse(s) || 0;
+function fillSelect(id, values) {
+  const sel = $(id), keep = sel.value;
+  sel.innerHTML = '<option value="">toate</option>' + (values || []).map(v => '<option>' + esc(v) + '</option>').join('');
+  if ((values || []).includes(keep)) sel.value = keep;
 }
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
-$('pager').addEventListener('click', e => { const b = e.target.closest('button[data-page]'); if (b && !b.disabled) { page = +b.dataset.page; render(); } });
+$('pager').addEventListener('click', e => { const b = e.target.closest('button[data-page]'); if (b && !b.disabled) { page = +b.dataset.page; load(); } });
 $('rows').addEventListener('click', e => {
   const a = e.target.closest('a[data-view]'); if (!a) return;
   e.preventDefault();
-  $('viewer').src = '/spv/page/messages/' + encodeURIComponent(a.dataset.view);
+  $('viewer').src = '/spv/page/archive/' + a.dataset.view;
   $('viewer').style.display = 'block';
   $('viewer').scrollIntoView({ behavior: 'smooth' });
 });
-$('open').onclick = $('accept').onclick = async () => {
-  $('open').disabled = $('accept').disabled = true;
-  $('state').textContent = 'Se deschide sesiunea cu cardul…'; $('state').className = 'warn';
-  try { await call('POST', '/spv/page/open'); } catch (e) { $('state').textContent = e.message; $('state').className = 'err'; }
-  $('open').disabled = $('accept').disabled = false;
+$('sync').onclick = async () => {
+  $('sync').disabled = true;
+  try { await call('POST', '/spv/page/sync'); } catch (e) { $('state').textContent = e.message; $('state').className = 'err'; }
+  wasRunning = true;
   refresh();
 };
+$('accept').onclick = async () => { await call('POST', '/spv/page/open').catch(() => {}); refresh(); };
 $('decline').onclick = async () => { await call('POST', '/spv/page/decline').catch(() => {}); refresh(); };
-$('close').onclick = async () => { await call('POST', '/spv/page/close').catch(() => {}); $('viewer').style.display = 'none'; $('viewer').src = 'about:blank'; refresh(); };
-$('days').onchange = load;
-$('reload').onclick = load;
-$('tip').onchange = $('cif').onchange = filter;
-$('q').oninput = filter;
+$('close').onclick = async () => { await call('POST', '/spv/page/close').catch(() => {}); refresh(); };
+let typing = null;
+$('source').onchange = $('tip').onchange = $('cif').onchange = () => { page = 0; load(); };
+$('q').oninput = () => { clearTimeout(typing); typing = setTimeout(() => { page = 0; load(); }, 250); };
+load();
 refresh();
-setInterval(refresh, 10000);
 </script>
 </body>
 </html>

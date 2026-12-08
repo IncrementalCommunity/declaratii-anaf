@@ -280,7 +280,7 @@ Apelurile de pe alt calculator trimit atunci `Authorization: Bearer <token>`; f�
 
 ### SPV cu certificatul de pe card
 
-Pentru un program de pe același calculator (de exemplu un program de contabilitate), serviciul citește mesajele din Spațiul Privat Virtual cu certificatul de pe card, ca certificat de client TLS către serviciile web ANAF. Nu păstrează nimic: listează și transmite.
+Pentru un program de pe același calculator (de exemplu un program de contabilitate), serviciul citește mesajele din Spațiul Privat Virtual cu certificatul de pe card, ca certificat de client TLS către serviciile web ANAF. Apelurile `/spv/v1` de mai jos nu păstrează nimic: listează și transmit; arhiva locală e descrisă mai jos.
 
 | Apel | Ce face |
 | --- | --- |
@@ -291,6 +291,8 @@ Pentru un program de pe același calculator (de exemplu un program de contabilit
 | `GET /spv/v1/messages/{id}` | mesajul (PDF sau ZIP) cu `X-Content-Sha256`; 423 fără sesiune |
 
 În aplicație, tray › „Mesaje SPV” deschide pagina `/spv`: sesiunea se deschide de acolo, cu un clic, iar mesajele apar ca în SPV (ultimele 5–60 de zile, pe pagini de câte 20, cu filtre după tip și CIF și căutare), cu vizualizare și descărcare. Când un program cere o sesiune, aplicația deschide aceeași pagină, cu cererea lui deasupra; sesiunea durează cât e pagina deschisă.
+
+**Arhiva locală.** ANAF ține mesajele doar o perioadă, așa că pagina `/spv` arată arhiva de pe calculator: fișierele stau în `arhiva/` din folderul DUKIntegrator al utilizatorului (sau `ANAF_ARCHIVE`), iar o bază de date ține evidența lor. „Sincronizează” deschide sesiunea cu cardul, aduce mesajele SPV din ultimele 60 de zile și facturile electronice ale fiecărui CIF pentru care certificatul are drepturi, doar pe cele care nu sunt deja în arhivă (după sursă și id-ul ANAF), apoi închide sesiunea. Același lucru se întâmplă singur la pornire și la fiecare 4 ore (`ANAF_SPV_SYNC_HOURS`, `0` oprește), numai cu fișierul PIN; dacă cardul refuză PIN-ul, sincronizarea automată se oprește până reușește una pornită de persoană. La mesaje noi apare o notificare de sistem și se trimite un `POST` JSON (`event`, `count`, `messages` cu sursă, id, tip, CIF, dată, detalii; fără documente) către fiecare adresă din `webhooks.txt` (același folder, un URL pe linie); o adresă care nu răspunde e sărită. Baza de date este DuckDB (`arhiva.duckdb`), în spatele unei interfețe (`Archive.Store`); `ANAF_DB_URL` (cu `ANAF_DB_USER`, `ANAF_DB_PASSWORD`) alege altă bază JDBC al cărei driver e pe classpath.
 
 Fiecare apel `/spv` cere `Authorization: Bearer <cheie>`: cheia se creează la prima pornire în `spv-key`, în folderul DUKIntegrator al utilizatorului (citibil doar de el), sau vine din `ANAF_SPV_KEY` / `ANAF_SPV_KEY_FILE`. PIN-ul nu trece prin API: vine din fișierul PIN al folderului monitorizat sau îl scrie persoana în fereastră. În aplicație, SPV răspunde doar apelurilor de pe calculator (nu dintr-o pagină web), iar sesiunea se închide când scoateți cardul, închideți fereastra sesiunii, blocați ecranul, calculatorul doarme sau se schimbă utilizatorul. Într-un container, PIN-ul vine dintr-un Docker secret (`ANAF_PIN_FILE=/run/secrets/...`), sesiunea se deschide la cerere cât timp cardul e accesibil, iar apelurile pot veni și din rețeaua containerelor.
 

@@ -1,0 +1,237 @@
+package ro.incremental.anaf.declaratii;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The local archive of what ANAF keeps only for a while: SPV messages and e-invoices. The files sit in a folder
+ * (ANAF_ARCHIVE, else "arhiva" in the user's DUKIntegrator folder; not a cache: nothing here may be purged), and a
+ * small database says which messages are already here.
+ *
+ * The database is behind Store, so another one can replace it. The one shipped is JDBC with plain SQL: DuckDB by
+ * default (arhiva.duckdb in the archive folder), or any JDBC database whose driver is on the class path, named by
+ * ANAF_DB_URL (with ANAF_DB_USER and ANAF_DB_PASSWORD). The connection is opened for each operation and closed, so
+ * the DuckDB file can be read with other tools while the app runs.
+ */
+final class Archive {
+
+    /** One archived message. createdAt is ANAF's data_creare as yyyy-MM-dd HH:mm, for sorting. */
+    record Message(String source, String id, String cif, String tip, String detalii, String dataCreare, String createdAt,
+                   String idSolicitare, String file, String contentType, String sha256, long size, String downloadedAt) {
+        JsonObject json() {
+            JsonObject o = new JsonObject();
+            o.put("source", source);
+            o.put("id", id);
+            o.put("cif", cif);
+            o.put("tip", tip);
+            o.put("detalii", detalii);
+            o.put("data_creare", createdAt != null ? createdAt : dataCreare);
+            o.put("id_solicitare", idSolicitare);
+            o.put("contentType", contentType);
+            o.put("size", size);
+            o.put("sha256", sha256);
+            o.put("downloadedAt", downloadedAt);
+            return o;
+        }
+    }
+
+    record Page(long total, List<Message> items) {
+    }
+
+    /** What the archive needs from a database. */
+    interface Store {
+        boolean has(String source, String id) throws Exception;
+
+        void add(Message m) throws Exception;
+
+        Message get(String source, String id) throws Exception;
+
+        /** Newest first; null or empty filters match everything. */
+        Page list(String source, String tip, String cif, String text, int offset, int limit) throws Exception;
+
+        /** The distinct values of "tip" or "cif". */
+        List<String> distinct(String column) throws Exception;
+    }
+
+    private static volatile Store store;
+
+    private Archive() {
+    }
+
+    static File dir() {
+        String env = System.getenv("ANAF_ARCHIVE");
+        return env != null && !env.isBlank() ? new File(env.trim()) : new File(general.UserData.dir(), "arhiva");
+    }
+
+    static Store store() throws Exception {
+        Store s = store;
+        if (s == null) {
+            synchronized (Archive.class) {
+                if ((s = store) == null) {
+                    Files.createDirectories(dir().toPath());
+                    String url = System.getenv("ANAF_DB_URL");
+                    if (url == null || url.isBlank()) url = "jdbc:duckdb:" + new File(dir(), "arhiva.duckdb").getAbsolutePath();
+                    store = s = new JdbcStore(url, System.getenv("ANAF_DB_USER"), System.getenv("ANAF_DB_PASSWORD"));
+                }
+            }
+        }
+        return s;
+    }
+
+    /** Writes the file under the archive folder and returns its path relative to it. */
+    static String save(String source, String cif, String createdAt, String id, byte[] bytes) throws IOException {
+        String ext = bytes.length > 4 && bytes[0] == '%' && bytes[1] == 'P' ? "pdf" : bytes.length > 2 && bytes[0] == 'P' && bytes[1] == 'K' ? "zip" : "bin";
+        String ym = createdAt != null && createdAt.length() >= 7 ? createdAt.substring(0, 4) + "/" + createdAt.substring(5, 7) : "fara-data";
+        String rel = source + "/" + (cif == null || cif.isBlank() ? "fara-cif" : cif.replaceAll("[^0-9A-Za-z]", "")) + "/" + ym + "/" + id.replaceAll("[^0-9A-Za-z_-]", "") + "." + ext;
+        File f = new File(dir(), rel);
+        Files.createDirectories(f.getParentFile().toPath());
+        File tmp = new File(f.getPath() + ".part");
+        Files.write(tmp.toPath(), bytes);
+        Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        return rel;
+    }
+
+    /** The archived file, only if it is really inside the archive folder. */
+    static File file(Message m) throws IOException {
+        File f = new File(dir(), m.file()).getCanonicalFile();
+        return f.getPath().startsWith(dir().getCanonicalPath() + File.separator) && f.isFile() ? f : null;
+    }
+
+    private static final Pattern DMY = Pattern.compile("(\\d{2})\\.(\\d{2})\\.(\\d{4})(?:\\s+(\\d{2}):(\\d{2}))?.*");
+    private static final Pattern COMPACT = Pattern.compile("(\\d{4})(\\d{2})(\\d{2})(\\d{2})?(\\d{2})?.*");
+
+    /** ANAF's dates (dd.MM.yyyy HH:mm:ss in SPV, yyyyMMddHHmm in e-Factura) as yyyy-MM-dd HH:mm. */
+    static String normalDate(String s) {
+        if (s == null) return null;
+        Matcher m = DMY.matcher(s.trim());
+        if (m.matches()) return m.group(3) + "-" + m.group(2) + "-" + m.group(1) + " " + (m.group(4) == null ? "00" : m.group(4)) + ":" + (m.group(5) == null ? "00" : m.group(5));
+        m = COMPACT.matcher(s.trim());
+        if (m.matches()) return m.group(1) + "-" + m.group(2) + "-" + m.group(3) + " " + (m.group(4) == null ? "00" : m.group(4)) + ":" + (m.group(5) == null ? "00" : m.group(5));
+        return s.trim();
+    }
+
+    /** JDBC with SQL every common database understands. */
+    static final class JdbcStore implements Store {
+        private final String url, user, password;
+
+        JdbcStore(String url, String user, String password) throws Exception {
+            this.url = url;
+            this.user = user;
+            this.password = password;
+            if (url.startsWith("jdbc:duckdb:")) Class.forName("org.duckdb.DuckDBDriver");
+            try (Connection c = open(); Statement st = c.createStatement()) {
+                st.execute("CREATE TABLE IF NOT EXISTS messages (source VARCHAR(20) NOT NULL, id VARCHAR(40) NOT NULL, cif VARCHAR(20), "
+                        + "tip VARCHAR(200), detalii VARCHAR(4000), data_creare VARCHAR(40), created_at VARCHAR(20), id_solicitare VARCHAR(60), "
+                        + "file VARCHAR(500), content_type VARCHAR(100), sha256 VARCHAR(64), size BIGINT, downloaded_at VARCHAR(40), "
+                        + "PRIMARY KEY (source, id))");
+            }
+        }
+
+        private Connection open() throws SQLException {
+            return user == null || user.isBlank() ? DriverManager.getConnection(url) : DriverManager.getConnection(url, user, password);
+        }
+
+        @Override
+        public synchronized boolean has(String source, String id) throws SQLException {
+            try (Connection c = open(); PreparedStatement p = c.prepareStatement("SELECT 1 FROM messages WHERE source = ? AND id = ?")) {
+                p.setString(1, source);
+                p.setString(2, id);
+                try (ResultSet r = p.executeQuery()) {
+                    return r.next();
+                }
+            }
+        }
+
+        @Override
+        public synchronized void add(Message m) throws SQLException {
+            try (Connection c = open(); PreparedStatement p = c.prepareStatement("INSERT INTO messages (source, id, cif, tip, detalii, data_creare, "
+                    + "created_at, id_solicitare, file, content_type, sha256, size, downloaded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
+                String[] v = {m.source(), m.id(), m.cif(), m.tip(), cut(m.detalii(), 4000), m.dataCreare(), m.createdAt(), m.idSolicitare(), m.file(), m.contentType(), m.sha256()};
+                for (int i = 0; i < v.length; i++) p.setString(i + 1, v[i]);
+                p.setLong(12, m.size());
+                p.setString(13, m.downloadedAt() != null ? m.downloadedAt() : Instant.now().toString());
+                p.executeUpdate();
+            }
+        }
+
+        @Override
+        public synchronized Message get(String source, String id) throws SQLException {
+            try (Connection c = open(); PreparedStatement p = c.prepareStatement(SELECT + " WHERE source = ? AND id = ?")) {
+                p.setString(1, source);
+                p.setString(2, id);
+                try (ResultSet r = p.executeQuery()) {
+                    return r.next() ? read(r) : null;
+                }
+            }
+        }
+
+        @Override
+        public synchronized Page list(String source, String tip, String cif, String text, int offset, int limit) throws SQLException {
+            StringBuilder where = new StringBuilder(" WHERE 1 = 1");
+            List<String> args = new ArrayList<>();
+            if (source != null && !source.isBlank()) { where.append(" AND source = ?"); args.add(source); }
+            if (tip != null && !tip.isBlank()) { where.append(" AND tip = ?"); args.add(tip); }
+            if (cif != null && !cif.isBlank()) { where.append(" AND cif = ?"); args.add(cif); }
+            if (text != null && !text.isBlank()) {
+                where.append(" AND (LOWER(detalii) LIKE ? OR id_solicitare LIKE ? OR id LIKE ?)");
+                String like = "%" + text.trim().toLowerCase(Locale.ROOT) + "%";
+                args.add(like);
+                args.add(like);
+                args.add(like);
+            }
+            try (Connection c = open()) {
+                long total;
+                try (PreparedStatement p = c.prepareStatement("SELECT COUNT(*) FROM messages" + where)) {
+                    for (int i = 0; i < args.size(); i++) p.setString(i + 1, args.get(i));
+                    try (ResultSet r = p.executeQuery()) {
+                        r.next();
+                        total = r.getLong(1);
+                    }
+                }
+                List<Message> items = new ArrayList<>();
+                try (PreparedStatement p = c.prepareStatement(SELECT + where + " ORDER BY created_at DESC, id DESC LIMIT " + Math.max(1, Math.min(limit, 200)) + " OFFSET " + Math.max(0, offset))) {
+                    for (int i = 0; i < args.size(); i++) p.setString(i + 1, args.get(i));
+                    try (ResultSet r = p.executeQuery()) {
+                        while (r.next()) items.add(read(r));
+                    }
+                }
+                return new Page(total, items);
+            }
+        }
+
+        @Override
+        public synchronized List<String> distinct(String column) throws SQLException {
+            String col = column.equals("cif") ? "cif" : "tip";
+            List<String> out = new ArrayList<>();
+            try (Connection c = open(); Statement st = c.createStatement();
+                 ResultSet r = st.executeQuery("SELECT DISTINCT " + col + " FROM messages WHERE " + col + " IS NOT NULL ORDER BY " + col)) {
+                while (r.next()) out.add(r.getString(1));
+            }
+            return out;
+        }
+
+        private static final String SELECT = "SELECT source, id, cif, tip, detalii, data_creare, created_at, id_solicitare, file, content_type, sha256, size, downloaded_at FROM messages";
+
+        private static Message read(ResultSet r) throws SQLException {
+            return new Message(r.getString(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getString(6), r.getString(7),
+                    r.getString(8), r.getString(9), r.getString(10), r.getString(11), r.getLong(12), r.getString(13));
+        }
+
+        private static String cut(String s, int n) {
+            return s != null && s.length() > n ? s.substring(0, n) : s;
+        }
+    }
+}

@@ -155,6 +155,8 @@ final class SpvService {
         String why = s.pendingReason();
         if (why != null) o.put("requestedBy", why.isBlank() ? "un program de pe acest calculator" : why);
         o.put("pinFile", FolderWatcher.envPin() != null);
+        o.put("sync", SpvSync.status());
+        o.put("webhooks", SpvSync.webhooks().size());
         return FormsWebService.json(200, o);
     }
 
@@ -194,6 +196,64 @@ final class SpvService {
             res.headers.add(new String[]{"Content-Disposition", "inline"});
         }
         return res;
+    }
+
+    /** Starts a synchronization: the session opens (PIN file, or the app's PIN dialog), what is missing is archived. */
+    static Response pageSync(Request r) {
+        Response refused = pageGuard(r, true);
+        if (refused != null) return refused;
+        SpvSession.get().pageSeen();
+        boolean started = SpvSync.start("page", true);
+        JsonObject o = SpvSync.status();
+        o.put("started", started);
+        return FormsWebService.json(started ? 202 : 200, o);
+    }
+
+    /** The archive, newest first: ?source=spv|efactura&tip=&cif=&q=&page=0&size=20. */
+    static Response pageArchive(Request r) {
+        Response refused = pageGuard(r, false);
+        if (refused != null) return refused;
+        try {
+            int size = Math.max(1, Math.min(100, number(r.q("size"), 20))), page = Math.max(0, number(r.q("page"), 0));
+            Archive.Store store = Archive.store();
+            Archive.Page result = store.list(r.q("source"), r.q("tip"), r.q("cif"), r.q("q"), page * size, size);
+            JsonObject o = new JsonObject();
+            o.put("total", result.total());
+            o.put("page", page);
+            o.put("size", size);
+            JsonArray items = new JsonArray();
+            for (Archive.Message m : result.items()) items.add(m.json());
+            o.put("items", items);
+            o.put("tips", new JsonArray(store.distinct("tip")));
+            o.put("cifs", new JsonArray(store.distinct("cif")));
+            o.put("folder", Archive.dir().getAbsolutePath());
+            return FormsWebService.json(200, o);
+        } catch (Throwable e) {
+            return error(500, "archive", "Arhiva nu poate fi citita: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
+        }
+    }
+
+    /** An archived document, shown in the browser (?download=1 saves it). */
+    static Response pageArchived(Request r) {
+        Response refused = pageGuard(r, false);
+        if (refused != null) return refused;
+        try {
+            Archive.Message m = Archive.store().get(r.p("source"), r.p("id"));
+            File f = m == null ? null : Archive.file(m);
+            if (f == null) return error(404, "missing", "Documentul nu este in arhiva");
+            String name = m.source() + "-" + m.id() + f.getName().substring(f.getName().lastIndexOf('.'));
+            return Response.ok(f, m.contentType()).header("Content-Disposition", ("1".equals(r.q("download")) ? "attachment" : "inline") + "; filename=\"" + name + "\"").build();
+        } catch (Throwable e) {
+            return error(500, "archive", "Arhiva nu poate fi citita: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private static int number(String s, int fallback) {
+        try {
+            return s == null || s.isBlank() ? fallback : Integer.parseInt(s.trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     /**
