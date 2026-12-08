@@ -47,6 +47,8 @@ final class Registers {
     }
 
     static Response lookup(Request r) throws IOException {
+        Response refused = SpvService.localOnly(r);
+        if (refused != null) return refused;
         Register reg = POSTS.get(r.p("register"));
         if (reg == null) return SpvService.error(404, "register", "Registre: vat, efactura, farmers, religious, statements");
         Object parsed;
@@ -105,6 +107,8 @@ final class Registers {
     }
 
     static Response statements(Request r) {
+        Response refused = SpvService.localOnly(r);
+        if (refused != null) return refused;
         String year = r.q("year"), cui = r.q("cui");
         if (year == null || !year.matches("\\d{4}") || cui == null || !cui.replaceFirst("(?i)^RO", "").matches("\\d{2,13}")) {
             return SpvService.error(400, "query", "?year=aaaa&cui=cod fiscal");

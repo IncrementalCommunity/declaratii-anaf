@@ -42,6 +42,7 @@ final class SpvService {
         o.put("spv", 1);
         o.put("filing", 1);
         o.put("archive", 1);
+        o.put("registers", 1);
         o.put("app", "easyforme.ro");
         return FormsWebService.json(200, o);
     }
@@ -487,6 +488,17 @@ final class SpvService {
                     .header("WWW-Authenticate", "Bearer realm=\"spv\"").build();
         }
         return null;
+    }
+
+    /**
+     * Calls that spend ANAF's request budget but need no key (the public registers): only from this machine, or in a
+     * container from its own network, and never from a web page.
+     */
+    static Response localOnly(Request r) {
+        if (r.header("Origin") != null) return error(403, "browser", "Registrele nu se folosesc dintr-o pagina web");
+        String remote = r.remoteAddress();
+        if (AccessFilter.isLoopback(remote) || SpvSession.headless() && privateAddress(remote)) return null;
+        return error(403, "not_local", "Registrele raspund doar programelor de pe acest calculator");
     }
 
     private static boolean privateAddress(String address) {
