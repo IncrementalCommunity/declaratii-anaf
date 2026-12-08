@@ -141,10 +141,16 @@ final class Invoices {
         Element root = dom(inv.xml().getBytes(StandardCharsets.UTF_8)).getDocumentElement();
         boolean credit = "CreditNote".equals(inv.kind());
         StringBuilder b = new StringBuilder("<!DOCTYPE html><html lang=\"ro\"><head><meta charset=\"utf-8\"><title>Factura " + esc(inv.number()) + "</title><style>"
-                + ":root{color-scheme:light dark}body{font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;max-width:900px;margin:1.5rem auto;padding:0 1rem}"
-                + "h1{font-size:1.3rem;margin:0}table{width:100%;border-collapse:collapse;margin-top:1rem}th,td{padding:.35rem .5rem;border-bottom:1px solid #8884;text-align:left;vertical-align:top}"
-                + "th{font-size:.8rem;color:#888;font-weight:500}td.n,th.n{text-align:right;white-space:nowrap}.cols{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-top:1rem}"
-                + ".muted{color:#888;font-size:.85rem}.tot td{border:0}.tot tr:last-child td{font-weight:600;border-top:2px solid #8888}@media print{.noprint{display:none}}</style></head><body>");
+                // a document: always dark text on white, whatever the system's theme (it is shown in a white frame and printed)
+                + ":root{color-scheme:light}html{background:#fff}body{font:14px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1a1a1a;background:#fff;"
+                + "max-width:820px;margin:0 auto;padding:1.5rem 1.5rem 2rem}h1{font-size:1.35rem;margin:0 0 .2rem;color:#111}a{color:#1565c0}"
+                + "table{width:100%;border-collapse:collapse;margin-top:1.25rem}th,td{padding:.45rem .5rem;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}"
+                + "th{font-size:.78rem;color:#666;font-weight:600;border-bottom:2px solid #bbb;white-space:nowrap}td.n,th.n{text-align:right;white-space:nowrap}"
+                + ".cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1rem;margin-top:1.1rem}"
+                + ".cols>div{border:1px solid #ddd;border-radius:8px;padding:.7rem .9rem;overflow-wrap:anywhere}"
+                + ".muted{color:#666;font-size:.85rem}.lines{overflow-x:auto}.tot{width:auto;min-width:260px;margin:1rem 0 0 auto}.tot td{border:0;padding:.2rem .5rem}"
+                + ".tot tr:last-child td{font-weight:700;border-top:2px solid #333;padding-top:.45rem}"
+                + "@media print{.noprint{display:none}body{padding:0}}</style></head><body>");
         b.append("<h1>").append(credit ? "Notă de creditare " : "Factura ").append(esc(inv.number())).append("</h1>");
         b.append("<div class=\"muted\">Data emiterii ").append(esc(inv.issueDate()));
         if (!inv.dueDate().isEmpty()) b.append(" · scadentă la ").append(esc(inv.dueDate()));
@@ -152,7 +158,7 @@ final class Invoices {
         b.append("<div class=\"cols\">");
         party(b, "Furnizor", child(child(root, "AccountingSupplierParty"), "Party"));
         party(b, "Cumpărător", child(child(root, "AccountingCustomerParty"), "Party"));
-        b.append("</div><table><thead><tr><th>#</th><th>Denumire</th><th class=\"n\">Cantitate</th><th class=\"n\">Preț</th><th class=\"n\">TVA %</th><th class=\"n\">Valoare</th></tr></thead><tbody>");
+        b.append("</div><div class=\"lines\"><table><thead><tr><th>#</th><th>Denumire</th><th class=\"n\">Cantitate</th><th class=\"n\">Preț</th><th class=\"n\">TVA %</th><th class=\"n\">Valoare</th></tr></thead><tbody>");
         for (Element line : children(root, credit ? "CreditNoteLine" : "InvoiceLine")) {
             Element qty = child(line, credit ? "CreditedQuantity" : "InvoicedQuantity"), item = child(line, "Item");
             String name = text(child(item, "Name")), description = text(child(item, "Description"));
@@ -164,7 +170,7 @@ final class Invoices {
                     .append("</td><td class=\"n\">").append(esc(text(child(line, "LineExtensionAmount")))).append("</td></tr>");
         }
         Element totals = child(root, "LegalMonetaryTotal");
-        b.append("</tbody></table><table class=\"tot\" style=\"width:auto;margin-left:auto\">");
+        b.append("</tbody></table></div><table class=\"tot\">");
         row(b, "Total fără TVA", text(child(totals, "TaxExclusiveAmount")), inv.currency());
         row(b, "TVA", inv.tax(), inv.currency());
         row(b, "Total cu TVA", text(child(totals, "TaxInclusiveAmount")), inv.currency());
