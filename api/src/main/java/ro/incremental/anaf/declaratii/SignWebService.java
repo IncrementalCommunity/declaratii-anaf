@@ -108,12 +108,19 @@ public class SignWebService {
         if (file == null) return FormsWebService.error(400, "Lipseste fisierul PDF");
         Response bad = checkCard(pin, token);
         if (bad != null) return bad;
-        // the PDF and its signed copy only ever exist in memory
-        String root = ro.incremental.anaf.memio.MemIO.newRoot();
+        // the PDF and its signed copy only ever exist in memory (in a private folder on disk without memio)
+        String root;
+        try {
+            root = FormRegistry.IN_MEMORY ? ro.incremental.anaf.memio.MemIO.newRoot()
+                    : java.nio.file.Files.createTempDirectory("anaf-sign").toString() + File.separator;
+        } catch (IOException e) {
+            return FormsWebService.error(500, "Nu pot crea folderul de lucru: " + e.getMessage());
+        }
         try {
             byte[] bytes = file.readAllBytes();
             if (bytes.length == 0) return FormsWebService.error(400, "Fisierul PDF este gol");
-            ro.incremental.anaf.memio.MemIO.put(root + "declaratie.pdf", bytes);
+            if (FormRegistry.IN_MEMORY) ro.incremental.anaf.memio.MemIO.put(root + "declaratie.pdf", bytes);
+            else Files.write(java.nio.file.Path.of(root + "declaratie.pdf"), bytes);
             Response failed = sign(root + "declaratie.pdf", root + "declaratie-semnat.pdf", pin, token, certificate, new JsonObject());
             if (failed != null) return failed;
             return Response.ok(read(root + "declaratie-semnat.pdf"), "application/pdf")
@@ -121,7 +128,12 @@ public class SignWebService {
         } catch (IOException e) {
             return FormsWebService.error(400, "Fisierul nu poate fi citit: " + e.getMessage());
         } finally {
-            ro.incremental.anaf.memio.MemIO.release(root);
+            if (FormRegistry.IN_MEMORY) ro.incremental.anaf.memio.MemIO.release(root);
+            else {
+                File[] left = new File(root).listFiles();
+                if (left != null) for (File f : left) f.delete();
+                new File(root).delete();
+            }
         }
     }
 

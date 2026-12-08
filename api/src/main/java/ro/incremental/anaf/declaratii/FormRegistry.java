@@ -348,7 +348,10 @@ public final class FormRegistry {
         return new FormClassLoader(urls.toArray(new URL[0]), jars, FormRegistry.class.getClassLoader());
     }
 
-    /** ANAF_IN_MEMORY=false turns the in-memory files off; they also need the patched shared jars on the class path. */
+    /**
+     * ANAF_IN_MEMORY=false turns the in-memory files off; they also need the patched shared jars on the class path,
+     * which a build with -PanafMemio=false leaves out.
+     */
     static final boolean IN_MEMORY = !"false".equalsIgnoreCase(System.getenv("ANAF_IN_MEMORY")) && sharedJarsPatched();
 
     private static boolean sharedJarsPatched() {

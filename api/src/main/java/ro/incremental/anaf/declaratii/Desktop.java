@@ -50,7 +50,7 @@ public final class Desktop {
             JobQueueServer.serve(port);
         } catch (BindException e) {
             serving = false;   // another copy is already running: its service answers
-            System.err.println("DUKIntegrator: portul " + port + " este deja folosit; folosesc serviciul care ruleaza deja");
+            System.err.println("ANAF Interactive: portul " + port + " este deja folosit; folosesc serviciul care ruleaza deja");
         }
         general.Main.main(new String[0]);
         if (tray) addTray(port, serving);
@@ -70,7 +70,19 @@ public final class Desktop {
             }
         }));
         menu.add(item("Conectare asistent AI (MCP)…", () -> showMcp(base)));
-        TrayIcon icon = new TrayIcon(icon(), "DUKIntegrator" + (serving ? " — serviciu pe " + base : ""), menu);
+        if (LoginItem.supported()) {
+            java.awt.CheckboxMenuItem atLogin = new java.awt.CheckboxMenuItem("Pornește la autentificare", LoginItem.enabled());
+            atLogin.addItemListener(e -> {
+                try {
+                    LoginItem.set(atLogin.getState());
+                } catch (Exception ex) {
+                    atLogin.setState(LoginItem.enabled());
+                    JOptionPane.showMessageDialog(null, ex.getMessage());
+                }
+            });
+            menu.add(atLogin);
+        }
+        TrayIcon icon = new TrayIcon(icon(), "ANAF Interactive" + (serving ? " — serviciu pe " + base : ""), menu);
         if (serving) {   // a second copy of the app leaves the watched folder to the first one
             menu.addSeparator();
             menu.add(watchedFolderMenu(icon));
@@ -87,7 +99,7 @@ public final class Desktop {
      * there (and in its subfolders) become PDFs, or .err.txt files, without opening anything.
      */
     private static java.awt.Menu watchedFolderMenu(TrayIcon icon) {
-        FolderWatcher watcher = new FolderWatcher(msg -> icon.displayMessage("DUKIntegrator: folder monitorizat", msg, TrayIcon.MessageType.INFO));
+        FolderWatcher watcher = new FolderWatcher(msg -> icon.displayMessage("ANAF Interactive: folder monitorizat", msg, TrayIcon.MessageType.INFO));
         java.awt.Menu m = new java.awt.Menu("Folder monitorizat");
         MenuItem status = new MenuItem();
         status.setEnabled(false);
@@ -205,7 +217,7 @@ public final class Desktop {
         String config = """
                 {
                   "mcpServers": {
-                    "dukintegrator": {
+                    "anaf-interactive": {
                       "command": "%s",
                       "args": ["mcp"]
                     }
