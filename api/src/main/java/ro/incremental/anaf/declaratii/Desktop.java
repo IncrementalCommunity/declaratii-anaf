@@ -264,7 +264,7 @@ public final class Desktop {
                     + "<p>easyforme.ro este cadoul meu pentru micii întreprinzători și contabilii lor.<br><b>" + WebForms.aboutValue("name") + "</b>"
                     + (WebForms.aboutValue("email").isEmpty() ? "" : " · " + WebForms.aboutValue("email"))
                     + ", arhitect de soluții cloud, AI și date. Ajut companii să-și construiască strategia de AI și de date și să-și integreze sistemele.</p>"
-                    + "<p>Vreți suport, funcții noi sau aveți o idee de integrare cu programele firmei? Programați o discuție cu mine.</p>"
+                    + "<p><b>Aplicația e gratuită.</b> Pentru consultanță, suport dedicat sau extinderea ei (funcții noi, integrare cu programele firmei) mă puteți angaja: programați o discuție cu mine.</p>"
                     + "<p>Ceva nu merge sau lipsește? Spuneți-mi pe GitHub, la Issues: orice problemă raportată face aplicația mai bună pentru toți.</p>"
                     + "<p style='color:gray'>Proiect neoficial, gratuit, cu sursele la vedere, oferit „așa cum este”, fără garanții" + (version().isEmpty() ? "" : ", versiunea " + version())
                     + ". Datele rămân pe acest calculator.</p></div></html>");

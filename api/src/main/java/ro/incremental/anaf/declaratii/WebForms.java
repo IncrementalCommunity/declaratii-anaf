@@ -64,7 +64,7 @@ final class WebForms {
                 (declarații, SPV, facturi electronice), gratuit și cu sursele la vedere.</p>
                 <div class="card"><b>%s</b>%s
                 <p>Arhitect de soluții cloud, AI și date. Ajut companii să-și construiască strategia de AI și de date și să-și integreze sistemele.</p>
-                <p>Vreți suport, funcții noi sau aveți o idee de integrare cu programele firmei?%s</p></div>
+                <p><b>Aplicația e gratuită.</b> Pentru consultanță, suport dedicat sau extinderea ei (funcții noi, integrare cu programele firmei) mă puteți angaja.%s</p></div>
                 <p>Ceva nu merge sau lipsește? <a href="https://github.com/IncrementalCommunity/easyforme.ro/issues">Raportați o problemă pe GitHub</a>:
                 orice problemă raportată face aplicația mai bună pentru toți.</p>
                 <p class="muted">Proiect neoficial, fără legătură cu ANAF, oferit „așa cum este”, fără garanții
