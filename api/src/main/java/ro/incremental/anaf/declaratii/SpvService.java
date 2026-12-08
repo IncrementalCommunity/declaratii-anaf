@@ -317,6 +317,31 @@ final class SpvService {
         }
     }
 
+    /** ?cif=a,b (or all): a ZIP with those companies' folders and a database holding only their records. */
+    static Response pageExport(Request r) {
+        Response refused = pageGuard(r, false);
+        return refused != null ? refused : export(r);
+    }
+
+    static Response apiExport(Request r) {
+        Response refused = guard(r);
+        return refused != null ? refused : export(r);
+    }
+
+    private static Response export(Request r) {
+        try {
+            java.util.Set<String> cifs = new java.util.TreeSet<>();
+            String asked = r.q("cif");
+            if (asked == null || asked.isBlank() || asked.equals("all")) cifs.addAll(Archive.store().distinct("cif"));
+            else for (String c : asked.split("[,;\\s]+")) if (!c.isBlank()) cifs.add(c.trim());
+            if (cifs.isEmpty()) return error(400, "cif", "Alegeti cel putin o firma");
+            File zip = Archive.export(cifs);
+            return Response.ok(zip, "application/zip").header("Content-Disposition", "attachment; filename=\"" + zip.getName() + "\"").build();
+        } catch (Throwable e) {
+            return error(500, "export", "Exportul nu a reusit: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
+        }
+    }
+
     // ------------------------------------------------------------------ /archive/v1, for other programs (the SPV key)
 
     static Response apiArchive(Request r) {

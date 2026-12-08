@@ -67,6 +67,7 @@
     <span style="flex:1"></span>
     <button class="primary" id="sync">Sincronizează</button>
     <button id="receipts">Sincronizează recipise</button>
+    <button id="export">Exportă arhiva</button>
     <button id="close" hidden>Închide sesiunea</button>
   </div>
   <div class="muted" id="hint" style="margin-top:.5rem"></div>
@@ -94,6 +95,21 @@
   <iframe id="viewer" title="Documentul"></iframe>
 </div>
 </div>
+
+<dialog id="exportDialog" style="max-width:520px;width:92vw;border:1px solid var(--line);border-radius:10px;padding:1rem 1.2rem">
+  <h2 style="font-size:1.05rem;margin:0 0 .4rem">Exportă arhiva</h2>
+  <p class="muted" style="margin:0 0 .6rem">Un fișier ZIP cu folderele firmelor alese și o bază de date <code>arhiva.duckdb</code> doar cu datele lor.
+    Despachetat ca folder de arhivă al altui easyforme, este arhiva acelor firme.</p>
+  <details id="exportPick" open>
+    <summary id="exportSummary" style="cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:.45rem .6rem">Toate firmele</summary>
+    <div id="exportList" style="max-height:38vh;overflow:auto;padding:.4rem .2rem"></div>
+  </details>
+  <p id="exportResult" class="muted" style="min-height:1.2rem"></p>
+  <div class="row" style="justify-content:flex-end">
+    <button id="exportCancel">Închide</button>
+    <button class="primary" id="exportGo">Exportă</button>
+  </div>
+</dialog>
 
 <dialog id="receiptsDialog" style="max-width:820px;width:92vw;border:1px solid var(--line);border-radius:10px;padding:1rem 1.2rem">
   <h2 style="font-size:1.05rem;margin:0 0 .6rem">Sincronizează recipise</h2>
@@ -337,6 +353,47 @@ $('receiptsGo').onclick = async () => {
     }
   } catch (e) { out.className = 'err'; out.textContent = e.message; }
   $('receiptsGo').disabled = !pairs.length;
+};
+// export: choose one, several or all companies; the ZIP is made by the app and saved by the browser
+let exportCifs = [];
+function exportChosen() {
+  const boxes = [...document.querySelectorAll('#exportList input[data-cif]')];
+  const on = boxes.filter(b => b.checked).map(b => b.dataset.cif);
+  $('exportAll').checked = on.length === boxes.length;
+  $('exportSummary').textContent = on.length === boxes.length ? 'Toate firmele (' + boxes.length + ')' : on.length ? on.length + ' din ' + boxes.length + ' firme: ' + on.join(', ') : 'Nicio firmă aleasă';
+  $('exportGo').disabled = !on.length;
+  return on;
+}
+$('export').onclick = async () => {
+  $('exportResult').textContent = '';
+  try {
+    const d = await call('GET', '/spv/page/archive?size=1');
+    exportCifs = d.cifs || [];
+    $('exportList').innerHTML = '<label style="display:flex;gap:.5rem;align-items:center;color:inherit;font-size:.95rem;padding:.2rem 0"><input type="checkbox" id="exportAll" checked> <b>Toate firmele</b></label>'
+      + exportCifs.map(c => '<label style="display:flex;gap:.5rem;align-items:center;color:inherit;font-size:.95rem;padding:.2rem 0"><input type="checkbox" data-cif="' + esc(c) + '" checked> ' + esc(c) + '</label>').join('');
+    $('exportAll').onchange = () => { document.querySelectorAll('#exportList input[data-cif]').forEach(b => b.checked = $('exportAll').checked); exportChosen(); };
+    document.querySelectorAll('#exportList input[data-cif]').forEach(b => b.onchange = exportChosen);
+    exportChosen();
+  } catch (e) { $('exportResult').className = 'err'; $('exportResult').textContent = e.message; }
+  $('exportDialog').showModal();
+};
+$('exportCancel').onclick = () => $('exportDialog').close();
+$('exportGo').onclick = async () => {
+  const on = exportChosen(), out = $('exportResult');
+  $('exportGo').disabled = true;
+  out.className = 'warn'; out.textContent = 'Se pregătește arhiva…';
+  try {
+    const r = await fetch('/spv/page/export?cif=' + encodeURIComponent(on.length === exportCifs.length ? 'all' : on.join(',')));
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || ('HTTP ' + r.status));
+    const blob = await r.blob();
+    const name = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name ? name[1] : 'easyforme-arhiva.zip';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    out.className = 'ok'; out.textContent = 'Exportat: ' + a.download + ' (' + (blob.size / 1048576).toFixed(1) + ' MB), în folderul de descărcări.';
+  } catch (e) { out.className = 'err'; out.textContent = e.message; }
+  $('exportGo').disabled = false;
 };
 let typing = null;
 $('source').onchange = $('tip').onchange = $('cif').onchange = () => { page = 0; load(); };

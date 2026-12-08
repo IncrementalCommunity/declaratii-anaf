@@ -174,6 +174,61 @@ final class Archive {
         return moved;
     }
 
+    /**
+     * An export for handing over or backing up: a ZIP with the folders of the chosen tax codes and an arhiva.duckdb
+     * holding only their records (messages, invoices with XML and signature). Unpacked as the archive folder of
+     * another easyforme, it is that company's archive. Returns the ZIP, a temporary file.
+     */
+    static synchronized File export(java.util.Collection<String> cifs) throws Exception {
+        Store store = store();
+        File work = Files.createTempDirectory("easyforme-export").toFile();
+        // exports left by earlier runs go
+        File[] old = work.getParentFile().listFiles((d, n) -> n.startsWith("easyforme-export") && !n.equals(work.getName()));
+        if (old != null) for (File o : old) {
+            File[] in = o.listFiles();
+            if (in != null) for (File f : in) f.delete();
+            o.delete();
+        }
+        File db = new File(work, "arhiva.duckdb");
+        Store copy = new JdbcStore("jdbc:duckdb:" + db.getAbsolutePath(), null, null);
+        File zip = new File(work, "easyforme-arhiva-" + java.time.LocalDate.now() + ".zip");
+        try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(zip)))) {
+            for (String cif : new java.util.TreeSet<>(cifs)) {
+                if (!cif.matches("[0-9A-Za-z-]{1,20}")) continue;
+                for (int offset = 0; ; offset += 200) {
+                    Page page = store.list(null, null, cif, null, offset, 200);
+                    for (Message m : page.items()) {
+                        copy.add(m);
+                        if (m.source().equals("efactura")) {
+                            Invoices.Invoice inv = store.invoice(m.id());
+                            if (inv != null) copy.addInvoice(inv);
+                        }
+                    }
+                    if (page.items().size() < 200) break;
+                }
+                File folder = new File(dir(), cif);
+                if (!folder.isDirectory()) continue;
+                java.nio.file.Path base = dir().toPath();
+                try (java.util.stream.Stream<java.nio.file.Path> walk = Files.walk(folder.toPath())) {
+                    for (java.nio.file.Path f : (Iterable<java.nio.file.Path>) walk.filter(Files::isRegularFile)::iterator) {
+                        String name = base.relativize(f).toString().replace(File.separatorChar, '/');
+                        if (name.endsWith(".DS_Store") || name.endsWith(".part")) continue;
+                        out.putNextEntry(new java.util.zip.ZipEntry(name));
+                        Files.copy(f, out);
+                        out.closeEntry();
+                    }
+                }
+            }
+            out.putNextEntry(new java.util.zip.ZipEntry("arhiva.duckdb"));
+            Files.copy(db.toPath(), out);
+            out.closeEntry();
+        }
+        db.delete();
+        zip.deleteOnExit();
+        work.deleteOnExit();
+        return zip;
+    }
+
     /** The archived file, only if it is really inside the archive folder. */
     static File file(Message m) throws IOException {
         if (m.file() == null || m.file().isBlank()) return null;
