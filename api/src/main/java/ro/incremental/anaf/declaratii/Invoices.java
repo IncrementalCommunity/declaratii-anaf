@@ -22,7 +22,11 @@ final class Invoices {
 
     /** An archived e-invoice: the message it came with, its main facts and the whole XML. */
     record Invoice(String id, String kind, String number, String issueDate, String dueDate, String supplierName, String supplierCif,
-                   String customerName, String customerCif, String currency, String total, String tax, String xml) {
+                   String customerName, String customerCif, String currency, String total, String tax, String xml, String signature) {
+        Invoice signed(String signatureXml) {
+            return new Invoice(id, kind, number, issueDate, dueDate, supplierName, supplierCif, customerName, customerCif, currency, total, tax, xml, signatureXml);
+        }
+
         JsonObject json(boolean withXml) {
             JsonObject o = new JsonObject();
             o.put("id", id);
@@ -41,7 +45,10 @@ final class Invoices {
             o.put("currency", currency);
             o.put("total", total);
             o.put("tax", tax);
-            if (withXml) o.put("xml", xml);
+            if (withXml) {
+                o.put("xml", xml);
+                o.put("signature", signature);
+            }
             return o;
         }
     }
@@ -52,15 +59,30 @@ final class Invoices {
     /** The invoice inside an archived e-Factura ZIP; null when the ZIP holds something else (an error report). */
     static Invoice read(String id, File zip) {
         try (ZipFile z = new ZipFile(zip)) {
+            Invoice inv = null;
+            String signature = null;
             for (ZipEntry e : java.util.Collections.list(z.entries())) {
                 String name = e.getName().toLowerCase(java.util.Locale.ROOT);
-                if (!name.endsWith(".xml") || name.startsWith("semnatura")) continue;
+                if (!name.endsWith(".xml")) continue;
                 byte[] bytes = z.getInputStream(e).readAllBytes();
-                Invoice inv = parse(id, bytes);
-                if (inv != null) return inv;
+                if (name.startsWith("semnatura")) signature = new String(bytes, StandardCharsets.UTF_8);
+                else if (inv == null) inv = parse(id, bytes);
             }
+            return inv == null ? null : inv.signed(signature);
         } catch (Exception ignored) {
             // not a readable ZIP: the file stays in the archive as it came
+        }
+        return null;
+    }
+
+    /** The ministry's signature XML from the ZIP (semnatura_<id>.xml), or null. */
+    static String signature(File zip) {
+        try (ZipFile z = new ZipFile(zip)) {
+            for (ZipEntry e : java.util.Collections.list(z.entries())) {
+                String name = e.getName().toLowerCase(java.util.Locale.ROOT);
+                if (name.startsWith("semnatura") && name.endsWith(".xml")) return new String(z.getInputStream(e).readAllBytes(), StandardCharsets.UTF_8);
+            }
+        } catch (Exception ignored) {
         }
         return null;
     }
@@ -82,7 +104,7 @@ final class Invoices {
         return new Invoice(id, kind, text(child(root, "ID")), text(child(root, "IssueDate")), text(child(root, "DueDate")),
                 partyName(supplier), partyCif(supplier), partyName(customer), partyCif(customer),
                 payable == null ? text(child(root, "DocumentCurrencyCode")) : payable.getAttribute("currencyID"), text(payable),
-                text(child(child(root, "TaxTotal"), "TaxAmount")), new String(xml, StandardCharsets.UTF_8));
+                text(child(child(root, "TaxTotal"), "TaxAmount")), new String(xml, StandardCharsets.UTF_8), null);
     }
 
     static String partyName(Element party) {
@@ -156,6 +178,11 @@ final class Invoices {
                             store.addInvoice(inv);
                             added++;
                         }
+                    }
+                    if (inv != null && inv.signature() == null) {   // archived before the signature was kept
+                        File f = Archive.file(m);
+                        String sig = f == null ? null : signature(f);
+                        if (sig != null) store.setSignature(m.id(), sig);
                     }
                     ensurePdf(m, inv);
                 }
