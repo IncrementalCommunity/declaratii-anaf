@@ -69,7 +69,7 @@ public final class AnafMirror {
     static final Pattern LINK = Pattern.compile("(?is)<a\\b[^>]*?href\\s*=\\s*[\"']([^\"'#]+)[\"'][^>]*>(.*?)</a>");
     /**
      * Files ANAF serves but no manifest or page links any more, found elsewhere: the DUKIntegrator source of
-     * 2014-05-05 (named in a fork of this project, IncrementalCommunity/declaratii-anaf by jemish-virani).
+     * 2014-05-05 (named in a fork of this project, IncrementalCommunity/easyforme.ro by jemish-virani).
      */
     static final List<String> KNOWN_UNLINKED = List.of("static/10/Anaf/Declaratii_R/AplicatiiDec/src_20140505.zip");
     /** Numbered folders past the last one known: how many misses in a row end the search. */
