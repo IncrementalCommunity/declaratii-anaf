@@ -278,6 +278,20 @@ HOST=0.0.0.0 ANAF_TOKEN=$(openssl rand -hex 24) ANAF_TLS_KEYSTORE=server.p12 ANA
 
 Apelurile de pe alt calculator trimit atunci `Authorization: Bearer <token>`; fără `ANAF_TOKEN`, semnarea de pe alt calculator este refuzată. O pagină web de pe alt site nu poate folosi serviciul prin browserul unui vizitator, decât dacă e în `ANAF_ALLOWED_ORIGINS`.
 
+### SPV cu certificatul de pe card
+
+Pentru un program de pe același calculator (de exemplu un program de contabilitate), serviciul citește mesajele din Spațiul Privat Virtual cu certificatul de pe card, ca certificat de client TLS către serviciile web ANAF. Nu păstrează nimic: listează și transmite.
+
+| Apel | Ce face |
+| --- | --- |
+| `GET /version`, `GET /status` | versiunile API (`spv: 1`) și dacă e deschisă o sesiune; fără cheie |
+| `GET /spv/v1/session` | starea sesiunii: `open`, certificatul (subiect, amprentă) sau motivul închiderii |
+| `POST /spv/v1/session/request` | `{"reason": "...", "certificate": "..."}`: cere o sesiune; în aplicație persoana acceptă în fereastra ei (202; 409 dacă o cerere așteaptă deja) |
+| `GET /spv/v1/messages?days=1..60` | lista ANAF, fără CNP și seria certificatului; 423 fără sesiune |
+| `GET /spv/v1/messages/{id}` | mesajul (PDF sau ZIP) cu `X-Content-Sha256`; 423 fără sesiune |
+
+Fiecare apel `/spv` cere `Authorization: Bearer <cheie>`: cheia se creează la prima pornire în `spv-key`, în folderul DUKIntegrator al utilizatorului (citibil doar de el), sau vine din `ANAF_SPV_KEY` / `ANAF_SPV_KEY_FILE`. PIN-ul nu trece prin API: vine din fișierul PIN al folderului monitorizat sau îl scrie persoana în fereastră. În aplicație, SPV răspunde doar apelurilor de pe calculator (nu dintr-o pagină web), iar sesiunea se închide când scoateți cardul, închideți fereastra sesiunii, blocați ecranul, calculatorul doarme sau se schimbă utilizatorul. Într-un container, PIN-ul vine dintr-un Docker secret (`ANAF_PIN_FILE=/run/secrets/...`), sesiunea se deschide la cerere cât timp cardul e accesibil, iar apelurile pot veni și din rețeaua containerelor.
+
 ### Cardul de pe alt calculator, în containere (p11-kit)
 
 Calea obișnuită rămâne cea de mai sus: cardul stă pe calculatorul dumneavoastră, iar serverul îi trimite PDF-ul de semnat. Pentru containerele care au nevoie de card ele însele (unul semnează, altul intră în SPV, pe rând), cardul se poate împărți la nivel PKCS#11, nu ca dispozitiv USB:

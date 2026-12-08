@@ -1,0 +1,240 @@
+package ro.incremental.anaf.declaratii;
+
+import java.io.File;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * SPV (ANAF's private mailbox) through the card's certificate, for a program on this machine such as BusinessPilot.
+ * Contract /spv/v1 (BP-276 section 10.1):
+ *   GET  /version                       {spv:1, filing:1}                                  no key
+ *   GET  /status                        addresses, versions, whether a session is open     no key
+ *   GET  /spv/v1/session                state, subject, thumbprint, openedAt or closedReason
+ *   POST /spv/v1/session/request        {reason, certificate?} -> 202; 409 if one is already waiting
+ *   GET  /spv/v1/messages?days=1..60    ANAF's list as given, without cnp and serial; 423 without a session
+ *   GET  /spv/v1/messages/{id}          the message as ANAF gives it (PDF or ZIP), X-Content-Sha256; 423 without a session
+ * Every /spv call needs "Authorization: Bearer <key>": the key is created on first run in the user's DUKIntegrator
+ * folder (spv-key, readable by the user only), or comes from ANAF_SPV_KEY / ANAF_SPV_KEY_FILE (a Docker secret).
+ * Desktop: only calls from this machine, never from a browser page. Container: calls from the container network too,
+ * never through a published port's public address. Nothing is stored and no message content is logged.
+ */
+final class SpvService {
+
+    static final String BASE = System.getenv().getOrDefault("ANAF_SPV_URL", "https://webserviced.anaf.ro/SPVWS2/rest/");
+    private static final Set<String> DROPPED = Set.of("cnp", "serial", "CNP", "Serial");
+    private static volatile String key;
+
+    // ------------------------------------------------------------------ public calls
+
+    static Response version() {
+        JsonObject o = new JsonObject();
+        o.put("spv", 1);
+        o.put("filing", 1);
+        o.put("app", "ANAF Interactive");
+        return FormsWebService.json(200, o);
+    }
+
+    static Response status(Request r) {
+        JsonObject o = new JsonObject();
+        String host = System.getenv("HOST");
+        o.put("listening", (host == null || host.isBlank() ? "127.0.0.1" : host) + ":" + (System.getenv("PORT") == null ? Desktop.DEFAULT_PORT : System.getenv("PORT")));
+        o.put("spv", 1);
+        o.put("filing", 1);
+        o.put("mode", SpvSession.headless() ? "container" : "desktop");
+        o.put("sessionOpen", SpvSession.get().isOpen());
+        return FormsWebService.json(200, o);
+    }
+
+    // ------------------------------------------------------------------ /spv/v1
+
+    static Response session(Request r) {
+        Response refused = guard(r);
+        return refused != null ? refused : FormsWebService.json(200, SpvSession.get().describe());
+    }
+
+    static Response requestSession(Request r) throws IOException {
+        Response refused = guard(r);
+        if (refused != null) return refused;
+        JsonObject body = new JsonObject();
+        byte[] bytes = r.bodyStream().readAllBytes();
+        if (bytes.length > 0) {
+            Object parsed = JsonParser.parse(new String(bytes, StandardCharsets.UTF_8));
+            if (parsed instanceof JsonObject j) body = j;
+        }
+        String reason = body.optString("reason");
+        if (reason.length() > 200) reason = reason.substring(0, 200);
+        if (!SpvSession.get().request(reason, body.optString("certificate"))) {
+            return error(409, "pending", "O cerere de sesiune asteapta deja raspunsul persoanei");
+        }
+        JsonObject o = SpvSession.get().describe();
+        return FormsWebService.json(202, o);
+    }
+
+    static Response messages(Request r) {
+        Response refused = guard(r);
+        if (refused != null) return refused;
+        int days;
+        try {
+            days = Integer.parseInt(r.q("days") == null ? "60" : r.q("days"));
+        } catch (NumberFormatException e) {
+            return error(400, "days", "days trebuie sa fie un numar intre 1 si 60");
+        }
+        if (days < 1 || days > 60) return error(400, "days", "days trebuie sa fie intre 1 si 60");
+        var client = SpvSession.get().client();
+        if (client == null) return error(423, "no_session", "Nu este deschisa nicio sesiune SPV (POST /spv/v1/session/request)");
+        try {
+            HttpResponse<byte[]> res = client.send(get(BASE + "listaMesaje?zile=" + days), HttpResponse.BodyHandlers.ofByteArray());
+            if (res.statusCode() != 200) return anaf(res);
+            Object parsed = JsonParser.parse(new String(res.body(), StandardCharsets.UTF_8));
+            return FormsWebService.json(200, parsed instanceof JsonObject j ? strip(j) : wrap(parsed));
+        } catch (java.net.http.HttpTimeoutException e) {
+            return error(504, "anaf_timeout", "ANAF nu a raspuns la timp");
+        } catch (Exception e) {
+            return error(502, "anaf", "Apelul catre ANAF nu a reusit: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
+        }
+    }
+
+    static Response message(Request r) {
+        Response refused = guard(r);
+        if (refused != null) return refused;
+        String id = r.p("id");
+        if (id == null || !id.matches("\\d{1,20}")) return error(400, "id", "Identificatorul mesajului este numeric");
+        var client = SpvSession.get().client();
+        if (client == null) return error(423, "no_session", "Nu este deschisa nicio sesiune SPV (POST /spv/v1/session/request)");
+        try {
+            HttpResponse<byte[]> res = client.send(get(BASE + "descarcare?id=" + id), HttpResponse.BodyHandlers.ofByteArray());
+            if (res.statusCode() != 200) return anaf(res);
+            String type = res.headers().firstValue("Content-Type").orElse("application/octet-stream");
+            if (type.toLowerCase(Locale.ROOT).startsWith("application/json") || type.toLowerCase(Locale.ROOT).startsWith("text/")) {
+                // ANAF answers errors (wrong id, not yours) as JSON or text with 200
+                return error(502, "anaf", new String(res.body(), StandardCharsets.UTF_8).trim());
+            }
+            String sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(res.body()));
+            return Response.ok(res.body(), type).header("X-Content-Sha256", sha)
+                    .header("Content-Disposition", "attachment; filename=\"" + id + (type.contains("zip") ? ".zip" : ".pdf") + "\"").build();
+        } catch (java.net.http.HttpTimeoutException e) {
+            return error(504, "anaf_timeout", "ANAF nu a raspuns la timp");
+        } catch (Exception e) {
+            return error(502, "anaf", "Apelul catre ANAF nu a reusit: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static HttpRequest get(String url) {
+        return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(60)).GET().build();
+    }
+
+    private static Response anaf(HttpResponse<byte[]> res) {
+        JsonObject o = new JsonObject();
+        o.put("error", "anaf");
+        o.put("status", res.statusCode());
+        String text = new String(res.body(), StandardCharsets.UTF_8).trim();
+        o.put("message", text.length() > 500 ? text.substring(0, 500) : text);
+        return FormsWebService.json(502, o);
+    }
+
+    /** ANAF's list without the holder's personal code and the certificate's serial, everywhere they appear. */
+    private static JsonObject strip(JsonObject o) {
+        JsonObject out = new JsonObject();
+        for (var e : o.entrySet()) {
+            if (DROPPED.contains(e.getKey())) continue;
+            Object v = e.getValue();
+            if (v instanceof JsonObject j) v = strip(j);
+            else if (v instanceof JsonArray a) {
+                JsonArray b = new JsonArray();
+                for (Object x : a) b.add(x instanceof JsonObject j ? strip(j) : x);
+                v = b;
+            }
+            out.put(e.getKey(), v);
+        }
+        return out;
+    }
+
+    private static JsonObject wrap(Object v) {
+        JsonObject o = new JsonObject();
+        o.put("value", v);
+        return o;
+    }
+
+    static Response error(int status, String code, String message) {
+        JsonObject o = new JsonObject();
+        o.put("error", code);
+        o.put("message", message);
+        return FormsWebService.json(status, o);
+    }
+
+    /** The key and where the call comes from; null when the call may go on. */
+    static Response guard(Request r) {
+        if (r.header("Origin") != null) return error(403, "browser", "SPV nu se foloseste dintr-o pagina web");
+        String remote = r.remoteAddress();
+        boolean local = AccessFilter.isLoopback(remote);
+        if (!local && !(SpvSession.headless() && privateAddress(remote))) {
+            return error(403, "not_local", "SPV raspunde doar programelor de pe acest calculator");
+        }
+        String host = r.header("Host");
+        if (!SpvSession.headless() && (host == null || !host.matches("(127\\.0\\.0\\.1|localhost|\\[::1\\])(:\\d+)?"))) {
+            return error(403, "host", "SPV raspunde doar la adresa 127.0.0.1");
+        }
+        String auth = r.header("Authorization");
+        String expected = key();
+        if (expected == null) return error(503, "no_key", "Cheia SPV nu poate fi creata sau citita");
+        if (auth == null || !auth.regionMatches(true, 0, "Bearer ", 0, 7)
+                || !MessageDigest.isEqual(auth.substring(7).trim().getBytes(StandardCharsets.UTF_8), expected.getBytes(StandardCharsets.UTF_8))) {
+            return Response.status(401).type(MediaType.APPLICATION_JSON)
+                    .entity("{\"error\":\"key\",\"message\":\"Lipseste sau este gresita cheia SPV (Authorization: Bearer ...)\"}")
+                    .header("WWW-Authenticate", "Bearer realm=\"spv\"").build();
+        }
+        return null;
+    }
+
+    private static boolean privateAddress(String address) {
+        try {
+            var a = java.net.InetAddress.getByName(address);
+            return a.isSiteLocalAddress() || a.isLoopbackAddress();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** ANAF_SPV_KEY, ANAF_SPV_KEY_FILE, else spv-key in the user's DUKIntegrator folder, created on first use. */
+    static synchronized String key() {
+        if (key != null) return key;
+        try {
+            String env = System.getenv("ANAF_SPV_KEY");
+            if (env != null && !env.isBlank()) return key = env.trim();
+            String file = System.getenv("ANAF_SPV_KEY_FILE");
+            if (file != null && !file.isBlank()) return key = Files.readString(new File(file).toPath()).trim();
+            File f = keyFile();
+            if (!f.isFile()) {
+                byte[] b = new byte[32];
+                new SecureRandom().nextBytes(b);
+                f.getParentFile().mkdirs();
+                Files.writeString(f.toPath(), HexFormat.of().formatHex(b));
+                try {
+                    Files.setPosixFilePermissions(f.toPath(), PosixFilePermissions.fromString("rw-------"));
+                } catch (UnsupportedOperationException ignored) {
+                    // Windows: the user's profile folder is already private
+                }
+            }
+            return key = Files.readString(f.toPath()).trim();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    static File keyFile() {
+        return new File(general.UserData.dir(), "spv-key");
+    }
+}

@@ -93,6 +93,14 @@ public class JobQueueServer {
         route("GET", "/sign/tokens", r -> sign.tokens());
         route("POST", "/pdf/sign", r -> sign.signPdf(Uploads.pdf(r.file("file")), r.field("pin"), r.field("token"), r.field("certificate")));
         route("POST", "/pdf/check", r -> sign.check(r.q("form"), Uploads.pdf(r.file("file"))));
+
+        // SPV through the card's certificate (SpvService), its own key on every call
+        route("GET", "/version", r -> SpvService.version());
+        route("GET", "/status", SpvService::status);
+        route("GET", "/spv/v1/session", SpvService::session);
+        route("POST", "/spv/v1/session/request", SpvService::requestSession);
+        route("GET", "/spv/v1/messages", SpvService::messages);
+        route("GET", "/spv/v1/messages/{id}", SpvService::message);
     }
 
     /**

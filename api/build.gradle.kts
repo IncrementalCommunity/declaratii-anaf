@@ -77,3 +77,9 @@ tasks.register<Exec>("jlinkRuntime") {
         "--strip-debug", "--no-header-files", "--no-man-pages", "--compress", "zip-9", "--output", output.absolutePath)
 }
 
+
+// SPV's token session reads the card's slots through the JDK's PKCS#11 wrapper (SpvSession)
+tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.addAll(listOf("--add-modules", "jdk.crypto.cryptoki",
+        "--add-exports", "jdk.crypto.cryptoki/sun.security.pkcs11.wrapper=ALL-UNNAMED"))
+}

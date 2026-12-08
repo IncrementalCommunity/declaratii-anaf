@@ -145,7 +145,7 @@ final class FolderWatcher {
     }
 
     /** The PIN from ANAF_PIN, else the file ANAF_PIN_FILE names, else the file "pin" in the user's DUKIntegrator folder. */
-    private static String envPin() {
+    static String envPin() {
         String p = System.getenv("ANAF_PIN");
         String f = System.getenv("ANAF_PIN_FILE");
         if ((f == null || f.isEmpty()) && new File(general.UserData.dir(), "pin").isFile()) f = new File(general.UserData.dir(), "pin").getPath();
