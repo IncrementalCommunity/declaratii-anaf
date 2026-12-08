@@ -176,7 +176,7 @@ async function load() {
       + '<td>' + esc(m.cif || '') + '</td>'
       + '<td>' + esc(m.id_solicitare || '') + '</td>'
       + '<td class="act">' + (!m.size ? '<span class="muted">fără PDF</span>' : (m.invoice ? '<a href="#" data-src="/spv/page/invoice/' + encodeURIComponent(m.id) + '">Vezi</a> · ' : m.contentType === 'application/pdf' ? '<a href="#" data-src="/spv/page/archive/' + esc(m.source + '/' + m.id) + '">Vezi</a> · ' : '')
-      + '<a href="/spv/page/archive/' + encodeURIComponent(m.source) + '/' + encodeURIComponent(m.id) + '?download=1">Descarcă</a>') + '</td>'
+      + '<a href="/spv/page/archive/' + encodeURIComponent(m.source) + '/' + encodeURIComponent(m.id) + '?download=1">' + (m.invoice ? 'ZIP' : 'Descarcă') + '</a>' + (m.invoice ? ' · <a href="/spv/page/invoice/' + encodeURIComponent(m.id) + '?download=1">PDF</a>' : '')) + '</td>'
       + '</tr>').join('') || '<tr><td colspan="6" class="muted">' + (filtered ? 'Niciun document cu filtrele alese.' : 'Nimic în arhivă încă. Apăsați „Sincronizează”.') + '</td></tr>';
     pager();
   } catch (e) {
@@ -215,7 +215,8 @@ $('rows').addEventListener('click', e => {
   row.classList.add('sel');
   $('viewer').src = a.dataset.src;
   $('detailTitle').textContent = row.cells[0].textContent + ' · ' + row.cells[1].textContent;
-  $('detailDownload').href = row.querySelector('a[href*="download=1"]').href;
+  const links = row.querySelectorAll('a[href*="download=1"]');
+  $('detailDownload').href = links[links.length - 1].href;
   document.body.classList.add('split');
 });
 $('detailClose').onclick = () => {

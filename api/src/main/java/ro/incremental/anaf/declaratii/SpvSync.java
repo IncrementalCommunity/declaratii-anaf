@@ -187,6 +187,7 @@ final class SpvSync {
                 if (source.equals("efactura")) {
                     Invoices.Invoice inv = Invoices.read(id, new File(Archive.dir(), file));
                     if (inv != null && store.invoice(id) == null) store.addInvoice(inv);
+                    Invoices.ensurePdf(msg, inv);   // the PDF beside the ZIP, for reading it in the folder too
                 }
                 fresh.add(msg);
                 Thread.sleep(250);   // gently with ANAF

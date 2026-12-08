@@ -8,6 +8,7 @@ import org.w3c.dom.NodeList;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -119,19 +120,186 @@ final class Invoices {
             for (int offset = 0; ; offset += 200) {
                 Archive.Page page = store.list("efactura", null, null, null, offset, 200);
                 for (Archive.Message m : page.items()) {
-                    if (store.invoice(m.id()) != null) continue;
-                    File f = Archive.file(m);
-                    Invoice inv = f == null ? null : read(m.id(), f);
-                    if (inv != null) {
-                        store.addInvoice(inv);
-                        added++;
+                    Invoice inv = store.invoice(m.id());
+                    if (inv == null) {
+                        File f = Archive.file(m);
+                        inv = f == null ? null : read(m.id(), f);
+                        if (inv != null) {
+                            store.addInvoice(inv);
+                            added++;
+                        }
                     }
+                    ensurePdf(m, inv);
                 }
                 if (page.items().size() < 200) break;
             }
         } catch (Exception ignored) {
         }
         return added;
+    }
+
+    // ------------------------------------------------------------------ the invoice as a PDF, kept beside the ZIP
+
+    /** Where the invoice's PDF sits: beside the ZIP ANAF gave, with the same name. */
+    static File pdfFile(Archive.Message m) {
+        if (m == null || m.file() == null || m.file().isBlank()) return null;
+        return new File(Archive.dir(), m.file().replaceFirst("\\.[A-Za-z0-9]+$", "") + ".pdf");
+    }
+
+    /** The PDF beside the ZIP, made now if it is not there yet; null when there is no invoice to make it from. */
+    static File ensurePdf(Archive.Message m, Invoice inv) {
+        File f = pdfFile(m);
+        if (f == null || inv == null) return null;
+        if (f.isFile() && f.length() > 0) return f;
+        try {
+            byte[] bytes = pdf(inv);
+            File tmp = new File(f.getPath() + ".part");
+            java.nio.file.Files.write(tmp.toPath(), bytes);
+            java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return f;
+        } catch (Exception e) {
+            System.err.println("Factura " + m.id() + ": PDF-ul nu a putut fi facut (" + e.getClass().getSimpleName() + ")");
+            return null;
+        }
+    }
+
+    /** The invoice as a one-document PDF, made here from its XML with ANAF's iText (nothing is sent anywhere). */
+    static byte[] pdf(Invoice inv) throws Exception {
+        Element root = dom(inv.xml().getBytes(StandardCharsets.UTF_8)).getDocumentElement();
+        boolean credit = "CreditNote".equals(inv.kind());
+        com.itextpdf.text.pdf.BaseFont base = font(false), bold = font(true);
+        com.itextpdf.text.Font normal = new com.itextpdf.text.Font(base, 9.5f), strong = new com.itextpdf.text.Font(bold, 9.5f),
+                title = new com.itextpdf.text.Font(bold, 16), small = new com.itextpdf.text.Font(base, 8, com.itextpdf.text.Font.NORMAL, new com.itextpdf.text.BaseColor(110, 110, 110)),
+                head = new com.itextpdf.text.Font(bold, 8, com.itextpdf.text.Font.NORMAL, new com.itextpdf.text.BaseColor(90, 90, 90));
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        com.itextpdf.text.Document doc = new com.itextpdf.text.Document(com.itextpdf.text.PageSize.A4, 40, 40, 40, 40);
+        com.itextpdf.text.pdf.PdfWriter.getInstance(doc, out);
+        doc.addTitle((credit ? "Nota de creditare " : "Factura ") + inv.number());
+        doc.open();
+        doc.add(new com.itextpdf.text.Paragraph(t((credit ? "Notă de creditare " : "Factura ") + inv.number()), title));
+        doc.add(new com.itextpdf.text.Paragraph(t("Data emiterii " + inv.issueDate() + (inv.dueDate().isEmpty() ? "" : "   ·   scadentă la " + inv.dueDate())), small));
+
+        com.itextpdf.text.pdf.PdfPTable parties = new com.itextpdf.text.pdf.PdfPTable(2);
+        parties.setWidthPercentage(100);
+        parties.setSpacingBefore(14);
+        parties.addCell(partyCell("Furnizor", child(child(root, "AccountingSupplierParty"), "Party"), small, strong, normal));
+        parties.addCell(partyCell("Cumpărător", child(child(root, "AccountingCustomerParty"), "Party"), small, strong, normal));
+        doc.add(parties);
+
+        com.itextpdf.text.pdf.PdfPTable lines = new com.itextpdf.text.pdf.PdfPTable(new float[]{5, 45, 14, 13, 8, 15});
+        lines.setWidthPercentage(100);
+        lines.setSpacingBefore(16);
+        lines.setHeaderRows(1);
+        String[] heads = {"#", "Denumire", "Cantitate", "Preț", "TVA %", "Valoare"};
+        for (int i = 0; i < heads.length; i++) lines.addCell(cell(heads[i], head, i >= 2, 1.2f));
+        for (Element line : children(root, credit ? "CreditNoteLine" : "InvoiceLine")) {
+            Element qty = child(line, credit ? "CreditedQuantity" : "InvoicedQuantity"), item = child(line, "Item");
+            String name = text(child(item, "Name")), description = text(child(item, "Description"));
+            lines.addCell(cell(text(child(line, "ID")), normal, false, 0.5f));
+            lines.addCell(cell(name + (description.isEmpty() || description.equals(name) ? "" : "\n" + description), normal, false, 0.5f));
+            lines.addCell(cell(text(qty) + (qty == null ? "" : " " + qty.getAttribute("unitCode")), normal, true, 0.5f));
+            lines.addCell(cell(text(child(child(line, "Price"), "PriceAmount")), normal, true, 0.5f));
+            lines.addCell(cell(text(child(child(item, "ClassifiedTaxCategory"), "Percent")), normal, true, 0.5f));
+            lines.addCell(cell(text(child(line, "LineExtensionAmount")), normal, true, 0.5f));
+        }
+        doc.add(lines);
+
+        Element totals = child(root, "LegalMonetaryTotal");
+        com.itextpdf.text.pdf.PdfPTable sum = new com.itextpdf.text.pdf.PdfPTable(new float[]{55, 45});
+        sum.setWidthPercentage(42);
+        sum.setHorizontalAlignment(com.itextpdf.text.Element.ALIGN_RIGHT);
+        sum.setSpacingBefore(12);
+        String[][] rows = {{"Total fără TVA", text(child(totals, "TaxExclusiveAmount"))}, {"TVA", inv.tax()}, {"Total cu TVA", text(child(totals, "TaxInclusiveAmount"))}, {"De plată", inv.total()}};
+        for (String[] r : rows) {
+            if (r[1] == null || r[1].isEmpty()) continue;
+            boolean last = r[0].equals("De plată");
+            sum.addCell(cell(r[0], last ? strong : normal, false, last ? -1.5f : 0));
+            sum.addCell(cell(r[1] + " " + inv.currency(), last ? strong : normal, true, last ? -1.5f : 0));
+        }
+        doc.add(sum);
+
+        for (Element note : children(root, "Note")) doc.add(spaced(new com.itextpdf.text.Paragraph(t(text(note)), small)));
+        String iban = text(child(child(child(root, "PaymentMeans"), "PayeeFinancialAccount"), "ID"));
+        if (!iban.isEmpty()) doc.add(spaced(new com.itextpdf.text.Paragraph(t("Cont: " + iban), normal)));
+        doc.add(spaced(new com.itextpdf.text.Paragraph(t("PDF făcut de easyforme din XML-ul facturii electronice (mesajul ANAF " + inv.id() + "); documentul oficial este XML-ul din arhiva ZIP."), small)));
+        doc.close();
+        return out.toByteArray();
+    }
+
+    private static com.itextpdf.text.Paragraph spaced(com.itextpdf.text.Paragraph p) {
+        p.setSpacingBefore(10);
+        return p;
+    }
+
+    private static com.itextpdf.text.pdf.PdfPCell partyCell(String label, Element party, com.itextpdf.text.Font small, com.itextpdf.text.Font strong, com.itextpdf.text.Font normal) {
+        Element address = child(party, "PostalAddress");
+        com.itextpdf.text.pdf.PdfPCell c = new com.itextpdf.text.pdf.PdfPCell();
+        c.setBorderColor(new com.itextpdf.text.BaseColor(200, 200, 200));
+        c.setPadding(8);
+        c.addElement(new com.itextpdf.text.Paragraph(t(label), small));
+        c.addElement(new com.itextpdf.text.Paragraph(t(partyName(party)), strong));
+        String reg = text(child(child(party, "PartyLegalEntity"), "CompanyID"));
+        c.addElement(new com.itextpdf.text.Paragraph(t("CIF " + partyCif(party) + (reg.isEmpty() || reg.equals(partyCif(party)) ? "" : "   ·   " + reg)), normal));
+        String where = String.join(", ", java.util.stream.Stream.of(text(child(address, "StreetName")), text(child(address, "CityName")), text(child(address, "CountrySubentity")),
+                text(child(child(address, "Country"), "IdentificationCode"))).filter(x -> !x.isEmpty()).toList());
+        if (!where.isEmpty()) c.addElement(new com.itextpdf.text.Paragraph(t(where), normal));
+        return c;
+    }
+
+    /** A cell with only a bottom line (negative: a top line of that width instead, for the last total). */
+    private static com.itextpdf.text.pdf.PdfPCell cell(String text, com.itextpdf.text.Font font, boolean right, float line) {
+        com.itextpdf.text.pdf.PdfPCell c = new com.itextpdf.text.pdf.PdfPCell(new com.itextpdf.text.Phrase(t(text), font));
+        c.setBorder(line == 0 ? com.itextpdf.text.Rectangle.NO_BORDER : line < 0 ? com.itextpdf.text.Rectangle.TOP : com.itextpdf.text.Rectangle.BOTTOM);
+        c.setBorderWidth(Math.abs(line));
+        c.setBorderColor(new com.itextpdf.text.BaseColor(170, 170, 170));
+        c.setPadding(4);
+        c.setPaddingBottom(5);
+        if (right) c.setHorizontalAlignment(com.itextpdf.text.Element.ALIGN_RIGHT);
+        return c;
+    }
+
+    private static final String[][] FONTS = {
+            {"/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf"},
+            {"/Library/Fonts/Arial.ttf", "/Library/Fonts/Arial Bold.ttf"},
+            {"C:\\Windows\\Fonts\\arial.ttf", "C:\\Windows\\Fonts\\arialbd.ttf"},
+            {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"},
+            {"/usr/share/fonts/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf"},
+            {"/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"},
+            {"/usr/share/fonts/liberation-sans/LiberationSans-Regular.ttf", "/usr/share/fonts/liberation-sans/LiberationSans-Bold.ttf"}};
+    private static volatile boolean unicode;
+
+    /**
+     * A font of this computer that has the Romanian letters, embedded in the PDF (only the letters used); ANAF_PDF_FONT
+     * and ANAF_PDF_FONT_BOLD name others. Without one, the PDF's built-in Helvetica is used and letters with
+     * diacritics are written without them.
+     */
+    private static com.itextpdf.text.pdf.BaseFont font(boolean bold) throws Exception {
+        List<String> tries = new java.util.ArrayList<>();
+        String env = System.getenv(bold ? "ANAF_PDF_FONT_BOLD" : "ANAF_PDF_FONT");
+        if (env != null && !env.isBlank()) tries.add(env.trim());
+        for (String[] pair : FONTS) tries.add(pair[bold ? 1 : 0]);
+        for (String path : tries) {
+            if (!new File(path).isFile()) continue;
+            try {
+                com.itextpdf.text.pdf.BaseFont f = com.itextpdf.text.pdf.BaseFont.createFont(path, com.itextpdf.text.pdf.BaseFont.IDENTITY_H, true);
+                unicode = true;
+                return f;
+            } catch (Exception ignored) {
+                // not a font iText can read: the next one
+            }
+        }
+        unicode = false;
+        return com.itextpdf.text.pdf.BaseFont.createFont(bold ? com.itextpdf.text.pdf.BaseFont.HELVETICA_BOLD : com.itextpdf.text.pdf.BaseFont.HELVETICA, "Cp1252", false);
+    }
+
+    /** The text as the PDF's font can show it: unchanged with a font of the computer, without diacritics otherwise. */
+    private static String t(String s) {
+        if (s == null) return "";
+        if (unicode) return s;
+        String plain = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").replace('\u00B7', '-');
+        StringBuilder b = new StringBuilder(plain.length());
+        for (char c : plain.toCharArray()) b.append(c < 256 ? c : '?');
+        return b.toString();
     }
 
     // ------------------------------------------------------------------ the invoice as a page

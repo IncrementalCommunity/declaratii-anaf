@@ -254,14 +254,26 @@ final class SpvService {
         return refused != null ? refused : archived(r);
     }
 
-    /** The archived e-invoice as a page made here from its XML. */
+    /** The archived e-invoice as the PDF kept beside its ZIP (made now if missing). */
     static Response pageInvoice(Request r) {
         Response refused = pageGuard(r, false);
-        if (refused != null) return refused;
+        return refused != null ? refused : invoicePdf(r);
+    }
+
+    static Response apiInvoicePdf(Request r) {
+        Response refused = guard(r);
+        return refused != null ? refused : invoicePdf(r);
+    }
+
+    private static Response invoicePdf(Request r) {
         try {
-            Invoices.Invoice inv = Archive.store().invoice(r.p("id"));
-            if (inv == null) return error(404, "missing", "Factura nu este in arhiva");
-            return Response.ok(Invoices.html(inv), "text/html;charset=utf-8").header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'").build();
+            Archive.Store store = Archive.store();
+            Archive.Message m = store.get("efactura", r.p("id"));
+            Invoices.Invoice inv = store.invoice(r.p("id"));
+            File f = Invoices.ensurePdf(m, inv);
+            if (f == null) return error(404, "missing", "Factura nu este in arhiva");
+            return Response.ok(f, "application/pdf").header("Content-Disposition", ("1".equals(r.q("download")) ? "attachment" : "inline")
+                    + "; filename=\"factura-" + inv.number().replaceAll("[^0-9A-Za-z_-]", "_") + ".pdf\"").build();
         } catch (Throwable e) {
             return error(500, "archive", "Factura nu poate fi citita: " + e.getClass().getSimpleName());
         }

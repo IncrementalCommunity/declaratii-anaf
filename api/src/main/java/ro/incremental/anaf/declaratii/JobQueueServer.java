@@ -116,6 +116,7 @@ public class JobQueueServer {
         route("GET", "/archive/v1/messages", SpvService::apiArchive);
         route("GET", "/archive/v1/messages/{source}/{id}", SpvService::apiArchived);
         route("GET", "/archive/v1/invoices/{id}", SpvService::apiInvoice);
+        route("GET", "/archive/v1/invoices/{id}/pdf", SpvService::apiInvoicePdf);
         route("POST", "/spv/page/receipts", SpvService::pageReceipts);
         route("POST", "/archive/v1/receipts", SpvService::apiReceipts);
         route("GET", "/archive/v1/sync", SpvService::apiSyncState);
