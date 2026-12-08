@@ -64,6 +64,11 @@ final class Archive {
 
         /** The distinct values of "tip" or "cif". */
         List<String> distinct(String column) throws Exception;
+
+        /** The e-invoice that came with the e-Factura message of this id, or null. */
+        Invoices.Invoice invoice(String id) throws Exception;
+
+        void addInvoice(Invoices.Invoice invoice) throws Exception;
     }
 
     private static volatile Store store;
@@ -137,6 +142,9 @@ final class Archive {
                         + "tip VARCHAR(200), detalii VARCHAR(4000), data_creare VARCHAR(40), created_at VARCHAR(20), id_solicitare VARCHAR(60), "
                         + "file VARCHAR(500), content_type VARCHAR(100), sha256 VARCHAR(64), size BIGINT, downloaded_at VARCHAR(40), "
                         + "PRIMARY KEY (source, id))");
+                st.execute("CREATE TABLE IF NOT EXISTS invoices (id VARCHAR(40) NOT NULL PRIMARY KEY, kind VARCHAR(20), number VARCHAR(100), issue_date VARCHAR(20), "
+                        + "due_date VARCHAR(20), supplier_name VARCHAR(500), supplier_cif VARCHAR(40), customer_name VARCHAR(500), customer_cif VARCHAR(40), "
+                        + "currency VARCHAR(10), total VARCHAR(40), tax VARCHAR(40), xml TEXT)");
             }
         }
 
@@ -221,6 +229,29 @@ final class Archive {
                 while (r.next()) out.add(r.getString(1));
             }
             return out;
+        }
+
+        @Override
+        public synchronized Invoices.Invoice invoice(String id) throws SQLException {
+            try (Connection c = open(); PreparedStatement p = c.prepareStatement("SELECT id, kind, number, issue_date, due_date, supplier_name, supplier_cif, "
+                    + "customer_name, customer_cif, currency, total, tax, xml FROM invoices WHERE id = ?")) {
+                p.setString(1, id);
+                try (ResultSet r = p.executeQuery()) {
+                    return !r.next() ? null : new Invoices.Invoice(r.getString(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getString(6),
+                            r.getString(7), r.getString(8), r.getString(9), r.getString(10), r.getString(11), r.getString(12), r.getString(13));
+                }
+            }
+        }
+
+        @Override
+        public synchronized void addInvoice(Invoices.Invoice v) throws SQLException {
+            try (Connection c = open(); PreparedStatement p = c.prepareStatement("INSERT INTO invoices (id, kind, number, issue_date, due_date, supplier_name, "
+                    + "supplier_cif, customer_name, customer_cif, currency, total, tax, xml) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
+                String[] a = {v.id(), v.kind(), cut(v.number(), 100), v.issueDate(), v.dueDate(), cut(v.supplierName(), 500), cut(v.supplierCif(), 40),
+                        cut(v.customerName(), 500), cut(v.customerCif(), 40), v.currency(), v.total(), v.tax(), v.xml()};
+                for (int i = 0; i < a.length; i++) p.setString(i + 1, a[i]);
+                p.executeUpdate();
+            }
         }
 
         private static final String SELECT = "SELECT source, id, cif, tip, detalii, data_creare, created_at, id_solicitare, file, content_type, sha256, size, downloaded_at FROM messages";

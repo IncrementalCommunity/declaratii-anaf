@@ -110,6 +110,13 @@ public class JobQueueServer {
         route("POST", "/spv/page/sync", SpvService::pageSync);
         route("GET", "/spv/page/archive", SpvService::pageArchive);
         route("GET", "/spv/page/archive/{source}/{id}", SpvService::pageArchived);
+        route("GET", "/spv/page/invoice/{id}", SpvService::pageInvoice);
+        // the local archive, for other programs
+        route("GET", "/archive/v1/messages", SpvService::apiArchive);
+        route("GET", "/archive/v1/messages/{source}/{id}", SpvService::apiArchived);
+        route("GET", "/archive/v1/invoices/{id}", SpvService::apiInvoice);
+        route("GET", "/archive/v1/sync", SpvService::apiSyncState);
+        route("POST", "/archive/v1/sync", SpvService::apiSync);
         route("GET", "/spv/page/messages", SpvService::pageMessages);
         route("GET", "/spv/page/messages/{id}", SpvService::pageMessage);
     }

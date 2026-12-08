@@ -110,6 +110,7 @@ final class SpvSync {
             }
         }
         Archive.Store store = Archive.store();
+        Invoices.backfill();
         SpvSession session = SpvSession.get();
         boolean opened = !session.isOpen();
         progress = "Se deschide sesiunea cu cardul";
@@ -183,6 +184,10 @@ final class SpvSync {
                         m.optString("id_solicitare"), file, body[0] == '%' ? "application/pdf" : "application/zip",
                         HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body)), body.length, Instant.now().toString());
                 store.add(msg);
+                if (source.equals("efactura")) {
+                    Invoices.Invoice inv = Invoices.read(id, new File(Archive.dir(), file));
+                    if (inv != null && store.invoice(id) == null) store.addInvoice(inv);
+                }
                 fresh.add(msg);
                 Thread.sleep(250);   // gently with ANAF
             } catch (InterruptedException e) {

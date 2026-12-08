@@ -41,6 +41,7 @@ final class SpvService {
         JsonObject o = new JsonObject();
         o.put("spv", 1);
         o.put("filing", 1);
+        o.put("archive", 1);
         o.put("app", "ANAF Interactive");
         return FormsWebService.json(200, o);
     }
@@ -212,8 +213,17 @@ final class SpvService {
     /** The archive, newest first: ?source=spv|efactura&tip=&cif=&q=&page=0&size=20. */
     static Response pageArchive(Request r) {
         Response refused = pageGuard(r, false);
-        if (refused != null) return refused;
+        return refused != null ? refused : archiveList(r);
+    }
+
+    private static volatile boolean backfilled;
+
+    private static Response archiveList(Request r) {
         try {
+            if (!backfilled) {
+                backfilled = true;
+                Invoices.backfill();
+            }
             int size = Math.max(1, Math.min(100, number(r.q("size"), 20))), page = Math.max(0, number(r.q("page"), 0));
             Archive.Store store = Archive.store();
             Archive.Page result = store.list(r.q("source"), r.q("tip"), r.q("cif"), r.q("q"), page * size, size);
@@ -222,7 +232,12 @@ final class SpvService {
             o.put("page", page);
             o.put("size", size);
             JsonArray items = new JsonArray();
-            for (Archive.Message m : result.items()) items.add(m.json());
+            for (Archive.Message m : result.items()) {
+                JsonObject item = m.json();
+                Invoices.Invoice inv = m.source().equals("efactura") ? store.invoice(m.id()) : null;
+                if (inv != null) item.put("invoice", inv.json(false));
+                items.add(item);
+            }
             o.put("items", items);
             o.put("tips", new JsonArray(store.distinct("tip")));
             o.put("cifs", new JsonArray(store.distinct("cif")));
@@ -236,7 +251,62 @@ final class SpvService {
     /** An archived document, shown in the browser (?download=1 saves it). */
     static Response pageArchived(Request r) {
         Response refused = pageGuard(r, false);
+        return refused != null ? refused : archived(r);
+    }
+
+    /** The archived e-invoice as a page made here from its XML. */
+    static Response pageInvoice(Request r) {
+        Response refused = pageGuard(r, false);
         if (refused != null) return refused;
+        try {
+            Invoices.Invoice inv = Archive.store().invoice(r.p("id"));
+            if (inv == null) return error(404, "missing", "Factura nu este in arhiva");
+            return Response.ok(Invoices.html(inv), "text/html;charset=utf-8").header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'").build();
+        } catch (Throwable e) {
+            return error(500, "archive", "Factura nu poate fi citita: " + e.getClass().getSimpleName());
+        }
+    }
+
+    // ------------------------------------------------------------------ /archive/v1, for other programs (the SPV key)
+
+    static Response apiArchive(Request r) {
+        Response refused = guard(r);
+        return refused != null ? refused : archiveList(r);
+    }
+
+    static Response apiArchived(Request r) {
+        Response refused = guard(r);
+        return refused != null ? refused : archived(r);
+    }
+
+    /** The e-invoice of an e-Factura message: its main facts and the XML. */
+    static Response apiInvoice(Request r) {
+        Response refused = guard(r);
+        if (refused != null) return refused;
+        try {
+            Invoices.Invoice inv = Archive.store().invoice(r.p("id"));
+            return inv == null ? error(404, "missing", "Factura nu este in arhiva") : FormsWebService.json(200, inv.json(true));
+        } catch (Throwable e) {
+            return error(500, "archive", "Arhiva nu poate fi citita: " + e.getClass().getSimpleName());
+        }
+    }
+
+    /** Starts a synchronization for a program; it needs the PIN file (no dialog is shown for a program). */
+    static Response apiSync(Request r) {
+        Response refused = guard(r);
+        if (refused != null) return refused;
+        boolean started = SpvSync.start("api", false);
+        JsonObject o = SpvSync.status();
+        o.put("started", started);
+        return FormsWebService.json(started ? 202 : 200, o);
+    }
+
+    static Response apiSyncState(Request r) {
+        Response refused = guard(r);
+        return refused != null ? refused : FormsWebService.json(200, SpvSync.status());
+    }
+
+    private static Response archived(Request r) {
         try {
             Archive.Message m = Archive.store().get(r.p("source"), r.p("id"));
             File f = m == null ? null : Archive.file(m);

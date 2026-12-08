@@ -127,10 +127,10 @@ async function load() {
     $('rows').innerHTML = d.items.map(m => '<tr>'
       + '<td class="when">' + esc(m.data_creare || '') + '</td>'
       + '<td><span class="tip">' + esc(m.tip || (m.source === 'efactura' ? 'e-Factura' : '')) + '</span></td>'
-      + '<td>' + esc(m.detalii || '') + '</td>'
+      + '<td>' + (m.invoice ? '<b>' + esc(m.invoice.number) + '</b> · ' + esc(m.invoice.supplier.name) + ' → ' + esc(m.invoice.customer.name) + ' · ' + esc(m.invoice.total) + ' ' + esc(m.invoice.currency) + '<div class="muted">' + esc(m.detalii || '') + '</div>' : esc(m.detalii || '')) + '</td>'
       + '<td>' + esc(m.cif || '') + '</td>'
       + '<td>' + esc(m.id_solicitare || '') + '</td>'
-      + '<td class="act">' + (m.contentType === 'application/pdf' ? '<a href="#" data-view="' + esc(m.source + '/' + m.id) + '">Vezi</a> · ' : '')
+      + '<td class="act">' + (m.invoice ? '<a href="#" data-src="/spv/page/invoice/' + encodeURIComponent(m.id) + '">Vezi</a> · ' : m.contentType === 'application/pdf' ? '<a href="#" data-src="/spv/page/archive/' + esc(m.source + '/' + m.id) + '">Vezi</a> · ' : '')
       + '<a href="/spv/page/archive/' + encodeURIComponent(m.source) + '/' + encodeURIComponent(m.id) + '?download=1">Descarcă</a></td>'
       + '</tr>').join('') || '<tr><td colspan="6" class="muted">Nimic în arhivă încă. Apăsați „Sincronizează”.</td></tr>';
     pager();
@@ -163,9 +163,9 @@ function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 
 $('pager').addEventListener('click', e => { const b = e.target.closest('button[data-page]'); if (b && !b.disabled) { page = +b.dataset.page; load(); } });
 $('rows').addEventListener('click', e => {
-  const a = e.target.closest('a[data-view]'); if (!a) return;
+  const a = e.target.closest('a[data-src]'); if (!a) return;
   e.preventDefault();
-  $('viewer').src = '/spv/page/archive/' + a.dataset.view;
+  $('viewer').src = a.dataset.src;
   $('viewer').style.display = 'block';
   $('viewer').scrollIntoView({ behavior: 'smooth' });
 });

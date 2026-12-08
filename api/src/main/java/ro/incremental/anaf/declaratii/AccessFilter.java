@@ -38,7 +38,7 @@ final class AccessFilter {
         if (path.isEmpty() || path.equals("available") || path.equals("robots.txt") || path.equals("ajutor")
                 || path.startsWith("ajutor/")) return null;
         // SPV checks its own key and callers (SpvService.guard); version and status are public
-        if (path.equals("spv") || path.startsWith("spv/") || path.equals("version") || path.equals("status")) return null;
+        if (path.equals("spv") || path.startsWith("spv/") || path.startsWith("archive/") || path.equals("version") || path.equals("status")) return null;
         boolean remote = !isLoopback(r.remoteAddress());
         boolean signing = path.equals("forms/sign") || path.equals("pdf/sign") || path.startsWith("sign/");
 
