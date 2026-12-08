@@ -497,7 +497,7 @@ final class SpvService {
         }
     }
 
-    /** ANAF_SPV_KEY, ANAF_SPV_KEY_FILE, else spv-key in the user's DUKIntegrator folder, created on first use. */
+    /** ANAF_SPV_KEY, ANAF_SPV_KEY_FILE, else spv-key in the user's easyforme.ro folder, created on first use. */
     static synchronized String key() {
         if (key != null) return key;
         try {

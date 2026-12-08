@@ -21,7 +21,7 @@ import java.util.zip.ZipOutputStream;
 /**
  * An MCP server (Model Context Protocol), so an AI assistant can help a person fill in a declaration: it asks the
  * questions, calls a tool with the answers, and the tool builds the XML, has ANAF's validator check it and writes the
- * PDF to ANAF_OUTPUT (default ~/Documents/DUKIntegrator). The person uploads that PDF to their SPV.
+ * PDF to ANAF_OUTPUT (default ~/Documents/easyforme.ro). The person uploads that PDF to their SPV.
  *
  *   HTTP   POST /mcp on the running service (Streamable HTTP, JSON answers), same access rules as the rest
  *   stdio  "api mcp" (or "easyforme.ro mcp"): one JSON-RPC message per line, for Claude Desktop and similar clients
@@ -1111,10 +1111,23 @@ final class McpServer {
         return zip;
     }
 
-    /** ANAF_OUTPUT, else ~/Documents/DUKIntegrator. */
+    /** ANAF_OUTPUT, else ~/Documents/easyforme.ro (the older "DUKIntegrator" folder in Documents is renamed once). */
     static Path outputDir() throws IOException {
         String env = System.getenv("ANAF_OUTPUT");
-        Path dir = env != null && !env.isBlank() ? Path.of(env.trim()) : Path.of(System.getProperty("user.home"), "Documents", "DUKIntegrator");
+        Path dir;
+        if (env != null && !env.isBlank()) dir = Path.of(env.trim());
+        else {
+            dir = Path.of(System.getProperty("user.home"), "Documents", "easyforme.ro");
+            Path old = Path.of(System.getProperty("user.home"), "Documents", "DUKIntegrator");
+            if (!Files.exists(dir) && Files.isDirectory(old)) {
+                try {
+                    Files.move(old, dir);
+                    FolderWatcher.folderRenamed(old.toFile(), dir.toFile());
+                } catch (IOException e) {
+                    dir = old;   // in use: the old one goes on
+                }
+            }
+        }
         Files.createDirectories(dir);
         return dir;
     }

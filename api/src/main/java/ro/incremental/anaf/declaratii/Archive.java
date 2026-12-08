@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 /**
  * The local archive of what ANAF keeps only for a while: SPV messages and e-invoices. The files sit in a folder
- * (ANAF_ARCHIVE, else "arhiva" in the user's DUKIntegrator folder; not a cache: nothing here may be purged), and a
+ * (ANAF_ARCHIVE, else "arhiva" in the user's easyforme.ro folder; not a cache: nothing here may be purged), and a
  * small database says which messages are already here.
  *
  * The database is behind Store, so another one can replace it. The one shipped is JDBC with plain SQL: DuckDB by

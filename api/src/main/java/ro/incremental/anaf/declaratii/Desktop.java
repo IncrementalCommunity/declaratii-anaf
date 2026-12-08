@@ -53,6 +53,11 @@ public final class Desktop {
             System.err.println("easyforme.ro: portul " + port + " este deja folosit; folosesc serviciul care ruleaza deja");
         }
         // with a tray: the welcome window first, DUKIntegrator's window from the tray or from the welcome window
+        try {
+            general.UserData.dir();     // an older "DUKIntegrator" data folder becomes "easyforme.ro"
+            McpServer.outputDir();      // and so does the one in Documents, before the watched folder is read
+        } catch (Exception ignored) {
+        }
         if (tray) System.setProperty("duk.nowindow", "true");
         try {
             if (java.awt.Taskbar.isTaskbarSupported() && java.awt.Taskbar.getTaskbar().isSupported(java.awt.Taskbar.Feature.ICON_IMAGE)) {
@@ -364,7 +369,7 @@ public final class Desktop {
         try {
             return McpServer.outputDir().toString();
         } catch (Exception e) {
-            return "~/Documents/DUKIntegrator";
+            return "~/Documents/easyforme.ro";
         }
     }
 

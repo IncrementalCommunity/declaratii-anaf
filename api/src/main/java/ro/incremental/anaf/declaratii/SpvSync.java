@@ -28,7 +28,7 @@ import java.util.function.Consumer;
  * (ANAF_SPV_SYNC_HOURS, default 4 in the desktop app, 0 turns it off). A scheduled run needs the PIN file and never
  * shows a dialog; if the card refuses the PIN, scheduled runs stop until a synchronization started by the person
  * works, so the card is not locked. The session it opens it also closes.
- * New messages: a system notification, and a POST to each address in webhooks.txt (the user's DUKIntegrator folder,
+ * New messages: a system notification, and a POST to each address in webhooks.txt (the user's easyforme.ro folder,
  * one URL per line); an address that fails is skipped.
  */
 final class SpvSync {
@@ -254,7 +254,7 @@ final class SpvSync {
         }
     }
 
-    /** webhooks.txt in the user's DUKIntegrator folder (or ANAF_WEBHOOKS_FILE): one http(s) URL per line, # for comments. */
+    /** webhooks.txt in the user's easyforme.ro folder (or ANAF_WEBHOOKS_FILE): one http(s) URL per line, # for comments. */
     static List<String> webhooks() {
         String env = System.getenv("ANAF_WEBHOOKS_FILE");
         File f = env != null && !env.isBlank() ? new File(env.trim()) : new File(general.UserData.dir(), "webhooks.txt");

@@ -29,8 +29,8 @@ import java.util.stream.Stream;
  * name.ok.txt or name.err.txt mark a declaration as done: delete either one and it is processed again. A file is taken
  * only once it has stopped changing, so a copy in progress is not read half-written.
  *
- * Settings (folder, on/off, card) are kept in monitorizare.properties in the user's DUKIntegrator folder; the PIN
- * is kept in memory, or read from ANAF_PIN, ANAF_PIN_FILE or a file "pin" in the user's DUKIntegrator folder (chmod 600).
+ * Settings (folder, on/off, card) are kept in monitorizare.properties in the user's easyforme.ro folder; the PIN
+ * is kept in memory, or read from ANAF_PIN, ANAF_PIN_FILE or a file "pin" in the user's easyforme.ro folder (chmod 600).
  */
 final class FolderWatcher {
 
@@ -104,6 +104,25 @@ final class FolderWatcher {
         return file.isFile() ? Math.max(1, file.lastModified()) : 1;
     }
 
+    /** The documents folder was renamed: a watched folder inside it is recorded at its new place. */
+    static void folderRenamed(File from, File to) {
+        try {
+            File f = new File(general.UserData.dir(), "monitorizare.properties");
+            if (!f.isFile()) return;
+            java.util.Properties p = new java.util.Properties();
+            try (java.io.InputStream in = Files.newInputStream(f.toPath())) {
+                p.load(in);
+            }
+            String folder = p.getProperty("folder");
+            if (folder == null || !(folder.equals(from.getPath()) || folder.startsWith(from.getPath() + File.separator))) return;
+            p.setProperty("folder", to.getPath() + folder.substring(from.getPath().length()));
+            try (OutputStream out = Files.newOutputStream(f.toPath())) {
+                p.store(out, "easyforme.ro: folderul monitorizat (PIN-ul nu se salveaza)");
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
     void setFolder(File folder) {
         settings.setProperty("folder", folder.getAbsolutePath());
         save();
@@ -144,7 +163,7 @@ final class FolderWatcher {
         }
     }
 
-    /** The PIN from ANAF_PIN, else the file ANAF_PIN_FILE names, else the file "pin" in the user's DUKIntegrator folder. */
+    /** The PIN from ANAF_PIN, else the file ANAF_PIN_FILE names, else the file "pin" in the user's easyforme.ro folder. */
     static String envPin() {
         String p = System.getenv("ANAF_PIN");
         String f = System.getenv("ANAF_PIN_FILE");

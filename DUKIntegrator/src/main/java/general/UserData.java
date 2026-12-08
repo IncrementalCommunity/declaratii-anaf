@@ -11,8 +11,8 @@ import java.util.Arrays;
  * An installed application (the .app, .exe or .deb, started with -Dduk.installed=true) lives in a folder the user
  * cannot write to, while DUKIntegrator writes beside itself: versiuniCurente.txt and the card settings in config/,
  * each declaration's validator and PDF creator in lib/. Installed, both live in the user's folder instead:
- * ~/Library/Application Support/DUKIntegrator (macOS), %LOCALAPPDATA%\DUKIntegrator (Windows),
- * $XDG_DATA_HOME or ~/.local/share/DUKIntegrator (Linux). The config shipped with the application is copied there
+ * ~/Library/Application Support/easyforme.ro (macOS), %LOCALAPPDATA%\easyforme.ro (Windows),
+ * $XDG_DATA_HOME or ~/.local/share/easyforme.ro (Linux). The config shipped with the application is copied there
  * on first start; the list of declarations (formulare.txt) is refreshed whenever the application brings a new one.
  */
 public final class UserData {
@@ -22,13 +22,33 @@ public final class UserData {
     private UserData() {
     }
 
-    public static File dir() {
+    /** The folder's name; "DUKIntegrator" until the application became easyforme.ro (an older folder is renamed once). */
+    public static final String NAME = "easyforme.ro";
+
+    private static File base() {
         String os = System.getProperty("os.name", "").toLowerCase();
         String home = System.getProperty("user.home");
-        if (os.contains("win") && System.getenv("LOCALAPPDATA") != null) return new File(System.getenv("LOCALAPPDATA"), "DUKIntegrator");
-        if (os.contains("mac")) return new File(home, "Library/Application Support/DUKIntegrator");
+        if (os.contains("win") && System.getenv("LOCALAPPDATA") != null) return new File(System.getenv("LOCALAPPDATA"));
+        if (os.contains("mac")) return new File(home, "Library/Application Support");
         String xdg = System.getenv("XDG_DATA_HOME");
-        return new File(xdg != null && !xdg.isEmpty() ? xdg : home + "/.local/share", "DUKIntegrator");
+        return new File(xdg != null && !xdg.isEmpty() ? xdg : home + "/.local/share");
+    }
+
+    private static volatile File dir;
+
+    public static File dir() {
+        File d = dir;
+        if (d == null) {
+            synchronized (UserData.class) {
+                if ((d = dir) == null) {
+                    d = new File(base(), NAME);
+                    File old = new File(base(), "DUKIntegrator");
+                    if (!d.exists() && old.isDirectory() && !old.renameTo(d)) d = old;   // could not be renamed (in use): the old one goes on
+                    dir = d;
+                }
+            }
+        }
+        return d;
     }
 
     /** Sets Main's config, lib and root folders to the user's folder, when installed and no -c was given. */
