@@ -98,8 +98,7 @@ public final class Desktop {
             menu.add(watchedFolderMenu(icon));
         }
         menu.addSeparator();
-        menu.add(item("Bun venit…", () -> showWelcome(base)));
-        menu.add(item("Despre ANAF Interactive", () -> browse(base + "/despre")));
+        menu.add(item("Despre ANAF Interactive", () -> showWelcome(base)));
         menu.add(item("Ieșire", () -> System.exit(0)));
         icon.setImageAutoSize(true);
         icon.addActionListener(e -> general.Main.openWindow());   // double-click (Windows, Linux)
@@ -214,6 +213,10 @@ public final class Desktop {
         return m;
     }
 
+    private static String version() {
+        return System.getProperty("jpackage.app-version", "");
+    }
+
     private static File welcomeHidden() {
         return new File(general.UserData.dir(), "fara-bun-venit");
     }
@@ -233,7 +236,11 @@ public final class Desktop {
                     + "&bull; <b>Formulare pentru persoane fizice</b>: contractul de închiriere (C168) și declarația unică (D212).<br>"
                     + "&bull; <b>DUKIntegrator</b>: validare, PDF și semnare pentru toate declarațiile.<br>"
                     + "&bull; <b>Folder monitorizat</b> și <b>asistent AI</b> (MCP), din meniul din tray.</p>"
-                    + "<p style='color:gray'>Proiect neoficial, gratuit, cu sursele la vedere. Datele rămân pe acest calculator.</p></div></html>");
+                    + "<p>ANAF Interactive este cadoul meu pentru micii întreprinzători și contabilii lor. Sunt disponibil pentru consultanță: "
+                    + "integrări cu ANAF, automatizări contabile, software pentru firme mici.<br><b>" + WebForms.aboutValue("name") + "</b>"
+                    + (WebForms.aboutValue("email").isEmpty() ? "" : " · " + WebForms.aboutValue("email")) + "</p>"
+                    + "<p style='color:gray'>Proiect neoficial, gratuit, cu sursele la vedere" + (version().isEmpty() ? "" : ", versiunea " + version())
+                    + ". Datele rămân pe acest calculator.</p></div></html>");
             text.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
             panel.add(text);
             panel.add(javax.swing.Box.createVerticalStrut(10));
@@ -242,8 +249,11 @@ public final class Desktop {
                     {"Închirieri: C168 și D212 pentru chirii", (Runnable) () -> browse(base + "/formular")},
                     {"Declarația unică D212, completă", (Runnable) () -> browse(base + "/formular/d212")},
                     {"Deschide DUKIntegrator", (Runnable) general.Main::openWindow},
-                    {"Despre", (Runnable) () -> browse(base + "/despre")}};
+                    {"Scrie-mi un e-mail", (Runnable) () -> browse("mailto:" + WebForms.aboutRaw("email"))},
+                    {"Oferă-mi o cafea", (Runnable) () -> browse(WebForms.aboutRaw("link"))}};
             for (Object[] l : links) {
+                if (l[0].equals("Scrie-mi un e-mail") && WebForms.aboutRaw("email").isEmpty()) continue;
+                if (l[0].equals("Oferă-mi o cafea") && !WebForms.aboutRaw("link").matches("https?://\\S+")) continue;
                 JButton b = new JButton((String) l[0]);
                 b.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
                 b.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, b.getPreferredSize().height));

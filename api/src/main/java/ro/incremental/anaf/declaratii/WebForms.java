@@ -60,7 +60,7 @@ final class WebForms {
                 </style></head><body>
                 <h1>ANAF Interactive</h1>
                 <div class="muted">%s</div>
-                <p>ANAF Interactive este darul meu pentru micii întreprinzători și contabilii lor: un mod mai simplu de a lucra cu ANAF
+                <p>ANAF Interactive este cadoul meu pentru micii întreprinzători și contabilii lor: un mod mai simplu de a lucra cu ANAF
                 (declarații, SPV, facturi electronice), gratuit și cu sursele la vedere.</p>
                 <div class="card"><b>%s</b>%s
                 <p>Sunt disponibil pentru consultanță: integrări cu ANAF, automatizări contabile, software pentru firme mici.%s</p></div>
@@ -72,6 +72,21 @@ final class WebForms {
                 contact.isEmpty() ? "" : "<br><a href=\"mailto:" + contact + "\">" + contact + "</a>",
                 link.isEmpty() ? "" : " Dacă v-a fost de folos, îmi puteți <a href=\"" + link + "\">oferi o cafea</a>.");
         return Response.ok(page, "text/html;charset=utf-8").build();
+    }
+
+    /** A value of about.properties as written (name, email, link). */
+    static String aboutRaw(String key) {
+        java.util.Properties p = new java.util.Properties();
+        try (InputStream in = WebForms.class.getResourceAsStream("/about.properties")) {
+            if (in != null) p.load(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+        }
+        return p.getProperty(key, "").trim();
+    }
+
+    /** The same, safe inside HTML. */
+    static String aboutValue(String key) {
+        return aboutEsc(aboutRaw(key));
     }
 
     private static String aboutEsc(String s) {
