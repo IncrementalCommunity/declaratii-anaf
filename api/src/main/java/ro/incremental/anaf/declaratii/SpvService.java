@@ -267,6 +267,37 @@ final class SpvService {
         }
     }
 
+    /** The e-mail's text (pasted on the page): the receipts it names are looked up on ANAF's public page and archived. */
+    static Response pageReceipts(Request r) throws IOException {
+        Response refused = pageGuard(r, true);
+        return refused != null ? refused : receipts(r);
+    }
+
+    static Response apiReceipts(Request r) throws IOException {
+        Response refused = guard(r);
+        return refused != null ? refused : receipts(r);
+    }
+
+    private static Response receipts(Request r) throws IOException {
+        byte[] body = r.bodyStream().readNBytes(2_000_000);
+        String text = new String(body, StandardCharsets.UTF_8);
+        if (text.stripLeading().startsWith("{")) {
+            try {
+                if (JsonParser.parse(text) instanceof JsonObject j) text = j.optString("text");
+            } catch (Exception ignored) {
+                // not JSON after all: the text as it came
+            }
+        }
+        try {
+            return FormsWebService.json(200, Receipts.sync(text));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return error(503, "interrupted", "Sincronizarea recipiselor a fost intrerupta");
+        } catch (Throwable e) {
+            return error(500, "receipts", "Recipisele nu au putut fi aduse: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
+        }
+    }
+
     // ------------------------------------------------------------------ /archive/v1, for other programs (the SPV key)
 
     static Response apiArchive(Request r) {

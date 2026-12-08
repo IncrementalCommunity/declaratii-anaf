@@ -64,6 +64,7 @@
     <div id="state" class="muted">Se citește arhiva…</div>
     <span style="flex:1"></span>
     <button class="primary" id="sync">Sincronizează</button>
+    <button id="receipts">Sincronizează recipise</button>
     <button id="close" hidden>Închide sesiunea</button>
   </div>
   <div class="muted" id="hint" style="margin-top:.5rem"></div>
@@ -72,7 +73,7 @@
 <section>
   <div class="row">
     <label class="muted">Sursa
-      <select id="source"><option value="">toate</option><option value="spv">Mesaje SPV</option><option value="efactura">Facturi electronice</option></select></label>
+      <select id="source"><option value="">toate</option><option value="spv">Mesaje SPV</option><option value="efactura">Facturi electronice</option><option value="recipisa">Recipise</option></select></label>
     <label class="muted">Tip <select id="tip"><option value="">toate</option></select></label>
     <label class="muted">CIF <select id="cif"><option value="">toate</option></select></label>
     <input id="q" type="search" placeholder="Caută în detalii sau după număr" style="flex:1; min-width: 12rem">
@@ -91,6 +92,19 @@
   <iframe id="viewer" title="Documentul"></iframe>
 </div>
 </div>
+
+<dialog id="receiptsDialog" style="max-width:760px;width:92vw;border:1px solid var(--line);border-radius:10px;padding:1rem 1.2rem">
+  <h2 style="font-size:1.05rem;margin:0 0 .4rem">Sincronizează recipise</h2>
+  <p class="muted" style="margin:0 0 .6rem">Lipiți textul e-mailului „Documente noi SPV” de la ANAF. Din liniile cu „recipisa pentru CIF” se iau CIF-ul și
+    indexul, iar recipisele (PDF) se aduc de pe pagina publică ANAF de stare a declarațiilor și se pun în arhivă. Nu e nevoie de card.</p>
+  <textarea id="receiptsText" rows="12" style="width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:6px;padding:.5rem;background:transparent;color:inherit"
+    placeholder="- CIF 123: recipisa pentru CIF 123, tip D406, numar_inregistrare INTERNT-1324713515-2026/02-12-2026, perioada raportare 10.2026"></textarea>
+  <p id="receiptsResult" class="muted" style="min-height:1.2rem;white-space:pre-wrap"></p>
+  <div class="row" style="justify-content:flex-end">
+    <button id="receiptsCancel">Închide</button>
+    <button class="primary" id="receiptsGo">Adu recipisele</button>
+  </div>
+</dialog>
 
 <script>
 const SIZE = 20;
@@ -231,6 +245,27 @@ $('sync').onclick = async () => {
 $('accept').onclick = async () => { await call('POST', '/spv/page/open').catch(() => {}); refresh(); };
 $('decline').onclick = async () => { await call('POST', '/spv/page/decline').catch(() => {}); refresh(); };
 $('close').onclick = async () => { await call('POST', '/spv/page/close').catch(() => {}); refresh(); };
+$('receipts').onclick = () => { $('receiptsResult').textContent = ''; $('receiptsDialog').showModal(); };
+$('receiptsCancel').onclick = () => $('receiptsDialog').close();
+$('receiptsGo').onclick = async () => {
+  const out = $('receiptsResult');
+  $('receiptsGo').disabled = true;
+  out.className = 'warn'; out.textContent = 'Se caută recipisele la ANAF…';
+  try {
+    const r = await fetch('/spv/page/receipts', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8', 'Accept': 'application/json' }, body: $('receiptsText').value });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.message || ('HTTP ' + r.status));
+    if (!d.lines) { out.className = 'err'; out.textContent = d.message; }
+    else {
+      out.className = d.failed ? 'warn' : 'ok';
+      out.textContent = d.lines + ' linii cu recipise, ' + d.taxCodes + ' CIF-uri · ' + d.found + ' documente găsite la ANAF · ' + d['new'] + ' recipise noi în arhivă'
+        + (d.alreadyArchived ? ' · ' + d.alreadyArchived + ' erau deja' : '') + (d.withoutReceipt ? ' · ' + d.withoutReceipt + ' fără recipisă disponibilă' : '')
+        + (d.problems ? '\n' + d.problems.join('\n') : '');
+      page = 0; load();
+    }
+  } catch (e) { out.className = 'err'; out.textContent = e.message; }
+  $('receiptsGo').disabled = false;
+};
 let typing = null;
 $('source').onchange = $('tip').onchange = $('cif').onchange = () => { page = 0; load(); };
 $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(() => { page = 0; load(); }, 250); };
