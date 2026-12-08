@@ -59,6 +59,9 @@ final class Archive {
 
         Message get(String source, String id) throws Exception;
 
+        /** Takes a record out, so a fuller one can replace it (a receipt noted without its PDF, whose PDF came later). */
+        void remove(String source, String id) throws Exception;
+
         /** Newest first; null or empty filters match everything. */
         Page list(String source, String tip, String cif, String text, int offset, int limit) throws Exception;
 
@@ -172,6 +175,15 @@ final class Archive {
                 for (int i = 0; i < v.length; i++) p.setString(i + 1, v[i]);
                 p.setLong(12, m.size());
                 p.setString(13, m.downloadedAt() != null ? m.downloadedAt() : Instant.now().toString());
+                p.executeUpdate();
+            }
+        }
+
+        @Override
+        public synchronized void remove(String source, String id) throws SQLException {
+            try (Connection c = open(); PreparedStatement p = c.prepareStatement("DELETE FROM messages WHERE source = ? AND id = ?")) {
+                p.setString(1, source);
+                p.setString(2, id);
                 p.executeUpdate();
             }
         }

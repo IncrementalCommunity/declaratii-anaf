@@ -99,7 +99,13 @@ final class Receipts {
                 if (!link.find()) {
                     // ANAF lists the document but no longer offers its receipt: the facts are kept, without a PDF
                     noReceipt++;
-                    if (!store.has("recipisa", index)) {
+                    Archive.Message known = store.get("recipisa", index);
+                    // the state can still change (in prelucrare -> valid): the newest facts replace the older note
+                    if (known != null && known.size() == 0 && !known.detalii().contains(state)) {
+                        store.remove("recipisa", index);
+                        known = null;
+                    }
+                    if (known == null) {
                         Line mail = byIndex.get(index);
                         String created = Archive.normalDate(loaded.replace("-", "") + "0000");
                         Archive.Message info = new Archive.Message("recipisa", index, first.cif(), form, "recipisa " + form + ", " + registered
@@ -110,10 +116,12 @@ final class Receipts {
                     }
                     continue;
                 }
-                if (store.has("recipisa", index)) {
+                Archive.Message known = store.get("recipisa", index);
+                if (known != null && known.size() > 0) {
                     already++;
                     continue;
                 }
+                if (known != null) store.remove("recipisa", index);   // noted earlier without its PDF
                 try {
                     HttpResponse<byte[]> pdf = http.send(HttpRequest.newBuilder(URI.create(BASE).resolve(link.group(1).replace("&amp;", "&"))).timeout(Duration.ofSeconds(90)).GET().build(),
                             HttpResponse.BodyHandlers.ofByteArray());
