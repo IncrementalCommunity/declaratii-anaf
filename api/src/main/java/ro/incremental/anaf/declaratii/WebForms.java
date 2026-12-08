@@ -41,6 +41,43 @@ final class WebForms {
     private static final String D212_MODEL = resource("/d212-v11.json");
     private static final java.util.Map<String, java.util.Map<String, String>> D212_FIELDS = d212Fields();
 
+    /** The about page: who made this and why (about.properties). */
+    static Response about(Request r) {
+        java.util.Properties p = new java.util.Properties();
+        try (InputStream in = WebForms.class.getResourceAsStream("/about.properties")) {
+            if (in != null) p.load(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+        }
+        String name = aboutEsc(p.getProperty("name", "")), contact = aboutEsc(p.getProperty("email", "").trim()), link = aboutEsc(p.getProperty("link", "").trim());
+        String version = System.getProperty("jpackage.app-version", "");
+        String page = """
+                <!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>Despre ANAF Interactive</title><style>
+                :root { color-scheme: light dark; --muted: #888; --accent: #1565c0; }
+                body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; }
+                h1 { font-size: 1.5rem; margin: 0 0 .25rem; } .muted { color: var(--muted); font-size: .9rem; } a { color: var(--accent); }
+                .card { border: 1px solid #8884; border-radius: 10px; padding: 1rem 1.2rem; margin: 1.2rem 0; }
+                </style></head><body>
+                <h1>ANAF Interactive</h1>
+                <div class="muted">%s</div>
+                <p>ANAF Interactive este darul meu pentru micii întreprinzători și contabilii lor: un mod mai simplu de a lucra cu ANAF
+                (declarații, SPV, facturi electronice), gratuit și cu sursele la vedere.</p>
+                <div class="card"><b>%s</b>%s
+                <p>Sunt disponibil pentru consultanță: integrări cu ANAF, automatizări contabile, software pentru firme mici.%s</p></div>
+                <p class="muted">Proiect neoficial al Incremental Community, fără legătură cu ANAF. Validatoarele și documentația aparțin ANAF.
+                Sursele: <a href="https://github.com/IncrementalCommunity/declaratii-anaf">github.com/IncrementalCommunity/declaratii-anaf</a> (AGPL).
+                · <a href="/">Înapoi</a></p>
+                </body></html>
+                """.formatted(version.isEmpty() ? "" : "versiunea " + aboutEsc(version), name,
+                contact.isEmpty() ? "" : "<br><a href=\"mailto:" + contact + "\">" + contact + "</a>",
+                link.isEmpty() ? "" : " Dacă v-a fost de folos, îmi puteți <a href=\"" + link + "\">oferi o cafea</a>.");
+        return Response.ok(page, "text/html;charset=utf-8").build();
+    }
+
+    private static String aboutEsc(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
     /** A text resource of the app (a page), as resource() reads it. */
     static String resourceText(String name) {
         return resource(name);

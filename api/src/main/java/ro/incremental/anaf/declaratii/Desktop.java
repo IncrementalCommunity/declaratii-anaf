@@ -93,6 +93,7 @@ public final class Desktop {
             menu.add(watchedFolderMenu(icon));
         }
         menu.addSeparator();
+        menu.add(item("Despre ANAF Interactive", () -> browse(base + "/despre")));
         menu.add(item("Ieșire", () -> System.exit(0)));
         icon.setImageAutoSize(true);
         icon.addActionListener(e -> general.Main.openWindow());   // double-click (Windows, Linux)
