@@ -300,6 +300,16 @@ Calea obișnuită rămâne cea de mai sus: cardul stă pe calculatorul dumneavoa
    docker run -v /run/anaf/card.sock:/run/anaf/card.sock -e P11_KIT_SERVER_ADDRESS=unix:path=/run/anaf/card.sock ghcr.io/incrementalcommunity/declaratii-anaf
    ```
 
+Pe același Mac, cu Docker Desktop, nu e nevoie de SSH, dar Docker Desktop nu poate da unui container un socket al Mac-ului; trece printr-un port local, cu puntea din program (`card-bridge`, numai pe 127.0.0.1):
+
+```bash
+"/Applications/ANAF Interactive.app/Contents/MacOS/ANAF Interactive" card-bridge tcp:127.0.0.1:7011 unix:$HOME/.p11-card.sock
+docker run -e ANAF_CARD_BRIDGE=unix:/tmp/anaf-card.sock=tcp:host.docker.internal:7011 \
+           -e P11_KIT_SERVER_ADDRESS=unix:path=/tmp/anaf-card.sock ghcr.io/incrementalcommunity/declaratii-anaf
+```
+
+În container, programul deschide singur socket-ul `/tmp/anaf-card.sock` și îl leagă de portul Mac-ului înainte să atingă cardul. Portul nu are permisiuni ca un fișier: orice program de pe Mac îl poate deschide cât timp puntea rulează, deci porniți-o doar cât e nevoie.
+
 Cardul face o operație o dată, oricâte containere îl folosesc. Cine poate deschide socket-ul poate semna în numele titularului (cu PIN-ul), deci socket-ul rămâne pe serverul Docker, doar pentru containerele care au nevoie de el; oprirea `p11-kit server` sau a conexiunii SSH ia cardul înapoi.
 
 ## Configurare

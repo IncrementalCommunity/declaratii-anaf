@@ -101,8 +101,14 @@ public class JobQueueServer {
      * bin/api batch <folder> ...  no server: validate a folder and leave PDFs or .err.txt files (see Batch)
      * bin/api mcp                 MCP over stdio, for an AI assistant (see McpServer)
      * bin/api desktop             the service in the background, DUKIntegrator's window and a tray icon (see Desktop)
+     * bin/api card-bridge <a> <b> a card shared by p11-kit, carried between a Unix socket and a TCP port (see CardBridge)
      */
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].equals("card-bridge")) {
+            CardBridge.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
+        CardBridge.fromEnvironment();   // a card shared from the host, for serve, batch and mcp alike
         if (args.length > 0 && args[0].equals("batch")) {
             Batch.main(java.util.Arrays.copyOfRange(args, 1, args.length));
             return;
@@ -116,7 +122,7 @@ public class JobQueueServer {
             return;
         }
         if (args.length > 0 && !args[0].equals("serve")) {
-            System.err.println("Folosire: api [serve] | api batch <folder> [optiuni] | api mcp | api desktop");
+            System.err.println("Folosire: api [serve] | api batch <folder> [optiuni] | api mcp | api desktop | api card-bridge <asculta> <tinta>");
             System.exit(2);
         }
         serve();
