@@ -182,17 +182,11 @@ public final class FormRegistry {
     /**
      * The per-user cache that holds what was fetched from static.anaf.ro, with the package's catalog copied in
      * (replaced when the package brings a newer one): ANAF_CACHE, else %LOCALAPPDATA%\declaratii-anaf on Windows,
-     * ~/Library/Caches/declaratii-anaf on macOS, $XDG_CACHE_HOME (or ~/.cache)/declaratii-anaf elsewhere.
+     * ~/Library/Caches/easyforme.ro on macOS, $XDG_CACHE_HOME (or ~/.cache)/declaratii-anaf elsewhere.
      */
     private static File lazyCache(File packaged) {
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        String home = System.getProperty("user.home");
-        File dir;
-        if (System.getenv("ANAF_CACHE") != null && !System.getenv("ANAF_CACHE").isEmpty()) dir = new File(System.getenv("ANAF_CACHE"));
-        else if (os.contains("win") && System.getenv("LOCALAPPDATA") != null) dir = new File(System.getenv("LOCALAPPDATA"), "declaratii-anaf");
-        else if (os.contains("mac")) dir = new File(home, "Library/Caches/declaratii-anaf");
-        else if (System.getenv("XDG_CACHE_HOME") != null && !System.getenv("XDG_CACHE_HOME").isEmpty()) dir = new File(System.getenv("XDG_CACHE_HOME"), "declaratii-anaf");
-        else dir = new File(home, ".cache/declaratii-anaf");
+        String env = System.getenv("ANAF_CACHE");
+        File dir = env != null && !env.isEmpty() ? new File(env) : general.UserData.cacheDir();
         File catalog = new File(dir, Catalog.FILE_NAME);
         try {
             if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Nu pot crea " + dir);

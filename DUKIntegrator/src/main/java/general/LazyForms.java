@@ -113,20 +113,15 @@ public final class LazyForms {
 
     /**
      * The download cache shared with the service (FormRegistry's lazy mirror): ANAF_MIRROR (a mirror folder, full or
-     * lazy), else ANAF_CACHE, else %LOCALAPPDATA%\declaratii-anaf (Windows), ~/Library/Caches/declaratii-anaf (macOS),
-     * $XDG_CACHE_HOME or ~/.cache/declaratii-anaf (Linux).
+     * lazy), else ANAF_CACHE, else the user's cache folder (UserData.cacheDir: ~/Library/Caches/easyforme.ro and its like).
+     * The older "declaratii-anaf" cache folder is renamed once.
      */
     static File cacheDir() {
         for (String env : new String[]{"ANAF_MIRROR", "ANAF_CACHE"}) {
             String v = System.getenv(env);
             if (v != null && !v.isBlank()) return new File(v.trim());
         }
-        String os = System.getProperty("os.name", "").toLowerCase();
-        String home = System.getProperty("user.home");
-        if (os.contains("win") && System.getenv("LOCALAPPDATA") != null) return new File(System.getenv("LOCALAPPDATA"), "declaratii-anaf");
-        if (os.contains("mac")) return new File(home, "Library/Caches/declaratii-anaf");
-        String xdg = System.getenv("XDG_CACHE_HOME");
-        return new File(xdg != null && !xdg.isBlank() ? xdg : home + "/.cache", "declaratii-anaf");
+        return UserData.cacheDir();
     }
 
     private static void fromAnaf(String path, Path tmp) throws IOException, InterruptedException {

@@ -51,6 +51,40 @@ public final class UserData {
         return d;
     }
 
+    private static volatile File cache;
+
+    /**
+     * Where files fetched from ANAF are kept, shared by the window and the service: ~/Library/Caches/easyforme.ro
+     * (macOS), %LOCALAPPDATA%\easyforme.ro-cache (Windows), $XDG_CACHE_HOME or ~/.cache/easyforme.ro (Linux). The
+     * older "declaratii-anaf" folder is renamed once.
+     */
+    public static File cacheDir() {
+        File c = cache;
+        if (c == null) {
+            synchronized (UserData.class) {
+                if ((c = cache) == null) {
+                    String os = System.getProperty("os.name", "").toLowerCase();
+                    String home = System.getProperty("user.home");
+                    File parent;
+                    String name = NAME;
+                    if (os.contains("win") && System.getenv("LOCALAPPDATA") != null) {
+                        parent = new File(System.getenv("LOCALAPPDATA"));
+                        name = NAME + "-cache";   // the data folder has the plain name there
+                    } else if (os.contains("mac")) parent = new File(home, "Library/Caches");
+                    else {
+                        String xdg = System.getenv("XDG_CACHE_HOME");
+                        parent = new File(xdg != null && !xdg.isEmpty() ? xdg : home + "/.cache");
+                    }
+                    c = new File(parent, name);
+                    File old = new File(parent, "declaratii-anaf");
+                    if (!c.exists() && old.isDirectory() && !old.renameTo(c)) c = old;
+                    cache = c;
+                }
+            }
+        }
+        return c;
+    }
+
     /** Sets Main's config, lib and root folders to the user's folder, when installed and no -c was given. */
     public static void prepare() {
         if (!INSTALLED || (Main._configPath != null && !Main._configPath.isEmpty())) return;
