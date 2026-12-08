@@ -74,6 +74,15 @@ public final class Desktop {
         menu.add(item("Deschide DUKIntegrator", general.Main::openWindow));
         menu.add(item("Formulare C168 și D212", () -> browse(base + "/formular")));
         menu.add(item("Mesaje SPV", () -> browse(base + "/spv")));
+        menu.add(item("Deschide folderul de arhive", () -> {
+            try {
+                File dir = Archive.dir();
+                dir.mkdirs();
+                java.awt.Desktop.getDesktop().open(dir);
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(null, Archive.dir().getPath() + "\n" + e.getMessage());
+            }
+        }));
         menu.add(item("Pagina web (validare, PDF)", () -> browse(base + "/")));
         menu.add(item("Folderul cu PDF-urile create de asistent", () -> {
             try {
