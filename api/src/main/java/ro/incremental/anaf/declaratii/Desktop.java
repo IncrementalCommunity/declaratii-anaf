@@ -261,11 +261,12 @@ public final class Desktop {
                     + "&bull; <b>Formulare pentru persoane fizice</b>: contractul de închiriere (C168) și declarația unică (D212).<br>"
                     + "&bull; <b>DUKIntegrator</b>: validare, PDF și semnare pentru toate declarațiile.<br>"
                     + "&bull; <b>Folder monitorizat</b> și <b>asistent AI</b> (MCP), din meniul din tray.</p>"
-                    + "<p>easyforme.ro este cadoul meu pentru micii întreprinzători și contabilii lor. Sunt disponibil pentru consultanță: "
-                    + "integrări cu ANAF, automatizări contabile, software pentru firme mici.<br><b>" + WebForms.aboutValue("name") + "</b>"
-                    + (WebForms.aboutValue("email").isEmpty() ? "" : " · " + WebForms.aboutValue("email")) + "</p>"
+                    + "<p>easyforme.ro este cadoul meu pentru micii întreprinzători și contabilii lor.<br><b>" + WebForms.aboutValue("name") + "</b>"
+                    + (WebForms.aboutValue("email").isEmpty() ? "" : " · " + WebForms.aboutValue("email"))
+                    + ", arhitect de soluții cloud, AI și date. Ajut companii să-și construiască strategia de AI și de date și să-și integreze sistemele.</p>"
+                    + "<p>Vreți suport, funcții noi sau aveți o idee de integrare cu programele firmei? Programați o discuție cu mine.</p>"
                     + "<p>Ceva nu merge sau lipsește? Spuneți-mi pe GitHub, la Issues: orice problemă raportată face aplicația mai bună pentru toți.</p>"
-                    + "<p style='color:gray'>Proiect neoficial, gratuit, cu sursele la vedere" + (version().isEmpty() ? "" : ", versiunea " + version())
+                    + "<p style='color:gray'>Proiect neoficial, gratuit, cu sursele la vedere, oferit „așa cum este”, fără garanții" + (version().isEmpty() ? "" : ", versiunea " + version())
                     + ". Datele rămân pe acest calculator.</p></div></html>");
             text.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
             panel.add(text);
@@ -276,11 +277,12 @@ public final class Desktop {
                     {"Declarația unică D212, completă", (Runnable) () -> browse(base + "/formular/d212")},
                     {"Deschide DUKIntegrator", (Runnable) general.Main::openWindow},
                     {"Scrie-mi un e-mail", (Runnable) () -> browse("mailto:" + WebForms.aboutRaw("email"))},
-                    {"Oferă-mi o cafea", (Runnable) () -> browse(WebForms.aboutRaw("link"))},
-                    {"Raportează o problemă pe GitHub", (Runnable) () -> browse(ISSUES)}};
+                    {"Contact și programări (alexproca.eu)", (Runnable) () -> browse(WebForms.aboutRaw("link"))},
+                    {"Raportează o problemă pe GitHub", (Runnable) () -> browse(ISSUES)},
+                    {"Termeni și condiții", (Runnable) () -> browse("https://easyforme.ro/termeni")}};
             for (Object[] l : links) {
                 if (l[0].equals("Scrie-mi un e-mail") && WebForms.aboutRaw("email").isEmpty()) continue;
-                if (l[0].equals("Oferă-mi o cafea") && !WebForms.aboutRaw("link").matches("https?://\\S+")) continue;
+                if (l[0].equals("Contact și programări (alexproca.eu)") && !WebForms.aboutRaw("link").matches("https?://\\S+")) continue;
                 JButton b = new JButton((String) l[0]);
                 b.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
                 b.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, b.getPreferredSize().height));

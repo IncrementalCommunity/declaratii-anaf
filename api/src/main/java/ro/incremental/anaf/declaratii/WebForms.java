@@ -63,16 +63,18 @@ final class WebForms {
                 <p>easyforme.ro este cadoul meu pentru micii întreprinzători și contabilii lor: un mod mai simplu de a lucra cu ANAF
                 (declarații, SPV, facturi electronice), gratuit și cu sursele la vedere.</p>
                 <div class="card"><b>%s</b>%s
-                <p>Sunt disponibil pentru consultanță: integrări cu ANAF, automatizări contabile, software pentru firme mici.%s</p></div>
+                <p>Arhitect de soluții cloud, AI și date. Ajut companii să-și construiască strategia de AI și de date și să-și integreze sistemele.</p>
+                <p>Vreți suport, funcții noi sau aveți o idee de integrare cu programele firmei?%s</p></div>
                 <p>Ceva nu merge sau lipsește? <a href="https://github.com/IncrementalCommunity/easyforme.ro/issues">Raportați o problemă pe GitHub</a>:
                 orice problemă raportată face aplicația mai bună pentru toți.</p>
-                <p class="muted">Proiect neoficial al Incremental Community, fără legătură cu ANAF. Validatoarele și documentația aparțin ANAF.
+                <p class="muted">Proiect neoficial, fără legătură cu ANAF, oferit „așa cum este”, fără garanții
+                (<a href="https://easyforme.ro/termeni">termeni și condiții</a>). Validatoarele și documentația aparțin ANAF.
                 <a href="https://easyforme.ro">easyforme.ro</a> · Sursele: <a href="https://github.com/IncrementalCommunity/easyforme.ro">github.com/IncrementalCommunity/easyforme.ro</a> (AGPL).
                 · <a href="/">Înapoi</a></p>
                 </body></html>
                 """.formatted(version.isEmpty() ? "" : "versiunea " + aboutEsc(version), name,
                 contact.isEmpty() ? "" : "<br><a href=\"mailto:" + contact + "\">" + contact + "</a>",
-                link.isEmpty() ? "" : " Dacă v-a fost de folos, îmi puteți <a href=\"" + link + "\">oferi o cafea</a>.");
+                link.isEmpty() ? "" : " <a href=\"" + link + "\">Programați o discuție cu mine</a>.");
         return Response.ok(page, "text/html;charset=utf-8").build();
     }
 

@@ -2,7 +2,7 @@
 
 [easyforme.ro](https://easyforme.ro) · Aplicația care include DUKIntegrator și face mai mult: validare, PDF și semnare pentru declarațiile fiscale ANAF, printr-un serviciu HTTP și o pagină web, cu **toate versiunile** validatoarelor publicate de ANAF pentru DUKIntegrator, din 2011 până azi.
 
-> Proiect **neoficial** al [Incremental Community](http://incrementalcommunity.ro), întreținut de [Alex Proca](https://github.com/alexproca). Validatoarele, generatoarele PDF și documentația aparțin ANAF și sunt preluate neschimbate de pe [static.anaf.ro](https://static.anaf.ro/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm).
+> Proiect **neoficial**, întreținut de [Alex Proca](https://github.com/alexproca). Validatoarele, generatoarele PDF și documentația aparțin ANAF și sunt preluate neschimbate de pe [static.anaf.ro](https://static.anaf.ro/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm).
 
 ## Descarcă easyforme.ro
 
