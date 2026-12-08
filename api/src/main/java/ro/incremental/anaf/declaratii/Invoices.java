@@ -140,36 +140,15 @@ final class Invoices {
         return t.contains("PRIMIT") ? "achizitii" : t.contains("TRIMIS") ? "vanzari" : "altele";
     }
 
-    /** Moves an e-invoice archived before the folders existed (ZIP and PDF) to its folder and records the new place. */
-    private static Archive.Message placed(Archive.Store store, Archive.Message m) throws Exception {
-        if (m.file() == null || m.file().isBlank()) return m;
-        String ext = m.file().substring(m.file().lastIndexOf('.'));
-        String want = Archive.relative("efactura", m.cif(), folder(m.tip()), m.createdAt(), m.id());
-        if (m.file().equals(want + ext)) return m;
-        File from = new File(Archive.dir(), m.file()), to = new File(Archive.dir(), want + ext);
-        if (!from.isFile()) return m;
-        java.nio.file.Files.createDirectories(to.getParentFile().toPath());
-        java.nio.file.Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        File pdf = new File(from.getPath().replaceFirst("\\.[A-Za-z0-9]+$", "") + ".pdf");
-        if (pdf.isFile()) java.nio.file.Files.move(pdf.toPath(), new File(Archive.dir(), want + ".pdf").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        Archive.Message moved = new Archive.Message(m.source(), m.id(), m.cif(), m.tip(), m.detalii(), m.dataCreare(), m.createdAt(), m.idSolicitare(), want + ext,
-                m.contentType(), m.sha256(), m.size(), m.downloadedAt());
-        store.remove(m.source(), m.id());
-        store.add(moved);
-        // the month and tax code folders left empty go
-        for (File d = from.getParentFile(); d != null && !d.equals(Archive.dir()) && d.isDirectory() && d.list() != null && d.list().length == 0; d = d.getParentFile()) d.delete();
-        return moved;
-    }
-
     /** Invoices for archived e-Factura ZIPs that have none yet (archived before this existed, or by an older version). */
     static int backfill() {
         int added = 0;
+        if (Archive.relocate() < 0) return -1;
         try {
             Archive.Store store = Archive.store();
             for (int offset = 0; ; offset += 200) {
                 Archive.Page page = store.list("efactura", null, null, null, offset, 200);
-                for (Archive.Message old : page.items()) {
-                    Archive.Message m = placed(store, old);
+                for (Archive.Message m : page.items()) {
                     Invoice inv = store.invoice(m.id());
                     if (inv == null) {
                         File f = Archive.file(m);

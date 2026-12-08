@@ -119,11 +119,59 @@ final class Archive {
         return rel;
     }
 
-    /** Where a document goes, without its extension: source/tax code[/kind]/year/month/id. */
+    /**
+     * Where a document goes, without its extension: tax code/source[/kind]/year/month/id. The tax code is on top, so
+     * one company's documents are one folder, to copy or hand over as it is.
+     */
     static String relative(String source, String cif, String kind, String createdAt, String id) {
         String ym = createdAt != null && createdAt.length() >= 7 ? createdAt.substring(0, 4) + "/" + createdAt.substring(5, 7) : "fara-data";
-        return source + "/" + (cif == null || cif.isBlank() ? "fara-cif" : cif.replaceAll("[^0-9A-Za-z]", "")) + "/" + (kind == null ? "" : kind + "/") + ym + "/"
+        return (cif == null || cif.isBlank() ? "fara-cif" : cif.replaceAll("[^0-9A-Za-z]", "")) + "/" + source + "/" + (kind == null ? "" : kind + "/") + ym + "/"
                 + id.replaceAll("[^0-9A-Za-z_-]", "");
+    }
+
+    /**
+     * Moves documents archived under an older layout to where they belong now (with an e-invoice's PDF beside its
+     * ZIP) and records the new places. Returns how many moved, -1 when the database could not be used.
+     */
+    static synchronized int relocate() {
+        int moved = 0;
+        try {
+            Store store = store();
+            for (String source : new String[]{"spv", "efactura", "recipisa"}) {
+                List<Message> all = new ArrayList<>();
+                for (int offset = 0; ; offset += 200) {
+                    Page page = store.list(source, null, null, null, offset, 200);
+                    all.addAll(page.items());
+                    if (page.items().size() < 200) break;
+                }
+                for (Message m : all) {
+                    if (m.file() == null || m.file().isBlank()) continue;
+                    String ext = m.file().substring(m.file().lastIndexOf('.'));
+                    String want = relative(source, m.cif(), source.equals("efactura") ? Invoices.folder(m.tip()) : null, m.createdAt(), m.id());
+                    if (m.file().equals(want + ext)) continue;
+                    File from = new File(dir(), m.file()), to = new File(dir(), want + ext);
+                    if (!from.isFile()) continue;
+                    Files.createDirectories(to.getParentFile().toPath());
+                    Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    File pdf = new File(from.getPath().replaceFirst("\\.[A-Za-z0-9]+$", "") + ".pdf");
+                    if (!ext.equals(".pdf") && pdf.isFile()) Files.move(pdf.toPath(), new File(dir(), want + ".pdf").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    store.remove(m.source(), m.id());
+                    store.add(new Message(m.source(), m.id(), m.cif(), m.tip(), m.detalii(), m.dataCreare(), m.createdAt(), m.idSolicitare(), want + ext,
+                            m.contentType(), m.sha256(), m.size(), m.downloadedAt()));
+                    moved++;
+                    // folders left empty (but for Finder's own file) go
+                    for (File d = from.getParentFile(); d != null && !d.equals(dir()) && d.isDirectory(); d = d.getParentFile()) {
+                        String[] left = d.list();
+                        if (left == null || left.length > 1 || left.length == 1 && !left[0].equals(".DS_Store")) break;
+                        if (left.length == 1) new File(d, ".DS_Store").delete();
+                        if (!d.delete()) break;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            return -1;
+        }
+        return moved;
     }
 
     /** The archived file, only if it is really inside the archive folder. */
