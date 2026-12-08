@@ -177,7 +177,7 @@ final class Archive {
     /**
      * An export for handing over or backing up: a ZIP with the folders of the chosen tax codes and an arhiva.duckdb
      * holding only their records (messages, invoices with XML and signature). Unpacked as the archive folder of
-     * another easyforme, it is that company's archive. Returns the ZIP, a temporary file.
+     * another easyforme.ro, it is that company's archive. Returns the ZIP, a temporary file.
      */
     static synchronized File export(java.util.Collection<String> cifs) throws Exception {
         Store store = store();
@@ -191,7 +191,7 @@ final class Archive {
         }
         File db = new File(work, "arhiva.duckdb");
         Store copy = new JdbcStore("jdbc:duckdb:" + db.getAbsolutePath(), null, null);
-        File zip = new File(work, "easyforme-arhiva-" + java.time.LocalDate.now() + ".zip");
+        File zip = new File(work, "easyforme.ro-arhiva-" + java.time.LocalDate.now() + ".zip");
         try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(zip)))) {
             for (String cif : new java.util.TreeSet<>(cifs)) {
                 if (!cif.matches("[0-9A-Za-z-]{1,20}")) continue;

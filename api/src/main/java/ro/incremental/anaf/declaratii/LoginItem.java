@@ -32,6 +32,9 @@ final class LoginItem {
                 Files.delete(old.toPath());
                 set(true);
             }
+            // the app was renamed or moved since the login item was made: it is written again for where the app is now
+            File mine = plist();
+            if (supported() && mine.isFile() && !Files.readString(mine.toPath()).contains(xml(app()))) set(true);
         } catch (Exception ignored) {
         }
     }
@@ -45,7 +48,7 @@ final class LoginItem {
         if (os.equals("mac")) return plist().isFile();
         if (os.equals("linux")) return desktop().isFile();
         try {
-            Process p = new ProcessBuilder("reg", "query", RUN_KEY, "/v", "easyforme").redirectErrorStream(true).start();
+            Process p = new ProcessBuilder("reg", "query", RUN_KEY, "/v", "easyforme.ro").redirectErrorStream(true).start();
             return p.waitFor() == 0;
         } catch (Exception e) {
             return false;
@@ -81,10 +84,10 @@ final class LoginItem {
                     return;
                 }
                 desktop().getParentFile().mkdirs();
-                Files.writeString(desktop().toPath(), "[Desktop Entry]\nType=Application\nName=easyforme\nExec=\"" + app + "\"\nX-GNOME-Autostart-enabled=true\n", StandardCharsets.UTF_8);
+                Files.writeString(desktop().toPath(), "[Desktop Entry]\nType=Application\nName=easyforme.ro\nExec=\"" + app + "\"\nX-GNOME-Autostart-enabled=true\n", StandardCharsets.UTF_8);
             }
-            default -> run(on ? new String[]{"reg", "add", RUN_KEY, "/v", "easyforme", "/t", "REG_SZ", "/d", "\"" + app + "\"", "/f"}
-                    : new String[]{"reg", "delete", RUN_KEY, "/v", "easyforme", "/f"});
+            default -> run(on ? new String[]{"reg", "add", RUN_KEY, "/v", "easyforme.ro", "/t", "REG_SZ", "/d", "\"" + app + "\"", "/f"}
+                    : new String[]{"reg", "delete", RUN_KEY, "/v", "easyforme.ro", "/f"});
         }
     }
 
@@ -112,7 +115,7 @@ final class LoginItem {
 
     private static File desktop() {
         String cfg = System.getenv("XDG_CONFIG_HOME");
-        return new File(cfg != null && !cfg.isBlank() ? cfg : System.getProperty("user.home") + "/.config", "autostart/easyforme.desktop");
+        return new File(cfg != null && !cfg.isBlank() ? cfg : System.getProperty("user.home") + "/.config", "autostart/easyforme.ro.desktop");
     }
 
     private static String xml(String s) {

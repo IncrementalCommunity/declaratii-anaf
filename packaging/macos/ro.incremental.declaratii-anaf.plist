@@ -3,7 +3,7 @@
 <!--
   The service without the window, started at login and restarted if it stops, for programs that validate
   declarations over HTTP (a release gate, an accounting program). It runs the installed app
-  (/Applications/easyforme.app) in serve mode, so it shares the app's download cache and is updated with it.
+  (/Applications/easyforme.ro.app) in serve mode, so it shares the app's download cache and is updated with it.
   The tray app keeps its own port (5180); this copy listens on PORT below.
 
   Install:  cp packaging/macos/ro.incremental.declaratii-anaf.plist ~/Library/LaunchAgents/
@@ -17,7 +17,7 @@
     <string>ro.incremental.declaratii-anaf</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/Applications/easyforme.app/Contents/MacOS/easyforme</string>
+        <string>/Applications/easyforme.ro.app/Contents/MacOS/easyforme.ro</string>
         <string>serve</string>
     </array>
     <key>EnvironmentVariables</key>

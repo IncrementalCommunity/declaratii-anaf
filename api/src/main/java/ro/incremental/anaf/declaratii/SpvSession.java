@@ -391,7 +391,7 @@ final class SpvSession {
         java.awt.EventQueue.invokeAndWait(() -> {
             javax.swing.JPasswordField field = new javax.swing.JPasswordField(12);
             int choice = javax.swing.JOptionPane.showConfirmDialog(null, new Object[]{"PIN-ul cardului pentru sesiunea SPV:", field},
-                    "easyforme: sesiune SPV", javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.QUESTION_MESSAGE);
+                    "easyforme.ro: sesiune SPV", javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.QUESTION_MESSAGE);
             result[0] = choice == javax.swing.JOptionPane.OK_OPTION ? field.getPassword() : null;
         });
         return result[0];

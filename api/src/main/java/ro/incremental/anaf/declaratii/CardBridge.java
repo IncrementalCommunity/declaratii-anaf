@@ -17,7 +17,7 @@ import java.nio.file.Path;
  * Carries a card shared by "p11-kit server" between a Unix socket and a TCP port, both ways, byte for byte. Docker
  * Desktop cannot pass a socket of the Mac into a container, but a container reaches the Mac's ports through
  * host.docker.internal; so the Mac runs
- *   easyforme card-bridge tcp:127.0.0.1:7011 unix:/path/of/p11-kit.sock
+ *   easyforme.ro card-bridge tcp:127.0.0.1:7011 unix:/path/of/p11-kit.sock
  * and the container, with ANAF_CARD_BRIDGE=unix:/tmp/anaf-card.sock=tcp:host.docker.internal:7011 and
  * P11_KIT_SERVER_ADDRESS=unix:path=/tmp/anaf-card.sock, gets the socket p11-kit's client expects. Only 127.0.0.1 may
  * be listened on: the card must not be offered to the network.

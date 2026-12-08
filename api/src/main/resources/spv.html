@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mesaje SPV · easyforme</title>
+<title>Mesaje SPV · easyforme.ro</title>
 <style>
   :root { color-scheme: light dark; --line: #8884; --muted: #888; --ok: #2e7d32; --warn: #b26a00; --err: #c62828; --accent: #1565c0; }
   body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
@@ -51,7 +51,7 @@
 <div id="master">
 <h1>Mesaje SPV</h1>
 <p class="lead">Arhiva locală a mesajelor din Spațiul Privat Virtual și a facturilor electronice. ANAF le ține doar o perioadă;
-  aici rămân. „Sincronizează” deschide sesiunea cu cardul și aduce ce lipsește. <a href="/">easyforme</a> · <a href="/formular">Formulare</a></p>
+  aici rămân. „Sincronizează” deschide sesiunea cu cardul și aduce ce lipsește. <a href="/">easyforme.ro</a> · <a href="/formular">Formulare</a></p>
 
 <section id="request" class="banner" hidden>
   <div class="row">
@@ -99,7 +99,7 @@
 <dialog id="exportDialog" style="max-width:520px;width:92vw;border:1px solid var(--line);border-radius:10px;padding:1rem 1.2rem">
   <h2 style="font-size:1.05rem;margin:0 0 .4rem">Exportă arhiva</h2>
   <p class="muted" style="margin:0 0 .6rem">Un fișier ZIP cu folderele firmelor alese și o bază de date <code>arhiva.duckdb</code> doar cu datele lor.
-    Despachetat ca folder de arhivă al altui easyforme, este arhiva acelor firme.</p>
+    Despachetat ca folder de arhivă al altui easyforme.ro, este arhiva acelor firme.</p>
   <details id="exportPick" open>
     <summary id="exportSummary" style="cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:.45rem .6rem">Toate firmele</summary>
     <div id="exportList" style="max-height:38vh;overflow:auto;padding:.4rem .2rem"></div>
@@ -388,7 +388,7 @@ $('exportGo').onclick = async () => {
     const blob = await r.blob();
     const name = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = name ? name[1] : 'easyforme-arhiva.zip';
+    a.href = URL.createObjectURL(blob); a.download = name ? name[1] : 'easyforme.ro-arhiva.zip';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     out.className = 'ok'; out.textContent = 'Exportat: ' + a.download + ' (' + (blob.size / 1048576).toFixed(1) + ' MB), în folderul de descărcări.';

@@ -52,15 +52,15 @@ final class WebForms {
         String version = System.getProperty("jpackage.app-version", "");
         String page = """
                 <!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>Despre easyforme</title><style>
+                <title>Despre easyforme.ro</title><style>
                 :root { color-scheme: light dark; --muted: #888; --accent: #1565c0; }
                 body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; }
                 h1 { font-size: 1.5rem; margin: 0 0 .25rem; } .muted { color: var(--muted); font-size: .9rem; } a { color: var(--accent); }
                 .card { border: 1px solid #8884; border-radius: 10px; padding: 1rem 1.2rem; margin: 1.2rem 0; }
                 </style></head><body>
-                <h1>easyforme</h1>
+                <h1>easyforme.ro</h1>
                 <div class="muted">%s</div>
-                <p>easyforme este cadoul meu pentru micii întreprinzători și contabilii lor: un mod mai simplu de a lucra cu ANAF
+                <p>easyforme.ro este cadoul meu pentru micii întreprinzători și contabilii lor: un mod mai simplu de a lucra cu ANAF
                 (declarații, SPV, facturi electronice), gratuit și cu sursele la vedere.</p>
                 <div class="card"><b>%s</b>%s
                 <p>Sunt disponibil pentru consultanță: integrări cu ANAF, automatizări contabile, software pentru firme mici.%s</p></div>

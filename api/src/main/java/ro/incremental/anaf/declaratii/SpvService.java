@@ -42,7 +42,7 @@ final class SpvService {
         o.put("spv", 1);
         o.put("filing", 1);
         o.put("archive", 1);
-        o.put("app", "easyforme");
+        o.put("app", "easyforme.ro");
         return FormsWebService.json(200, o);
     }
 
@@ -406,7 +406,7 @@ final class SpvService {
      * another site gets nothing: no Origin of its own, and the browser marks the call as cross-site).
      */
     private static Response pageGuard(Request r, boolean changes) {
-        if (SpvSession.headless()) return error(404, "no_page", "Pagina SPV exista doar in aplicatia easyforme");
+        if (SpvSession.headless()) return error(404, "no_page", "Pagina SPV exista doar in aplicatia easyforme.ro");
         if (!AccessFilter.isLoopback(r.remoteAddress())) return error(403, "not_local", "Pagina SPV se deschide doar pe acest calculator");
         String host = r.header("Host");
         if (host == null || !host.matches("(127\\.0\\.0\\.1|localhost)(:\\d+)?")) return error(403, "host", "Deschideti pagina la 127.0.0.1");

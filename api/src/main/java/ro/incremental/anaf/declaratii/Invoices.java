@@ -256,7 +256,7 @@ final class Invoices {
         for (Element note : children(root, "Note")) doc.add(spaced(new com.itextpdf.text.Paragraph(t(text(note)), small)));
         String iban = text(child(child(child(root, "PaymentMeans"), "PayeeFinancialAccount"), "ID"));
         if (!iban.isEmpty()) doc.add(spaced(new com.itextpdf.text.Paragraph(t("Cont: " + iban), normal)));
-        doc.add(spaced(new com.itextpdf.text.Paragraph(t("PDF făcut de easyforme din XML-ul facturii electronice (mesajul ANAF " + inv.id() + "); documentul oficial este XML-ul din arhiva ZIP."), small)));
+        doc.add(spaced(new com.itextpdf.text.Paragraph(t("PDF făcut de easyforme.ro din XML-ul facturii electronice (mesajul ANAF " + inv.id() + "); documentul oficial este XML-ul din arhiva ZIP."), small)));
         doc.close();
         return out.toByteArray();
     }
@@ -383,7 +383,7 @@ final class Invoices {
         Element means = child(root, "PaymentMeans");
         String iban = text(child(child(means, "PayeeFinancialAccount"), "ID"));
         if (!iban.isEmpty()) b.append("<p class=\"muted\">Cont: ").append(esc(iban)).append("</p>");
-        b.append("<p class=\"muted\">Pagină făcută de easyforme din XML-ul facturii electronice (mesajul ").append(esc(inv.id())).append("); documentul oficial este XML-ul.</p></body></html>");
+        b.append("<p class=\"muted\">Pagină făcută de easyforme.ro din XML-ul facturii electronice (mesajul ").append(esc(inv.id())).append("); documentul oficial este XML-ul.</p></body></html>");
         return b.toString();
     }
 

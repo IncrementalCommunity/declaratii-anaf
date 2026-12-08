@@ -97,12 +97,12 @@ jobs:
           version="${{ inputs.version }}"
           [ -n "$version" ] || version="${GITHUB_REF_NAME#v}"
           tag="v$version"
-          # jpackage names the Windows installer after the app ("easyforme-<v>.msi"): no spaces in published names
+          # jpackage names the Windows installer after the app ("easyforme.ro-<v>.msi"): no spaces in published names
           find packages -type f -name '* *' | while read -r f; do b=$(basename "$f"); mv "$f" "$(dirname "$f")/${b// /-}"; done
           find packages -type f
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --title "declaratii-anaf $version" --notes \
-              "Pachete de descărcat pentru Windows, macOS și Linux: easyforme (aplicația: DUKIntegrator, serviciul, tray, asistent AI prin MCP; .dmg, .exe, .msi, .deb, nesemnate), declaratii-anaf (serviciu și batch) și DUKIntegrator (doar interfața grafică). Fiecare are propriul Java; validatoarele ANAF se aduc de pe static.anaf.ro la prima folosire. Vezi README, secțiunea Descărcare."
+              "Pachete de descărcat pentru Windows, macOS și Linux: easyforme.ro (aplicația: DUKIntegrator, serviciul, tray, asistent AI prin MCP; .dmg, .exe, .msi, .deb, nesemnate), declaratii-anaf (serviciu și batch) și DUKIntegrator (doar interfața grafică). Fiecare are propriul Java; validatoarele ANAF se aduc de pe static.anaf.ro la prima folosire. Vezi README, secțiunea Descărcare."
           fi
           # each file also under a name without the version, so .../releases/latest/download/<name> always works
           mkdir -p stable
