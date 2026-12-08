@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<eTransport xmlns="mfp:anaf:dgti:eTransport:declaratie:v2"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="mfp:anaf:dgti:eTransport:declaratie:v2 file:/D:/formInteractive/_inLucru/_proiecte/eTransport/final/schema_ETR_v2_20221215.xsd"
+  codDeclarant="90000650" refDeclarant="OP-AIC-01">
+  <notificare codTipOperatiune="10">
+    <!-- considerand ca aceasta notificare va primi UIT=6T1Q7E3U0R8T4R32, operatiunile descrise prin fisierele aic_01_modifVehicul_v2.xml si aic_01_confirmare_v2.xml vor actiona asupra ei -->
+    <bunuriTransportate codScopOperatiune="101" codTarifar="08031010" denumireMarfa="Banane calitatea I" cantitate="2500" codUnitateMasura="KGM" greutateNeta="2500" greutateBruta="2550" valoareLeiFaraTva="25000.09"/>
+    <bunuriTransportate codScopOperatiune="101" codTarifar="08051024" denumireMarfa="Portocale sortiment II" cantitate="300" codUnitateMasura="XCT" greutateNeta="6000" greutateBruta="6100" valoareLeiFaraTva="61234.56"/>
+    <partenerComercial codTara="FR" denumire="SOC FR01"/>
+    <dateTransport nrVehicul="VV01AAA" nrRemorca1="RR01AAA" codTaraOrgTransport="RO" codOrgTransport="90000669" denumireOrgTransport="TEST-90000669" dataTransport="2023-01-02"/>
+	<locStartTraseuRutier codPtf="38"/>
+	<locFinalTraseuRutier>
+	  <locatie codJudet="13" denumireLocalitate="CONSTANŢA" denumireStrada="STR. DEPOZITELOR" numar="10" alteInfo="STAND S1"/>
+	</locFinalTraseuRutier>
+    <documenteTransport tipDocument="10" dataDocument="2022-12-28" observatii="CMR - banane/portocale"/>
+    <documenteTransport tipDocument="20" numarDocument="I-12345" dataDocument="2022-12-28" observatii="factura portocale"/>
+	<documenteTransport tipDocument="20" numarDocument="I-12346" dataDocument="2022-12-28" observatii="factura banane"/>
+  </notificare>
+</eTransport>

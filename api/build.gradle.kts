@@ -42,7 +42,7 @@ application {
     mainClass.set("ro.incremental.anaf.declaratii.JobQueueServer")
     // Signing with a smart card reaches the JDK's PKCS#11 wrapper (pdf.Sign)
     applicationDefaultJvmArgs = listOf(
-        "-Xms512m", "-Xmx1024m",
+        "-Xms512m", "-Xmx1024m", "--enable-native-access=ALL-UNNAMED",
         "--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11.wrapper=ALL-UNNAMED",
         "--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11=ALL-UNNAMED",
     )

@@ -236,7 +236,7 @@ fun jpackage(type: String, extra: List<String> = emptyList()) = tasks.register<E
             "--copyright", "ANAF; Incremental Community (AGPL)",
             "--input", appInput.get().destinationDir.absolutePath, "--main-jar", mainJar, "--main-class", "ro.incremental.anaf.declaratii.Desktop",
             "--runtime-image", portableRuntime.get().outputs.files.singleFile.absolutePath,
-            "--java-options", "-Xms512m -Xmx1024m -Dduk.installed=true " +
+            "--java-options", "-Xms512m -Xmx1024m -Dduk.installed=true --enable-native-access=ALL-UNNAMED " +
                 "--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11.wrapper=ALL-UNNAMED " +
                 "--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11=ALL-UNNAMED",
             "--dest", out.absolutePath) + extra

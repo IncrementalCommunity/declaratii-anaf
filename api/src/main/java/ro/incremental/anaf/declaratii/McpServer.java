@@ -176,6 +176,12 @@ final class McpServer {
                 case "read_document" -> readDocument(args);
                 case "smart_pdf_fields" -> SmartPdf.describe(need(args, "form").toUpperCase(Locale.ROOT), SmartPdf.fields(SmartPdf.pdfOf(need(args, "form").toUpperCase(Locale.ROOT))));
                 case "fill_smart_pdf" -> fillSmartPdf(args);
+                case "efactura_create" -> efacturaCreate(args);
+                case "etransport_info" -> etransportInfo(args);
+                case "etransport_check" -> etransportCheck(args);
+                case "anaf_test_upload" -> Filing.testUpload(need(args, "kind"), need(args, "cif"), Files.readString(inOutput(need(args, "file"))));
+                case "anaf_test_status" -> Filing.testStatus(need(args, "kind"), need(args, "id"));
+                case "archive_search" -> archiveSearch(args);
                 case "watched_folder_info" -> watchedFolderInfo();
                 case "submit_to_watched_folder" -> submitToWatchedFolder(args);
                 case "watched_folder_result" -> watchedFolderResult(args);
@@ -241,6 +247,42 @@ final class McpServer {
                 props(p("form", "string", "Codul formularului"),
                         o("values", "Valorile: atribut XML (sau cale de camp) -> valoare; datele ca zz.ll.aaaa", props()),
                         p("file_name", "string", "Optional: numele PDF-ului")), List.of("form", "values")));
+
+        // documents that go straight to ANAF's systems: e-invoices and transport notifications (Filing)
+        JsonObject party = props(p("name", "string", "Denumirea"), p("cif", "string", "Codul fiscal; cu RO in fata daca e platitor de TVA"),
+                p("registration", "string", "Optional: numarul de la registrul comertului (J40/...)"), p("street", "string", "Strada si numarul"),
+                p("city", "string", "Localitatea; pentru Bucuresti: SECTOR1 ... SECTOR6"), p("county", "string", "Judetul ca RO-XX (RO-B Bucuresti, RO-CJ Cluj...)"),
+                p("country", "string", "Optional: tara, implicit RO"));
+        tools.add(tool("efactura_create", "e-Factura: creeaza factura (XML)",
+                "Construieste o factura electronica in formatul RO e-Factura (UBL, CIUS-RO) din datele date si o salveaza in folderul de iesire. Nu o trimite la ANAF. "
+                        + "Intrebati pe rand ce lipseste (furnizor, cumparator, numar, data, linii), confirmati totalurile cu persoana. Calculeaza valorile si TVA-ul pe cote.",
+                props(p("number", "string", "Numarul facturii"), p("issue_date", "string", "Data emiterii, zz.ll.aaaa"), p("due_date", "string", "Optional: scadenta, zz.ll.aaaa"),
+                        p("currency", "string", "Optional: moneda, implicit RON"), o("supplier", "Furnizorul (cel care emite)", party), o("customer", "Cumparatorul", party),
+                        arrObj("lines", "Liniile facturii", props(p("name", "string", "Denumirea produsului sau serviciului"), p("quantity", "number", "Cantitatea"),
+                                p("unit", "string", "Optional: unitatea de masura UN/ECE (H87 bucata, HUR ora, KGM kg, MON luna), implicit H87"),
+                                p("price", "number", "Pretul unitar fara TVA"), p("vat_percent", "number", "Cota de TVA in procente (implicit 21)"),
+                                p("vat_category", "string", "Optional: categoria TVA (S standard, Z cota zero, E scutit, AE taxare inversa, O neplatitor)"))),
+                        p("note", "string", "Optional: o mentiune"), p("iban", "string", "Optional: contul in care se plateste"), p("file_name", "string", "Optional: numele fisierului XML")),
+                List.of("number", "issue_date", "supplier", "customer", "lines")));
+        tools.add(tool("etransport_info", "e-Transport: schema si exemple",
+                "Schema XSD a notificarii RO e-Transport (v2) si exemplele ANAF (notificare, corectie, stergere, confirmare). Cititi-le inainte de a scrie XML-ul unei notificari; "
+                        + "apoi verificati-l cu etransport_check. 'part': schema, notificare (transport national), notificare_aic (achizitie intracomunitara), corectie, stergere, confirmare sau modificare_vehicul; 'find' cauta in schema.",
+                props(p("part", "string", "schema (implicit), notificare, notificare_aic, corectie, stergere, confirmare, modificare_vehicul"), p("find", "string", "Optional: text cautat in schema")), List.of()));
+        tools.add(tool("etransport_check", "e-Transport: verifica si salveaza XML-ul",
+                "Verifica XML-ul unei notificari e-Transport fata de schema ANAF v2 si, daca e bun, il salveaza in folderul de iesire. Nu il trimite la ANAF.",
+                props(p("xml", "string", "XML-ul notificarii"), p("file_name", "string", "Optional: numele fisierului")), List.of("xml")));
+        tools.add(tool("anaf_test_upload", "Incarca in mediul de TEST ANAF",
+                "Incarca o factura (kind=efactura) sau o notificare de transport (kind=etransport) in mediul de TEST al ANAF, cu certificatul de pe card. "
+                        + "Nu are efect fiscal, dar pleaca la ANAF: cereti acordul persoanei inainte de fiecare incarcare. In productie nu se poate incarca de aici.",
+                props(p("kind", "string", "efactura sau etransport"), p("cif", "string", "Codul fiscal al celui care depune, numeric, fara RO"),
+                        p("file", "string", "Calea XML-ului creat cu efactura_create sau etransport_check")), List.of("kind", "cif", "file")));
+        tools.add(tool("anaf_test_status", "Starea unei incarcari de test",
+                "Starea unei incarcari facute cu anaf_test_upload, dupa id_incarcare din raspunsul ANAF.",
+                props(p("kind", "string", "efactura sau etransport"), p("id", "string", "id_incarcare")), List.of("kind", "id")));
+        tools.add(tool("archive_search", "Arhiva locala: mesaje SPV si facturi electronice",
+                "Cauta in arhiva locala a mesajelor SPV si a facturilor electronice primite (numar, furnizor, cumparator, total pentru facturi). Nu contacteaza ANAF.",
+                props(p("source", "string", "Optional: spv sau efactura"), p("q", "string", "Optional: text cautat in detalii"), p("cif", "string", "Optional: CIF"),
+                        p("page", "number", "Optional: pagina, de la 0")), List.of()));
 
         // the tray app's watched folder
         tools.add(tool("watched_folder_info", "Folderul monitorizat",
@@ -663,6 +705,79 @@ final class McpServer {
         }
         if (v instanceof Number n) return new java.math.BigDecimal(n.toString()).stripTrailingZeros().toPlainString();
         return String.valueOf(v);
+    }
+
+    private static String efacturaCreate(JsonObject a) throws Exception {
+        java.util.Map<String, String> sum = new java.util.LinkedHashMap<>();
+        String xml = Filing.invoiceXml(a, sum);
+        Invoices.Invoice check = Invoices.parse("nou", xml.getBytes(StandardCharsets.UTF_8));
+        String name = blankToNull(a.optString("file_name"));
+        if (name == null) name = "factura_" + need(a, "number").replaceAll("[^0-9A-Za-z_-]", "_") + ".xml";
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".xml")) name += ".xml";
+        Path out = uniqueFile(outputDir().resolve(name.replaceAll("[\\\\/:*?\"<>|]", "_")));
+        Files.writeString(out, xml);
+        return "Factura " + check.number() + " din " + check.issueDate() + ": " + check.supplierName() + " -> " + check.customerName() + "\n"
+                + "Fara TVA " + sum.get("net") + ", TVA " + sum.get("tax") + ", total " + sum.get("total") + " " + sum.get("currency") + "\n"
+                + "XML salvat: " + out + "\n"
+                + "Nu a fost trimisa. Regulile ANAF (CIUS-RO) nu sunt verificate local inca; anaf_test_upload o incarca in mediul de TEST, cu acordul persoanei.";
+    }
+
+    private static String etransportInfo(JsonObject a) {
+        String part = a.optString("part").toLowerCase(Locale.ROOT);
+        String file = switch (part) {
+            case "notificare" -> "ttn_01_notificare_v2.xml";
+            case "notificare_aic" -> "aic_01_notificare_v2.xml";
+            case "corectie" -> "ttn_01_corectie_v2.xml";
+            case "stergere" -> "stergere_1603.xml";
+            case "confirmare" -> "aic_01_confirmare_v2.xml";
+            case "modificare_vehicul" -> "aic_01_modifVehicul_v2.xml";
+            default -> "schema_ETR_v2_20230126.xsd";
+        };
+        String text = Filing.resource(file);
+        if (file.endsWith(".xml")) return "Exemplul ANAF " + file + (file.startsWith("stergere") ? " (vechi, namespace v1; schema curenta este v2)" : "") + ":\n" + text;
+        return excerpt(file, text, blankToNull(a.optString("find")));
+    }
+
+    private static String etransportCheck(JsonObject a) throws IOException {
+        String xml = need(a, "xml");
+        String bad = Filing.etransportProblems(xml);
+        if (bad != null) return "XML-ul NU respecta schema e-Transport v2:\n" + bad;
+        String name = blankToNull(a.optString("file_name"));
+        if (name == null) name = "etransport_" + LocalDate.now() + ".xml";
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".xml")) name += ".xml";
+        Path out = uniqueFile(outputDir().resolve(name.replaceAll("[\\\\/:*?\"<>|]", "_")));
+        Files.writeString(out, xml);
+        return "XML-ul respecta schema e-Transport v2 (regulile Schematron ale ANAF nu sunt verificate local).\nSalvat: " + out
+                + "\nNu a fost trimis. anaf_test_upload il incarca in mediul de TEST, cu acordul persoanei.";
+    }
+
+    /** A file the assistant names for upload: only from the output folder. */
+    private static Path inOutput(String file) throws IOException {
+        Path dir = outputDir().toRealPath();
+        Path p = Path.of(file);
+        if (!p.isAbsolute()) p = dir.resolve(file);
+        p = p.toRealPath();
+        if (!p.startsWith(dir)) throw new IllegalArgumentException("Se incarca doar fisiere din " + dir);
+        return p;
+    }
+
+    private static String archiveSearch(JsonObject a) throws Exception {
+        Archive.Store store = Archive.store();
+        int page = 0;
+        try {
+            page = Math.max(0, (int) Double.parseDouble(a.optString("page")));
+        } catch (NumberFormatException ignored) {
+        }
+        Archive.Page result = store.list(blankToNull(a.optString("source")), null, blankToNull(a.optString("cif")), blankToNull(a.optString("q")), page * 20, 20);
+        StringBuilder b = new StringBuilder(result.total() + " documente in arhiva" + (result.total() > 20 ? " (pagina " + page + ", cate 20)" : "") + ":\n");
+        for (Archive.Message m : result.items()) {
+            Invoices.Invoice inv = m.source().equals("efactura") ? store.invoice(m.id()) : null;
+            b.append("- ").append(m.createdAt()).append(" [").append(m.source()).append(' ').append(m.id()).append("] ").append(m.tip()).append(", CIF ").append(m.cif()).append(": ");
+            if (inv != null) b.append("factura ").append(inv.number()).append(", ").append(inv.supplierName()).append(" -> ").append(inv.customerName()).append(", ").append(inv.total()).append(' ').append(inv.currency());
+            else b.append(m.detalii());
+            b.append('\n');
+        }
+        return b.toString();
     }
 
     private static String validateXml(JsonObject a) {
