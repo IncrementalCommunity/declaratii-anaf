@@ -1,0 +1,7 @@
+// Cloudflare (Workers static assets): the site of easyforme.ro is the site/ folder, published as it is.
+// Cloudflare's build runs "npx wrangler deploy" on every push to master; there is nothing to build.
+{
+  "name": "easyforme-ro",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./site" }
+}

@@ -10,13 +10,13 @@ Aplicația easyforme.ro (fereastra DUKIntegrator, serviciul, tray-ul, folderul m
 
 | Sistem | Descărcare |
 | --- | --- |
-| Windows | [Instalator `.msi`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme.ro.msi) · [arhivă cu `easyforme.ro.exe`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme.ro-windows-x64-app.zip) |
-| macOS, Apple Silicon (M1–M4) | [`easyforme.ro-macos-arm64.dmg`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme.ro-macos-arm64.dmg) |
-| macOS, Intel | [`easyforme.ro-macos-x64.dmg`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme.ro-macos-x64.dmg) |
-| Linux x64 | [`.deb`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme.ro_amd64.deb) · [`.tar.gz` (doar DUKIntegrator)](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-linux-x64.tar.gz) |
-| Linux ARM | [`.deb`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme.ro_arm64.deb) · [`.tar.gz` (doar DUKIntegrator)](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-linux-arm64.tar.gz) |
+| Windows | [Instalator `.msi`](https://github.com/IncrementalCommunity/easyforme.ro/releases/latest/download/easyforme.ro.msi) · [arhivă cu `easyforme.ro.exe`](https://github.com/IncrementalCommunity/easyforme.ro/releases/latest/download/easyforme.ro-windows-x64-app.zip) |
+| macOS, Apple Silicon (M1–M4) | [`easyforme.ro-macos-arm64.dmg`](https://github.com/IncrementalCommunity/easyforme.ro/releases/latest/download/easyforme.ro-macos-arm64.dmg) |
+| macOS, Intel | [`easyforme.ro-macos-x64.dmg`](https://github.com/IncrementalCommunity/easyforme.ro/releases/latest/download/easyforme.ro-macos-x64.dmg) |
+| Linux x64 | [`.deb`](https://github.com/IncrementalCommunity/easyforme.ro/releases/latest/download/easyforme.ro_amd64.deb) · [`.tar.gz` (doar DUKIntegrator)](https://github.com/IncrementalCommunity/easyforme.ro/releases/latest/download/DUKIntegrator-linux-x64.tar.gz) |
+| Linux ARM | [`.deb`](https://github.com/IncrementalCommunity/easyforme.ro/releases/latest/download/easyforme.ro_arm64.deb) · [`.tar.gz` (doar DUKIntegrator)](https://github.com/IncrementalCommunity/easyforme.ro/releases/latest/download/DUKIntegrator-linux-arm64.tar.gz) |
 
-Aplicațiile nu sunt semnate: la prima pornire macOS și Windows cer o confirmare ([detalii](#descărcare)). Serviciul și modul batch sunt în [Releases](https://github.com/IncrementalCommunity/declaratii-anaf/releases).
+Aplicațiile nu sunt semnate: la prima pornire macOS și Windows cer o confirmare ([detalii](#descărcare)). Serviciul și modul batch sunt în [Releases](https://github.com/IncrementalCommunity/easyforme.ro/releases).
 
 ## Folder monitorizat (aplicația din tray)
 
@@ -123,7 +123,7 @@ Sau varianta lazy, mult mai mică, care aduce de pe static.anaf.ro doar versiuni
 docker run -p 8080:8080 --tmpfs /tmp/anaf -v anaf-cache:/anaf/static ghcr.io/incrementalcommunity/declaratii-anaf:lazy
 ```
 
-Fără Docker și fără Java instalat: descărcați pachetul pentru sistemul dumneavoastră din [Releases](https://github.com/IncrementalCommunity/declaratii-anaf/releases) (vezi [Descărcare](#descărcare)).
+Fără Docker și fără Java instalat: descărcați pachetul pentru sistemul dumneavoastră din [Releases](https://github.com/IncrementalCommunity/easyforme.ro/releases) (vezi [Descărcare](#descărcare)).
 
 Din surse (Java 25):
 
@@ -142,7 +142,7 @@ Pornit singur, la autentificare (macOS), pentru programele care validează decla
 
 ## Descărcare
 
-Fiecare [release](https://github.com/IncrementalCommunity/declaratii-anaf/releases) are pachete pentru Windows (x64), macOS (Apple Silicon și Intel) și Linux (x64 și ARM), fiecare cu propriul Java 25 redus, deci fără nimic de instalat. Niciunul nu conține validatoarele ANAF: le aduce de pe static.anaf.ro prima dată când e nevoie de ele, cu verificare sha256, și le păstrează.
+Fiecare [release](https://github.com/IncrementalCommunity/easyforme.ro/releases) are pachete pentru Windows (x64), macOS (Apple Silicon și Intel) și Linux (x64 și ARM), fiecare cu propriul Java 25 redus, deci fără nimic de instalat. Niciunul nu conține validatoarele ANAF: le aduce de pe static.anaf.ro prima dată când e nevoie de ele, cu verificare sha256, și le păstrează.
 
 | Pachet | Ce conține | Pornire |
 | --- | --- | --- |
@@ -428,7 +428,7 @@ Proiectul a trecut de la IncrementalDevelopment la Incremental Community și a f
 
 ## Fork-uri
 
-Proiectul are [zece fork-uri](https://github.com/IncrementalCommunity/declaratii-anaf/forks). Trei au lucru propriu, din care am preluat ce se potrivea:
+Proiectul are [zece fork-uri](https://github.com/IncrementalCommunity/easyforme.ro/forks). Trei au lucru propriu, din care am preluat ce se potrivea:
 
 | Fork | Ce aduce | Preluat aici |
 | --- | --- | --- |
@@ -451,4 +451,4 @@ iText 5.0.4, folosit de DUKIntegrator și de validatoarele ANAF, este sub AGPL, 
 
 ## Contribuții
 
-Problemele și propunerile sunt în [issues](https://github.com/IncrementalCommunity/declaratii-anaf/issues); pull request-urile sunt binevenite.
+Problemele și propunerile sunt în [issues](https://github.com/IncrementalCommunity/easyforme.ro/issues); pull request-urile sunt binevenite.

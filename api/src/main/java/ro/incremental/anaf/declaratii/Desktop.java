@@ -235,7 +235,7 @@ public final class Desktop {
         return m;
     }
 
-    static final String ISSUES = "https://github.com/IncrementalCommunity/declaratii-anaf/issues";
+    static final String ISSUES = "https://github.com/IncrementalCommunity/easyforme.ro/issues";
 
     private static String version() {
         return System.getProperty("jpackage.app-version", "");

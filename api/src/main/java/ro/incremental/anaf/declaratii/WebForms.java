@@ -64,10 +64,10 @@ final class WebForms {
                 (declarații, SPV, facturi electronice), gratuit și cu sursele la vedere.</p>
                 <div class="card"><b>%s</b>%s
                 <p>Sunt disponibil pentru consultanță: integrări cu ANAF, automatizări contabile, software pentru firme mici.%s</p></div>
-                <p>Ceva nu merge sau lipsește? <a href="https://github.com/IncrementalCommunity/declaratii-anaf/issues">Raportați o problemă pe GitHub</a>:
+                <p>Ceva nu merge sau lipsește? <a href="https://github.com/IncrementalCommunity/easyforme.ro/issues">Raportați o problemă pe GitHub</a>:
                 orice problemă raportată face aplicația mai bună pentru toți.</p>
                 <p class="muted">Proiect neoficial al Incremental Community, fără legătură cu ANAF. Validatoarele și documentația aparțin ANAF.
-                <a href="https://easyforme.ro">easyforme.ro</a> · Sursele: <a href="https://github.com/IncrementalCommunity/declaratii-anaf">github.com/IncrementalCommunity/declaratii-anaf</a> (AGPL).
+                <a href="https://easyforme.ro">easyforme.ro</a> · Sursele: <a href="https://github.com/IncrementalCommunity/easyforme.ro">github.com/IncrementalCommunity/easyforme.ro</a> (AGPL).
                 · <a href="/">Înapoi</a></p>
                 </body></html>
                 """.formatted(version.isEmpty() ? "" : "versiunea " + aboutEsc(version), name,

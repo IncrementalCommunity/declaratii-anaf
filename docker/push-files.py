@@ -65,7 +65,7 @@ def main():
         name = f"{registry}/{repo}:{tag}-{i // BATCH + 1}"
         print(f"pushing {name}: {len(batch)} files ({batch[0]} ... {batch[-1]})", flush=True)
         subprocess.run(["oras", "push", name, "--artifact-type", "application/vnd.incrementalcommunity.anaf.files",
-                        "--annotation", "org.opencontainers.image.source=https://github.com/IncrementalCommunity/declaratii-anaf",
+                        "--annotation", "org.opencontainers.image.source=https://github.com/IncrementalCommunity/easyforme.ro",
                         "--annotation", "org.opencontainers.image.description=Files of static.anaf.ro mirrored by declaratii-anaf, one blob per file (see lib/catalog.xml)",
                         *batch], cwd="lib", check=True)
 
