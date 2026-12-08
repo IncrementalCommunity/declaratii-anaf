@@ -214,6 +214,8 @@ public final class Desktop {
         return m;
     }
 
+    static final String ISSUES = "https://github.com/IncrementalCommunity/declaratii-anaf/issues";
+
     private static String version() {
         return System.getProperty("jpackage.app-version", "");
     }
@@ -240,6 +242,7 @@ public final class Desktop {
                     + "<p>easyforme este cadoul meu pentru micii întreprinzători și contabilii lor. Sunt disponibil pentru consultanță: "
                     + "integrări cu ANAF, automatizări contabile, software pentru firme mici.<br><b>" + WebForms.aboutValue("name") + "</b>"
                     + (WebForms.aboutValue("email").isEmpty() ? "" : " · " + WebForms.aboutValue("email")) + "</p>"
+                    + "<p>Ceva nu merge sau lipsește? Spuneți-mi pe GitHub, la Issues: orice problemă raportată face aplicația mai bună pentru toți.</p>"
                     + "<p style='color:gray'>Proiect neoficial, gratuit, cu sursele la vedere" + (version().isEmpty() ? "" : ", versiunea " + version())
                     + ". Datele rămân pe acest calculator.</p></div></html>");
             text.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
@@ -251,7 +254,8 @@ public final class Desktop {
                     {"Declarația unică D212, completă", (Runnable) () -> browse(base + "/formular/d212")},
                     {"Deschide DUKIntegrator", (Runnable) general.Main::openWindow},
                     {"Scrie-mi un e-mail", (Runnable) () -> browse("mailto:" + WebForms.aboutRaw("email"))},
-                    {"Oferă-mi o cafea", (Runnable) () -> browse(WebForms.aboutRaw("link"))}};
+                    {"Oferă-mi o cafea", (Runnable) () -> browse(WebForms.aboutRaw("link"))},
+                    {"Raportează o problemă pe GitHub", (Runnable) () -> browse(ISSUES)}};
             for (Object[] l : links) {
                 if (l[0].equals("Scrie-mi un e-mail") && WebForms.aboutRaw("email").isEmpty()) continue;
                 if (l[0].equals("Oferă-mi o cafea") && !WebForms.aboutRaw("link").matches("https?://\\S+")) continue;
@@ -357,9 +361,10 @@ public final class Desktop {
         g.setColor(new Color(0x00, 0x52, 0x9b));
         g.fillRoundRect(2, 2, s - 4, s - 4, 14, 14);
         g.setColor(Color.WHITE);
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 44));
-        var fm = g.getFontMetrics();
-        g.drawString("D", (s - fm.stringWidth("D")) / 2, (s - fm.getHeight()) / 2 + fm.getAscent());
+        // a small "e", from electronic and from easyforme; centred on the letter's own shape, not its line box
+        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 56));
+        java.awt.geom.Rectangle2D box = g.getFont().createGlyphVector(g.getFontRenderContext(), "e").getVisualBounds();
+        g.drawString("e", (float) ((s - box.getWidth()) / 2 - box.getX()), (float) ((s - box.getHeight()) / 2 - box.getY()));
         g.dispose();
         return img;
     }
