@@ -7,6 +7,20 @@
 <style>
   :root { color-scheme: light dark; --line: #8884; --muted: #888; --ok: #2e7d32; --warn: #b26a00; --err: #c62828; --accent: #1565c0; }
   body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
+  body.split { max-width: none; margin: 1rem; }
+  .split-wrap { display: flex; align-items: stretch; gap: 0; }
+  #master { flex: 1 1 auto; min-width: 280px; }
+  body.split #master { flex: 0 0 var(--left, 50%); overflow: auto; height: calc(100vh - 2rem); }
+  #divider { display: none; flex: 0 0 9px; cursor: col-resize; position: relative; }
+  #divider::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: var(--line); }
+  #divider:hover::after, body.dragging #divider::after { left: 3px; width: 3px; background: var(--accent); }
+  #detail { display: none; flex: 1 1 0; min-width: 240px; height: calc(100vh - 2rem); position: sticky; top: 1rem; flex-direction: column; }
+  body.split #divider { display: block; }
+  body.split #detail { display: flex; }
+  body.dragging { user-select: none; cursor: col-resize; }
+  body.dragging iframe { pointer-events: none; }
+  .detail-bar { display: flex; gap: .5rem; align-items: center; padding: 0 0 .4rem .2rem; }
+  tr.sel td { background: #1565c018; }
   h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
   p.lead { color: var(--muted); margin: 0 0 1.25rem; }
   section { border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; margin: 0 0 1rem; }
@@ -27,10 +41,12 @@
   .pager { display: flex; gap: .3rem; justify-content: flex-end; align-items: center; margin-top: .75rem; flex-wrap: wrap; }
   .pager button.on { border-color: var(--accent); color: var(--accent); }
   a { color: var(--accent); }
-  #viewer { width: 100%; height: 75vh; border: 1px solid var(--line); border-radius: 8px; display: none; margin-top: .75rem; }
+  #viewer { width: 100%; flex: 1; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 </style>
 </head>
 <body>
+<div class="split-wrap">
+<div id="master">
 <h1>Mesaje SPV</h1>
 <p class="lead">Arhiva locală a mesajelor din Spațiul Privat Virtual și a facturilor electronice. ANAF le ține doar o perioadă;
   aici rămân. „Sincronizează” deschide sesiunea cu cardul și aduce ce lipsește. <a href="/">ANAF Interactive</a> · <a href="/formular">Formulare</a></p>
@@ -67,8 +83,14 @@
     <tbody id="rows"></tbody>
   </table>
   <div class="pager" id="pager"></div>
-  <iframe id="viewer" title="Documentul"></iframe>
 </section>
+</div>
+<div id="divider" title="Trageți pentru a schimba lățimea"></div>
+<div id="detail">
+  <div class="detail-bar"><span class="muted" id="detailTitle" style="flex:1"></span><a id="detailDownload" href="#">Descarcă</a><button id="detailClose">Închide</button></div>
+  <iframe id="viewer" title="Documentul"></iframe>
+</div>
+</div>
 
 <script>
 const SIZE = 20;
@@ -165,9 +187,40 @@ $('pager').addEventListener('click', e => { const b = e.target.closest('button[d
 $('rows').addEventListener('click', e => {
   const a = e.target.closest('a[data-src]'); if (!a) return;
   e.preventDefault();
+  const row = a.closest('tr');
+  document.querySelectorAll('#rows tr.sel').forEach(r => r.classList.remove('sel'));
+  row.classList.add('sel');
   $('viewer').src = a.dataset.src;
-  $('viewer').style.display = 'block';
-  $('viewer').scrollIntoView({ behavior: 'smooth' });
+  $('detailTitle').textContent = row.cells[0].textContent + ' · ' + row.cells[1].textContent;
+  $('detailDownload').href = row.querySelector('a[href*="download=1"]').href;
+  document.body.classList.add('split');
+});
+$('detailClose').onclick = () => {
+  document.body.classList.remove('split');
+  $('viewer').src = 'about:blank';
+  document.querySelectorAll('#rows tr.sel').forEach(r => r.classList.remove('sel'));
+};
+// the divider: drag to share the width between the list and the document; the choice is remembered
+const saved = localStorage.getItem('spv.left');
+if (saved) document.body.style.setProperty('--left', saved);
+$('divider').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  $('divider').setPointerCapture(e.pointerId);
+  document.body.classList.add('dragging');
+  const wrap = document.querySelector('.split-wrap');
+  const move = ev => {
+    const box = wrap.getBoundingClientRect();
+    const pct = Math.max(20, Math.min(80, (ev.clientX - box.left) / box.width * 100));
+    document.body.style.setProperty('--left', pct.toFixed(1) + '%');
+  };
+  const up = () => {
+    document.body.classList.remove('dragging');
+    $('divider').removeEventListener('pointermove', move);
+    localStorage.setItem('spv.left', document.body.style.getPropertyValue('--left'));
+  };
+  $('divider').addEventListener('pointermove', move);
+  $('divider').addEventListener('pointerup', up, { once: true });
+  $('divider').addEventListener('pointercancel', up, { once: true });
 });
 $('sync').onclick = async () => {
   $('sync').disabled = true;
