@@ -1,20 +1,20 @@
-# ANAF Interactive
+# easyforme
 
-Aplicația care include DUKIntegrator și face mai mult: validare, PDF și semnare pentru declarațiile fiscale ANAF, printr-un serviciu HTTP și o pagină web, cu **toate versiunile** validatoarelor publicate de ANAF pentru DUKIntegrator, din 2011 până azi.
+[easyforme.ro](https://easyforme.ro) · Aplicația care include DUKIntegrator și face mai mult: validare, PDF și semnare pentru declarațiile fiscale ANAF, printr-un serviciu HTTP și o pagină web, cu **toate versiunile** validatoarelor publicate de ANAF pentru DUKIntegrator, din 2011 până azi.
 
 > Proiect **neoficial** al [Incremental Community](http://incrementalcommunity.ro), întreținut de [Alex Proca](https://github.com/alexproca). Validatoarele, generatoarele PDF și documentația aparțin ANAF și sunt preluate neschimbate de pe [static.anaf.ro](https://static.anaf.ro/static/10/Anaf/Declaratii_R/descarcare_declaratii.htm).
 
-## Descarcă ANAF Interactive
+## Descarcă easyforme
 
-Aplicația ANAF Interactive (fereastra DUKIntegrator, serviciul, tray-ul, folderul monitorizat și asistentul AI), cu Java inclus, pentru orice sistem (ultima versiune):
+Aplicația easyforme (fereastra DUKIntegrator, serviciul, tray-ul, folderul monitorizat și asistentul AI), cu Java inclus, pentru orice sistem (ultima versiune):
 
 | Sistem | Descărcare |
 | --- | --- |
-| Windows | [Instalator `.msi`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/ANAF-Interactive.msi) · [arhivă cu `ANAF Interactive.exe`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/ANAF-Interactive-windows-x64-app.zip) |
-| macOS, Apple Silicon (M1–M4) | [`ANAF-Interactive-macos-arm64.dmg`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/ANAF-Interactive-macos-arm64.dmg) |
-| macOS, Intel | [`ANAF-Interactive-macos-x64.dmg`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/ANAF-Interactive-macos-x64.dmg) |
-| Linux x64 | [`.deb`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/anaf-interactive_amd64.deb) · [`.tar.gz` (doar DUKIntegrator)](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-linux-x64.tar.gz) |
-| Linux ARM | [`.deb`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/anaf-interactive_arm64.deb) · [`.tar.gz` (doar DUKIntegrator)](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-linux-arm64.tar.gz) |
+| Windows | [Instalator `.msi`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme.msi) · [arhivă cu `easyforme.exe`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme-windows-x64-app.zip) |
+| macOS, Apple Silicon (M1–M4) | [`easyforme-macos-arm64.dmg`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme-macos-arm64.dmg) |
+| macOS, Intel | [`easyforme-macos-x64.dmg`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme-macos-x64.dmg) |
+| Linux x64 | [`.deb`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme_amd64.deb) · [`.tar.gz` (doar DUKIntegrator)](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-linux-x64.tar.gz) |
+| Linux ARM | [`.deb`](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/easyforme_arm64.deb) · [`.tar.gz` (doar DUKIntegrator)](https://github.com/IncrementalCommunity/declaratii-anaf/releases/latest/download/DUKIntegrator-linux-arm64.tar.gz) |
 
 Aplicațiile nu sunt semnate: la prima pornire macOS și Windows cer o confirmare ([detalii](#descărcare)). Serviciul și modul batch sunt în [Releases](https://github.com/IncrementalCommunity/declaratii-anaf/releases).
 
@@ -35,11 +35,11 @@ Din tray › „Folder monitorizat” se alege un folder și se pornește monito
 
 ## Asistent AI pentru C168 și D212 (MCP)
 
-Aplicația ANAF Interactive descărcată (`.dmg`, `.exe`, `.msi`, `.deb`) rulează și serviciul în fundal (fereastra DUKIntegrator și serviciul folosesc același cache pentru validatoarele aduse, deci nimic nu se descarcă de două ori), cu o iconiță în tray (bara de meniu pe macOS): fereastra se poate închide, iar din tray se redeschide, se deschide pagina web sau folderul cu PDF-uri. Prin același serviciu se poate conecta un asistent AI, prin [MCP](https://modelcontextprotocol.io) (Model Context Protocol), care completează declarația punând întrebări:
+Aplicația easyforme descărcată (`.dmg`, `.exe`, `.msi`, `.deb`) rulează și serviciul în fundal (fereastra DUKIntegrator și serviciul folosesc același cache pentru validatoarele aduse, deci nimic nu se descarcă de două ori), cu o iconiță în tray (bara de meniu pe macOS): fereastra se poate închide, iar din tray se redeschide, se deschide pagina web sau folderul cu PDF-uri. Prin același serviciu se poate conecta un asistent AI, prin [MCP](https://modelcontextprotocol.io) (Model Context Protocol), care completează declarația punând întrebări:
 
 1. Persoana spune ce vrea („am închiriat apartamentul, ce trebuie să depun?”).
 2. Asistentul întreabă pe rând ce lipsește (nume, CNP, adrese, contract, chirie) și confirmă datele.
-3. ANAF Interactive construiește XML-ul, îl validează cu validatorul ANAF și scrie PDF-ul în `Documents/DUKIntegrator`.
+3. easyforme construiește XML-ul, îl validează cu validatorul ANAF și scrie PDF-ul în `Documents/DUKIntegrator`.
 4. Persoana încarcă PDF-ul în SPV. Fără semnătură electronică.
 
 Conectarea, din tray › „Conectare asistent AI (MCP)…”, care arată și copiază configurația:
@@ -47,10 +47,10 @@ Conectarea, din tray › „Conectare asistent AI (MCP)…”, care arată și c
 - **Claude Desktop** (sau alt client MCP pe stdio): în `claude_desktop_config.json` (Settings › Developer › Edit Config)
 
   ```json
-  { "mcpServers": { "anaf-interactive": { "command": "/Applications/ANAF Interactive.app/Contents/MacOS/ANAF Interactive", "args": ["mcp"] } } }
+  { "mcpServers": { "easyforme": { "command": "/Applications/easyforme.app/Contents/MacOS/easyforme", "args": ["mcp"] } } }
   ```
 
-  Pe Windows `command` este calea către `ANAF Interactive.exe`; din pachetul `declaratii-anaf`, `declaratii-anaf mcp`.
+  Pe Windows `command` este calea către `easyforme.exe`; din pachetul `declaratii-anaf`, `declaratii-anaf mcp`.
 - **Clienți MCP pe HTTP**: `http://127.0.0.1:5180/mcp` cât timp aplicația rulează (la fel și serviciul `declaratii-anaf` pornit separat).
 
 Unelte:
@@ -138,7 +138,7 @@ Deschideți http://127.0.0.1:5180 sau trimiteți o declarație:
 curl -F "file=@api/examples/D390.xml" http://127.0.0.1:5180/forms/pdf -o d390.pdf
 ```
 
-Pornit singur, la autentificare (macOS), pentru programele care validează declarații prin HTTP: [`packaging/macos/ro.incremental.declaratii-anaf.plist`](packaging/macos/ro.incremental.declaratii-anaf.plist) rulează aplicația instalată (`/Applications/ANAF Interactive.app`) în modul `serve`, fără fereastră, pe portul 8080 (aplicația din tray rămâne pe 5180), și o repornește dacă se oprește. Instalare și oprire: comentariul din fișier.
+Pornit singur, la autentificare (macOS), pentru programele care validează declarații prin HTTP: [`packaging/macos/ro.incremental.declaratii-anaf.plist`](packaging/macos/ro.incremental.declaratii-anaf.plist) rulează aplicația instalată (`/Applications/easyforme.app`) în modul `serve`, fără fereastră, pe portul 8080 (aplicația din tray rămâne pe 5180), și o repornește dacă se oprește. Instalare și oprire: comentariul din fișier.
 
 ## Descărcare
 
@@ -148,12 +148,12 @@ Fiecare [release](https://github.com/IncrementalCommunity/declaratii-anaf/releas
 | --- | --- | --- |
 | `declaratii-anaf-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Serviciul și modul batch | `declaratii-anaf` (Windows: `declaratii-anaf.cmd`) pornește serviciul pe http://127.0.0.1:5180; `declaratii-anaf batch <folder>` validează un folder ([Batch](#batch-un-folder-întreg-de-exemplu-din-cron)) |
 | `DUKIntegrator-<versiune>-<sistem>.zip` (pe Linux `.tar.gz`) | Interfața grafică DUKIntegrator 1.4.18.3.3 | `DUKIntegrator` (Windows: `DUKIntegrator.cmd`, macOS: dublu clic pe `DUKIntegrator.command`); cu argumente, linia de comandă (`-v`, `-p`, `-s`) |
-| `ANAF-Interactive-<versiune>-macos-<arh>.dmg` (macOS, `arm64` pentru Apple Silicon, `x64` pentru Intel), `ANAF-Interactive-<versiune>-windows-x64-app.zip` și `.msi` (Windows), `anaf-interactive_<versiune>_<arh>.deb` (Linux) | ANAF Interactive: interfața grafică DUKIntegrator plus serviciul, tray-ul, folderul monitorizat și asistentul AI | Dublu clic: pe macOS trageți `ANAF Interactive.app` în Applications; pe Windows `ANAF Interactive.exe` din arhivă sau instalați `.msi`; pe Linux instalați `.deb` și o găsiți în meniul de aplicații |
+| `easyforme-<versiune>-macos-<arh>.dmg` (macOS, `arm64` pentru Apple Silicon, `x64` pentru Intel), `easyforme-<versiune>-windows-x64-app.zip` și `.msi` (Windows), `easyforme_<versiune>_<arh>.deb` (Linux) | easyforme: interfața grafică DUKIntegrator plus serviciul, tray-ul, folderul monitorizat și asistentul AI | Dublu clic: pe macOS trageți `easyforme.app` în Applications; pe Windows `easyforme.exe` din arhivă sau instalați `.msi`; pe Linux instalați `.deb` și o găsiți în meniul de aplicații |
 
 - **Serviciul și modul batch** folosesc catalogul din pachet ca [lazy mirror](#lazy-mirror), cu fișierele aduse păstrate în `%LOCALAPPDATA%\declaratii-anaf` (Windows), `~/Library/Caches/declaratii-anaf` (macOS) sau `~/.cache/declaratii-anaf` (Linux); `ANAF_CACHE` alege alt folder, `ANAF_MIRROR` un mirror complet. Toate versiunile istorice sunt disponibile, nu doar cele curente.
 - **Interfața grafică** listează declarațiile curente; la alegerea uneia îi aduce validatorul și generatorul PDF în `lib/` din pachet. Pachetul trebuie deci despachetat într-un folder în care se poate scrie.
 - **Aplicația** își ține configurarea (inclusiv fișierele `.cfg` ale cardurilor) și validatoarele aduse în folderul utilizatorului: `~/Library/Application Support/DUKIntegrator` (macOS), `%LOCALAPPDATA%\DUKIntegrator` (Windows), `~/.local/share/DUKIntegrator` (Linux), pentru că folderul aplicației nu poate fi modificat.
-- **Aplicațiile nu sunt semnate.** macOS blochează la prima pornire o aplicație descărcată care nu e semnată de un dezvoltator Apple: încercați o dată să o deschideți, apoi System Settings › Privacy & Security › Open Anyway (sau `xattr -dr com.apple.quarantine "/Applications/ANAF Interactive.app"`; pentru arhive, același `xattr` pe folderul despachetat). Windows poate afișa SmartScreen: More info › Run anyway.
+- **Aplicațiile nu sunt semnate.** macOS blochează la prima pornire o aplicație descărcată care nu e semnată de un dezvoltator Apple: încercați o dată să o deschideți, apoi System Settings › Privacy & Security › Open Anyway (sau `xattr -dr com.apple.quarantine "/Applications/easyforme.app"`; pentru arhive, același `xattr` pe folderul despachetat). Windows poate afișa SmartScreen: More info › Run anyway.
 - **Semnarea cu cardul** are nevoie de driverul PKCS#11 al cardului; în `config/*.cfg` din pachet, `library` trebuie să indice driverul de pe sistemul dumneavoastră (pe Windows poate fi folosit și `algorithm=mscapi`, certificatul din Windows).
 
 Pachetele se construiesc cu `./gradlew portable -PanafBundleForms=false` pe sistemul pentru care sunt (în `build/portable`), aplicațiile cu `./gradlew appPackage -PanafBundleForms=false` (jpackage, în `build/app`); workflow-ul `.github/workflows/release.yml` le construiește pe toate cinci și le atașează la release la push-ul unui tag `v<versiune>`.
@@ -327,7 +327,7 @@ Calea obișnuită rămâne cea de mai sus: cardul stă pe calculatorul dumneavoa
 Pe același Mac, cu Docker Desktop, nu e nevoie de SSH, dar Docker Desktop nu poate da unui container un socket al Mac-ului; trece printr-un port local, cu puntea din program (`card-bridge`, numai pe 127.0.0.1):
 
 ```bash
-"/Applications/ANAF Interactive.app/Contents/MacOS/ANAF Interactive" card-bridge tcp:127.0.0.1:7011 unix:$HOME/.p11-card.sock
+"/Applications/easyforme.app/Contents/MacOS/easyforme" card-bridge tcp:127.0.0.1:7011 unix:$HOME/.p11-card.sock
 docker run -e ANAF_CARD_BRIDGE=unix:/tmp/anaf-card.sock=tcp:host.docker.internal:7011 \
            -e P11_KIT_SERVER_ADDRESS=unix:path=/tmp/anaf-card.sock ghcr.io/incrementalcommunity/declaratii-anaf
 ```

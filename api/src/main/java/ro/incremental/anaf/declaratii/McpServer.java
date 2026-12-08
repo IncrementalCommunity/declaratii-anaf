@@ -24,7 +24,7 @@ import java.util.zip.ZipOutputStream;
  * PDF to ANAF_OUTPUT (default ~/Documents/DUKIntegrator). The person uploads that PDF to their SPV.
  *
  *   HTTP   POST /mcp on the running service (Streamable HTTP, JSON answers), same access rules as the rest
- *   stdio  "api mcp" (or "ANAF Interactive mcp"): one JSON-RPC message per line, for Claude Desktop and similar clients
+ *   stdio  "api mcp" (or "easyforme mcp"): one JSON-RPC message per line, for Claude Desktop and similar clients
  *
  * Tools for natural persons: create_c168 (lease registration) and create_d212_rent (declaratia unica for rent);
  * generic ones for any form: list_forms, form_info, get_schema, get_structure, validate_xml, create_pdf.
@@ -147,7 +147,7 @@ final class McpServer {
         r.put("protocolVersion", asked.isEmpty() ? PROTOCOL : asked);
         r.put("capabilities", obj("tools", obj("listChanged", Boolean.FALSE)));
         JsonObject info = obj("name", "declaratii-anaf");
-        info.put("title", "ANAF Interactive (declaratii ANAF, cu DUKIntegrator)");
+        info.put("title", "easyforme (declaratii ANAF, cu DUKIntegrator)");
         info.put("version", "1.0");
         r.put("serverInfo", info);
         r.put("instructions", """
@@ -586,7 +586,7 @@ final class McpServer {
         FolderWatcher w = watcherSettings();
         File f = w.folder();
         if (f == null) {
-            return "Nu este ales niciun folder monitorizat. Persoana il alege din aplicatia ANAF Interactive: tray > Folder monitorizat > Alege folderul, apoi bifeaza Activ. "
+            return "Nu este ales niciun folder monitorizat. Persoana il alege din aplicatia easyforme: tray > Folder monitorizat > Alege folderul, apoi bifeaza Activ. "
                     + "Pana atunci folositi create_pdf.";
         }
         return "Folder monitorizat: " + f.getAbsolutePath() + "\n"

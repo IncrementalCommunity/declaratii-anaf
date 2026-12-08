@@ -180,7 +180,7 @@ final class Invoices {
         Element means = child(root, "PaymentMeans");
         String iban = text(child(child(means, "PayeeFinancialAccount"), "ID"));
         if (!iban.isEmpty()) b.append("<p class=\"muted\">Cont: ").append(esc(iban)).append("</p>");
-        b.append("<p class=\"muted\">Pagină făcută de ANAF Interactive din XML-ul facturii electronice (mesajul ").append(esc(inv.id())).append("); documentul oficial este XML-ul.</p></body></html>");
+        b.append("<p class=\"muted\">Pagină făcută de easyforme din XML-ul facturii electronice (mesajul ").append(esc(inv.id())).append("); documentul oficial este XML-ul.</p></body></html>");
         return b.toString();
     }
 

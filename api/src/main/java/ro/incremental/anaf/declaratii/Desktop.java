@@ -50,7 +50,7 @@ public final class Desktop {
             JobQueueServer.serve(port);
         } catch (BindException e) {
             serving = false;   // another copy is already running: its service answers
-            System.err.println("ANAF Interactive: portul " + port + " este deja folosit; folosesc serviciul care ruleaza deja");
+            System.err.println("easyforme: portul " + port + " este deja folosit; folosesc serviciul care ruleaza deja");
         }
         // with a tray: the welcome window first, DUKIntegrator's window from the tray or from the welcome window
         if (tray) System.setProperty("duk.nowindow", "true");
@@ -76,6 +76,7 @@ public final class Desktop {
             }
         }));
         menu.add(item("Conectare asistent AI (MCP)…", () -> showMcp(base)));
+        LoginItem.migrate();
         if (LoginItem.supported()) {
             java.awt.CheckboxMenuItem atLogin = new java.awt.CheckboxMenuItem("Pornește la autentificare", LoginItem.enabled());
             atLogin.addItemListener(e -> {
@@ -88,9 +89,9 @@ public final class Desktop {
             });
             menu.add(atLogin);
         }
-        TrayIcon icon = new TrayIcon(icon(), "ANAF Interactive" + (serving ? " — serviciu pe " + base : ""), menu);
+        TrayIcon icon = new TrayIcon(icon(), "easyforme" + (serving ? " — serviciu pe " + base : ""), menu);
         if (serving) {   // a second copy of the app leaves the archive's synchronization to the first one
-            SpvSync.notifier = msg -> icon.displayMessage("ANAF Interactive: SPV", msg, TrayIcon.MessageType.INFO);
+            SpvSync.notifier = msg -> icon.displayMessage("easyforme: SPV", msg, TrayIcon.MessageType.INFO);
             SpvSync.schedule();
         }
         if (serving) {   // a second copy of the app leaves the watched folder to the first one
@@ -98,7 +99,7 @@ public final class Desktop {
             menu.add(watchedFolderMenu(icon));
         }
         menu.addSeparator();
-        menu.add(item("Despre ANAF Interactive", () -> showWelcome(base)));
+        menu.add(item("Despre easyforme", () -> showWelcome(base)));
         menu.add(item("Ieșire", () -> System.exit(0)));
         icon.setImageAutoSize(true);
         icon.addActionListener(e -> general.Main.openWindow());   // double-click (Windows, Linux)
@@ -110,7 +111,7 @@ public final class Desktop {
      * there (and in its subfolders) become PDFs, or .err.txt files, without opening anything.
      */
     private static java.awt.Menu watchedFolderMenu(TrayIcon icon) {
-        FolderWatcher watcher = new FolderWatcher(msg -> icon.displayMessage("ANAF Interactive: folder monitorizat", msg, TrayIcon.MessageType.INFO));
+        FolderWatcher watcher = new FolderWatcher(msg -> icon.displayMessage("easyforme: folder monitorizat", msg, TrayIcon.MessageType.INFO));
         java.awt.Menu m = new java.awt.Menu("Folder monitorizat");
         MenuItem status = new MenuItem();
         status.setEnabled(false);
@@ -224,19 +225,19 @@ public final class Desktop {
     /** What the app does and where it lives, with the ways in; shown at start until the person turns it off. */
     static void showWelcome(String base) {
         java.awt.EventQueue.invokeLater(() -> {
-            javax.swing.JFrame f = new javax.swing.JFrame("ANAF Interactive");
+            javax.swing.JFrame f = new javax.swing.JFrame("easyforme");
             javax.swing.JPanel panel = new javax.swing.JPanel();
             panel.setLayout(new javax.swing.BoxLayout(panel, javax.swing.BoxLayout.Y_AXIS));
             panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(18, 22, 14, 22));
             javax.swing.JLabel text = new javax.swing.JLabel("<html><div style='width:430px'>"
-                    + "<div style='font-size:16px'><b>ANAF Interactive</b></div>"
+                    + "<div style='font-size:16px'><b>easyforme</b></div>"
                     + "<p>Un mod mai simplu de a lucra cu ANAF, pe calculatorul dumneavoastră. Aplicația rămâne în tray "
                     + "(bara de meniu), de unde se deschide orice de mai jos.</p>"
                     + "<p>&bull; <b>Mesaje SPV și facturi electronice</b>: arhivă locală, adusă cu certificatul de pe card.<br>"
                     + "&bull; <b>Formulare pentru persoane fizice</b>: contractul de închiriere (C168) și declarația unică (D212).<br>"
                     + "&bull; <b>DUKIntegrator</b>: validare, PDF și semnare pentru toate declarațiile.<br>"
                     + "&bull; <b>Folder monitorizat</b> și <b>asistent AI</b> (MCP), din meniul din tray.</p>"
-                    + "<p>ANAF Interactive este cadoul meu pentru micii întreprinzători și contabilii lor. Sunt disponibil pentru consultanță: "
+                    + "<p>easyforme este cadoul meu pentru micii întreprinzători și contabilii lor. Sunt disponibil pentru consultanță: "
                     + "integrări cu ANAF, automatizări contabile, software pentru firme mici.<br><b>" + WebForms.aboutValue("name") + "</b>"
                     + (WebForms.aboutValue("email").isEmpty() ? "" : " · " + WebForms.aboutValue("email")) + "</p>"
                     + "<p style='color:gray'>Proiect neoficial, gratuit, cu sursele la vedere" + (version().isEmpty() ? "" : ", versiunea " + version())
@@ -310,7 +311,7 @@ public final class Desktop {
         String config = """
                 {
                   "mcpServers": {
-                    "anaf-interactive": {
+                    "easyforme": {
                       "command": "%s",
                       "args": ["mcp"]
                     }

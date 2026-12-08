@@ -13,7 +13,7 @@ import java.util.Locale;
  */
 final class LoginItem {
 
-    private static final String LABEL = "ro.incremental.anafinteractive";
+    private static final String LABEL = "ro.easyforme.app";
 
     private LoginItem() {
     }
@@ -22,6 +22,18 @@ final class LoginItem {
     static String app() {
         String p = System.getProperty("jpackage.app-path");
         return p != null && new File(p).exists() ? p : null;
+    }
+
+    /** The app was called ANAF Interactive until 1.8: a login item made then is moved to this app. */
+    static void migrate() {
+        try {
+            File old = new File(System.getProperty("user.home"), "Library/LaunchAgents/ro.incremental.anafinteractive.plist");
+            if (old.isFile() && supported()) {
+                Files.delete(old.toPath());
+                set(true);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     static boolean supported() {
@@ -33,7 +45,7 @@ final class LoginItem {
         if (os.equals("mac")) return plist().isFile();
         if (os.equals("linux")) return desktop().isFile();
         try {
-            Process p = new ProcessBuilder("reg", "query", RUN_KEY, "/v", "ANAF Interactive").redirectErrorStream(true).start();
+            Process p = new ProcessBuilder("reg", "query", RUN_KEY, "/v", "easyforme").redirectErrorStream(true).start();
             return p.waitFor() == 0;
         } catch (Exception e) {
             return false;
@@ -69,10 +81,10 @@ final class LoginItem {
                     return;
                 }
                 desktop().getParentFile().mkdirs();
-                Files.writeString(desktop().toPath(), "[Desktop Entry]\nType=Application\nName=ANAF Interactive\nExec=\"" + app + "\"\nX-GNOME-Autostart-enabled=true\n", StandardCharsets.UTF_8);
+                Files.writeString(desktop().toPath(), "[Desktop Entry]\nType=Application\nName=easyforme\nExec=\"" + app + "\"\nX-GNOME-Autostart-enabled=true\n", StandardCharsets.UTF_8);
             }
-            default -> run(on ? new String[]{"reg", "add", RUN_KEY, "/v", "ANAF Interactive", "/t", "REG_SZ", "/d", "\"" + app + "\"", "/f"}
-                    : new String[]{"reg", "delete", RUN_KEY, "/v", "ANAF Interactive", "/f"});
+            default -> run(on ? new String[]{"reg", "add", RUN_KEY, "/v", "easyforme", "/t", "REG_SZ", "/d", "\"" + app + "\"", "/f"}
+                    : new String[]{"reg", "delete", RUN_KEY, "/v", "easyforme", "/f"});
         }
     }
 
@@ -100,7 +112,7 @@ final class LoginItem {
 
     private static File desktop() {
         String cfg = System.getenv("XDG_CONFIG_HOME");
-        return new File(cfg != null && !cfg.isBlank() ? cfg : System.getProperty("user.home") + "/.config", "autostart/anaf-interactive.desktop");
+        return new File(cfg != null && !cfg.isBlank() ? cfg : System.getProperty("user.home") + "/.config", "autostart/easyforme.desktop");
     }
 
     private static String xml(String s) {

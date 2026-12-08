@@ -199,14 +199,14 @@ tasks.register("portable") {
     }
 }
 
-// ANAF Interactive, the desktop application (DUKIntegrator's window plus the service, the tray, MCP, the web forms
+// easyforme, the desktop application (DUKIntegrator's window plus the service, the tray, MCP, the web forms
 // and the watched folder), made with jpackage from the same trimmed runtime (unsigned):
 //   ./gradlew appPackage -PanafBundleForms=false [-PreleaseVersion=1.0.0]
-//   macOS: build/app/ANAF-Interactive-<version>-macos-<arch>.dmg
-//   Windows: build/app/ANAF-Interactive-<version>-windows-x64-app.zip (ANAF Interactive.exe), and an .msi if WiX is installed
-//   Linux: build/app/anaf-interactive_<version>_<arch>.deb
+//   macOS: build/app/easyforme-<version>-macos-<arch>.dmg
+//   Windows: build/app/easyforme-<version>-windows-x64-app.zip (easyforme.exe), and an .msi if WiX is installed
+//   Linux: build/app/easyforme_<version>_<arch>.deb
 // Started with -Dduk.installed=true: config and downloaded validators live in the user's folder (general.UserData).
-val appName = "ANAF Interactive"
+val appName = "easyforme"
 val appVersion = releaseVersion.takeIf { it.matches(Regex("""[1-9]\d*(\.\d+){0,2}""")) } ?: "1.0.0"
 val appDir = layout.buildDirectory.dir("app")
 // The desktop application: the service's jars (which include the GUI), DUKIntegrator's config with the lazy forms
@@ -232,7 +232,7 @@ fun jpackage(type: String, extra: List<String> = emptyList()) = tasks.register<E
     argumentProviders.add(CommandLineArgumentProvider {
         val mainJar = "api.jar"
         listOf("--type", type, "--name", appName, "--app-version", appVersion,
-            "--vendor", "Incremental Community", "--description", "ANAF Interactive: DUKIntegrator, validare, PDF, semnare si asistent pentru declaratiile ANAF",
+            "--vendor", "Incremental Community", "--description", "easyforme: DUKIntegrator, validare, PDF, semnare si asistent pentru declaratiile ANAF",
             "--copyright", "ANAF; Incremental Community (AGPL)",
             "--input", appInput.get().destinationDir.absolutePath, "--main-jar", mainJar, "--main-class", "ro.incremental.anaf.declaratii.Desktop",
             "--runtime-image", portableRuntime.get().outputs.files.singleFile.absolutePath,
@@ -244,19 +244,19 @@ fun jpackage(type: String, extra: List<String> = emptyList()) = tasks.register<E
 }
 
 val jpackageTasks = when (osId) {
-    "macos" -> listOf(jpackage("dmg", listOf("--mac-package-identifier", "ro.incremental.anafinteractive", "--mac-package-name", appName)))
+    "macos" -> listOf(jpackage("dmg", listOf("--mac-package-identifier", "ro.easyforme.app", "--mac-package-name", appName)))
     "windows" -> listOf(jpackage("app-image"), jpackage("msi", listOf("--win-menu", "--win-shortcut", "--win-per-user-install", "--win-dir-chooser",
         "--win-upgrade-uuid", "6f1b8c3e-2d4a-4f7e-9a51-7c0e3b2d9f10")))
-    else -> listOf(jpackage("deb", listOf("--linux-shortcut", "--linux-menu-group", "Office", "--linux-package-name", "anaf-interactive",
+    else -> listOf(jpackage("deb", listOf("--linux-shortcut", "--linux-menu-group", "Office", "--linux-package-name", "easyforme",
         "--linux-app-category", "office")))
 }
 
-// jpackage names the dmg "ANAF Interactive-<version>.dmg" on both Macs: the copy published carries the architecture
+// jpackage names the dmg "easyforme-<version>.dmg" on both Macs: the copy published carries the architecture
 val dmgWithArch = tasks.register<Copy>("dmgWithArch") {
     onlyIf { osId == "macos" }
     dependsOn(jpackageTasks.first())
     from(appDir.map { it.dir("dmg") }) { include("*.dmg") }
-    rename { "ANAF-Interactive-$releaseVersion-macos-$archId.dmg" }
+    rename { "easyforme-$releaseVersion-macos-$archId.dmg" }
     into(appDir)
 }
 
@@ -266,7 +266,7 @@ val appImageZip = tasks.register<Zip>("appImageZip") {
     dependsOn(jpackageTasks.first())
     from(appDir.map { it.dir("app-image") })
     useFileSystemPermissions()
-    archiveFileName.set("ANAF-Interactive-$releaseVersion-windows-$archId-app.zip")
+    archiveFileName.set("easyforme-$releaseVersion-windows-$archId-app.zip")
     destinationDirectory.set(appDir)
 }
 
