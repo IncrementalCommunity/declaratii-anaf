@@ -140,6 +140,7 @@ final class SpvService {
         JsonObject o = new JsonObject();
         o.put("error", "anaf");
         o.put("status", res.statusCode());
+        res.headers().firstValue("Location").ifPresent(l -> o.put("location", l.replaceAll("[?#].*", "")));
         String text = new String(res.body(), StandardCharsets.UTF_8).trim();
         o.put("message", text.length() > 500 ? text.substring(0, 500) : text);
         return FormsWebService.json(502, o);

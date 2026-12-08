@@ -198,8 +198,11 @@ final class SpvSession {
         params.setProtocols(new String[]{"TLSv1.2"});
         params.setSignatureSchemes(new String[]{"rsa_pkcs1_sha256", "rsa_pkcs1_sha384", "rsa_pkcs1_sha512", "rsa_pkcs1_sha1",
                 "ecdsa_secp256r1_sha256", "ecdsa_secp384r1_sha384"});
+        // ANAF's gateway answers the first call with a redirect that sets its session cookies, then sends the
+        // client back to the address it asked for: keep the cookies (in memory, for this session only) and follow
         return HttpClient.newBuilder().sslContext(ctx).sslParameters(params).connectTimeout(Duration.ofSeconds(20))
-                .followRedirects(HttpClient.Redirect.NEVER).build();
+                .cookieHandler(new java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ORIGINAL_SERVER))
+                .followRedirects(HttpClient.Redirect.NORMAL).build();
     }
 
     /** The session's one certificate, offered whenever ANAF asks for a client certificate. */
