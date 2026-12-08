@@ -24,9 +24,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      MIRROR_IMAGE: ghcr.io/${{ github.repository }}-mirror
-      SERVICE_IMAGE: ghcr.io/${{ github.repository }}
-      FILES_IMAGE: ghcr.io/${{ github.repository }}-files
+      # The images keep the names they had before the repository became easyforme.ro: the apps already installed
+      # fetch ANAF's files from declaratii-anaf-files, and the next run restores the mirror from declaratii-anaf-mirror.
+      MIRROR_IMAGE: ghcr.io/${{ github.repository_owner }}/declaratii-anaf-mirror
+      SERVICE_IMAGE: ghcr.io/${{ github.repository_owner }}/declaratii-anaf
+      FILES_IMAGE: ghcr.io/${{ github.repository_owner }}/declaratii-anaf-files
     steps:
       # The mirror (~3.3 GB) and two images need more room than the runner leaves free
       - name: Free disk space
