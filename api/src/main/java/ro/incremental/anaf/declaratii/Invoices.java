@@ -161,7 +161,8 @@ final class Invoices {
                 }
                 if (page.items().size() < 200) break;
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            return -1;   // the database is busy (open in another program): tried again at the next reading
         }
         return added;
     }

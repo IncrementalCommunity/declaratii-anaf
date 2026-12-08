@@ -220,10 +220,7 @@ final class SpvService {
 
     private static Response archiveList(Request r) {
         try {
-            if (!backfilled) {
-                backfilled = true;
-                Invoices.backfill();
-            }
+            if (!backfilled) backfilled = Invoices.backfill() >= 0;
             int size = Math.max(1, Math.min(100, number(r.q("size"), 20))), page = Math.max(0, number(r.q("page"), 0));
             Archive.Store store = Archive.store();
             Archive.Page result = store.list(r.q("source"), r.q("tip"), r.q("cif"), r.q("q"), page * size, size);
@@ -244,7 +241,13 @@ final class SpvService {
             o.put("folder", Archive.dir().getAbsolutePath());
             return FormsWebService.json(200, o);
         } catch (Throwable e) {
-            return error(500, "archive", "Arhiva nu poate fi citita: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
+            String why = e.getMessage() == null ? "" : e.getMessage();
+            if (why.contains("Conflicting lock") || why.contains("Could not set lock")) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("held in (\\S+)").matcher(why);
+                return error(423, "archive_locked", "Baza de date a arhivei este deschisa in alt program" + (m.find() ? " (" + m.group(1).replaceAll(".*/", "") + ")" : "")
+                        + ". Inchideti conexiunea de acolo (sau deschideti-o doar pentru citire) si reincarcati pagina.");
+            }
+            return error(500, "archive", "Arhiva nu poate fi citita: " + e.getClass().getSimpleName() + (why.isEmpty() ? "" : ": " + why));
         }
     }
 
