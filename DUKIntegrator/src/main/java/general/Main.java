@@ -70,6 +70,10 @@ public class Main
         {
             DUKFrame frm = new DUKFrame(_rootPath, _configPath, null, null);
             frm.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+            // declaratii-anaf: in the desktop application the window carries the application's icon
+            try (java.io.InputStream in = Main.class.getResourceAsStream("/easyforme.png")) {
+                if (in != null) frm.setIconImage(javax.imageio.ImageIO.read(in));
+            } catch (Exception ignored) { }
             frm.setVisible(true);
             frm.toFront();
         });

@@ -239,6 +239,8 @@ fun jpackage(type: String, extra: List<String> = emptyList()) = tasks.register<E
             "--java-options", "-Xms512m -Xmx1024m -Dduk.installed=true --enable-native-access=ALL-UNNAMED " +
                 "--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11.wrapper=ALL-UNNAMED " +
                 "--add-exports=jdk.crypto.cryptoki/sun.security.pkcs11=ALL-UNNAMED",
+            // the app's icon, the same small "e" as in the tray (packaging/icons, drawn at every size)
+            "--icon", rootDir.resolve("packaging/icons/easyforme." + (if (osId == "macos") "icns" else if (osId == "windows") "ico" else "png")).absolutePath,
             "--dest", out.absolutePath) + extra
     })
 }

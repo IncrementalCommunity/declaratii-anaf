@@ -54,6 +54,13 @@ public final class Desktop {
         }
         // with a tray: the welcome window first, DUKIntegrator's window from the tray or from the welcome window
         if (tray) System.setProperty("duk.nowindow", "true");
+        try {
+            if (java.awt.Taskbar.isTaskbarSupported() && java.awt.Taskbar.getTaskbar().isSupported(java.awt.Taskbar.Feature.ICON_IMAGE)) {
+                java.awt.Taskbar.getTaskbar().setIconImage(appIcon());
+            }
+        } catch (Exception ignored) {
+            // no Dock or task bar icon to set on this system
+        }
         general.Main.main(new String[0]);
         if (tray) {
             addTray(port, serving);
@@ -228,6 +235,7 @@ public final class Desktop {
     static void showWelcome(String base) {
         java.awt.EventQueue.invokeLater(() -> {
             javax.swing.JFrame f = new javax.swing.JFrame("easyforme");
+            f.setIconImage(appIcon());
             javax.swing.JPanel panel = new javax.swing.JPanel();
             panel.setLayout(new javax.swing.BoxLayout(panel, javax.swing.BoxLayout.Y_AXIS));
             panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(18, 22, 14, 22));
@@ -352,6 +360,15 @@ public final class Desktop {
     }
 
     /** A small blue square with a white "D". */
+    /** The app's icon for windows, the Dock and the task bar (easyforme.png, the same "e" as the tray's). */
+    static java.awt.Image appIcon() {
+        try (java.io.InputStream in = Desktop.class.getResourceAsStream("/easyforme.png")) {
+            if (in != null) return javax.imageio.ImageIO.read(in);
+        } catch (Exception ignored) {
+        }
+        return icon();
+    }
+
     private static BufferedImage icon() {
         int s = 64;
         BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
