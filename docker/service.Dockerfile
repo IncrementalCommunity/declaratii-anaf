@@ -12,6 +12,11 @@ RUN jlink --add-modules "$(tr -d ' \n' < /tmp/runtime-modules.txt)" --include-lo
           --strip-debug --no-header-files --no-man-pages --compress zip-9 --output /opt/runtime
 
 FROM debian:bookworm-slim
+# p11-kit's client: a card shared from another computer ("p11-kit server" there, its socket mounted here and named by
+# P11_KIT_SERVER_ADDRESS) signs and logs in to SPV as if it were plugged in (README, "Cardul de pe alt calculator")
+RUN apt-get update && apt-get install -y --no-install-recommends p11-kit-modules \
+ && ln -s "$(ls /usr/lib/*/pkcs11/p11-kit-client.so | head -1)" /usr/local/lib/p11-kit-client.so \
+ && rm -rf /var/lib/apt/lists/*
 COPY --from=runtime /opt/runtime /opt/java
 WORKDIR /app
 COPY api/build/install/api /app

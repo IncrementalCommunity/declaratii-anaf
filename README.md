@@ -278,6 +278,30 @@ HOST=0.0.0.0 ANAF_TOKEN=$(openssl rand -hex 24) ANAF_TLS_KEYSTORE=server.p12 ANA
 
 Apelurile de pe alt calculator trimit atunci `Authorization: Bearer <token>`; fără `ANAF_TOKEN`, semnarea de pe alt calculator este refuzată. O pagină web de pe alt site nu poate folosi serviciul prin browserul unui vizitator, decât dacă e în `ANAF_ALLOWED_ORIGINS`.
 
+### Cardul de pe alt calculator, în containere (p11-kit)
+
+Calea obișnuită rămâne cea de mai sus: cardul stă pe calculatorul dumneavoastră, iar serverul îi trimite PDF-ul de semnat. Pentru containerele care au nevoie de card ele însele (unul semnează, altul intră în SPV, pe rând), cardul se poate împărți la nivel PKCS#11, nu ca dispozitiv USB:
+
+1. Pe calculatorul cu cardul (macOS: `brew install p11-kit`; Linux: pachetul `p11-kit`), cu driverul cardului:
+
+   ```bash
+   p11-kit server -f -n ~/.p11-card.sock --provider /usr/local/lib/libeTPkcs11.dylib "pkcs11:"
+   ```
+
+2. Socket-ul ajunge pe serverul Docker prin SSH (doar cât timp conexiunea e deschisă):
+
+   ```bash
+   ssh -N -R /run/anaf/card.sock:$HOME/.p11-card.sock utilizator@server
+   ```
+
+3. Containerele primesc socket-ul și adresa lui; imaginile au deja clientul p11-kit, pe care DUKIntegrator îl alege singur când `P11_KIT_SERVER_ADDRESS` e setat (sau explicit, cu `library=/usr/local/lib/p11-kit-client.so` într-un `.cfg`):
+
+   ```bash
+   docker run -v /run/anaf/card.sock:/run/anaf/card.sock -e P11_KIT_SERVER_ADDRESS=unix:path=/run/anaf/card.sock ghcr.io/incrementalcommunity/declaratii-anaf
+   ```
+
+Cardul face o operație o dată, oricâte containere îl folosesc. Cine poate deschide socket-ul poate semna în numele titularului (cu PIN-ul), deci socket-ul rămâne pe serverul Docker, doar pentru containerele care au nevoie de el; oprirea `p11-kit server` sau a conexiunii SSH ia cardul înapoi.
+
 ## Configurare
 
 | Variabilă | Implicit | Rol |

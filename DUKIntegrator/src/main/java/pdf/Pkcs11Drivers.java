@@ -23,6 +23,15 @@ public final class Pkcs11Drivers {
     public static List<String> candidates(String configured, String card) {
         Set<String> out = new LinkedHashSet<>();
         if (configured != null && new File(configured).isFile()) out.add(configured);
+        // declaratii-anaf: a card shared from another computer through p11-kit (P11_KIT_SERVER_ADDRESS, the socket
+        // of "p11-kit server" carried here over SSH): its client module stands for the card's own driver
+        if (System.getenv("P11_KIT_SERVER_ADDRESS") != null) {
+            for (String c : new String[]{"/usr/local/lib/p11-kit-client.so", "/usr/lib/x86_64-linux-gnu/pkcs11/p11-kit-client.so",
+                    "/usr/lib/aarch64-linux-gnu/pkcs11/p11-kit-client.so", "/usr/lib64/pkcs11/p11-kit-client.so",
+                    "/opt/homebrew/lib/pkcs11/p11-kit-client.so", "/usr/local/lib/pkcs11/p11-kit-client.so"}) {
+                if (new File(c).isFile()) out.add(c);
+            }
+        }
         String hint = (card == null ? "" : card).toLowerCase(Locale.ROOT) + " " + (configured == null ? "" : new File(configured.replace('\\', '/')).getName().toLowerCase(Locale.ROOT));
         List<String> known = known();
         // the card's own family first

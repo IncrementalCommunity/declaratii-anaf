@@ -11,7 +11,9 @@ RUN jlink --add-modules "$(tr -d ' \n' < /tmp/runtime-modules.txt)" --include-lo
           --strip-debug --no-header-files --no-man-pages --compress zip-9 --output /opt/runtime
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
+# p11-kit's client for a card shared from another computer (see service.Dockerfile)
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates p11-kit-modules && rm -rf /var/lib/apt/lists/* \
+ && ln -s "$(ls /usr/lib/*/pkcs11/p11-kit-client.so | head -1)" /usr/local/lib/p11-kit-client.so \
  && mkdir -p /anaf/static && chown 10001 /anaf/static
 COPY --from=runtime /opt/runtime /opt/java
 WORKDIR /app
