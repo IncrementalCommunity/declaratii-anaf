@@ -201,12 +201,56 @@ final class SpvSync {
         return failed;
     }
 
-    private static JsonObject json(HttpClient http, String url) throws Exception {
-        HttpResponse<byte[]> res = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(60)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
-        if (res.statusCode() != 200) throw new java.io.IOException("ANAF " + res.statusCode());
-        Object parsed = JsonParser.parse(new String(res.body(), StandardCharsets.UTF_8));
+    /**
+     * A JSON answer. ANAF sometimes answers with an HTML page instead (the gateway setting up the session, an error
+     * page, a certificate it does not know): asked once more, since the gateway's page comes only on the first call;
+     * if it is still a page, its title and text say why, and the whole page is kept as spv-ultimul-raspuns.html in the
+     * user's easyforme.ro folder.
+     */
+    static JsonObject json(HttpClient http, String url) throws Exception {
+        HttpResponse<byte[]> res = null;
+        String text = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            res = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(60)).header("Accept", "application/json").GET().build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            if (res.statusCode() != 200) throw new java.io.IOException("ANAF " + res.statusCode() + " la " + where(res));
+            text = new String(res.body(), StandardCharsets.UTF_8).strip();
+            if (!text.startsWith("<")) break;
+        }
+        if (text.startsWith("<")) {
+            File saved = new File(general.UserData.dir(), "spv-ultimul-raspuns.html");
+            try {
+                Files.write(saved.toPath(), res.body());
+            } catch (Exception ignored) {
+                saved = null;
+            }
+            // the gateway's logout page: the card's certificate was accepted (the PIN too), but SPV does not know it
+            if (where(res).contains("hangup") || text.toLowerCase(Locale.ROOT).contains("certificatul este inrolat"))
+                throw new java.io.IOException("ANAF nu recunoaste certificatul pentru SPV (\"Utilizator neautorizat\"): PIN-ul a fost acceptat, dar certificatul"
+                        + " nu este inrolat in Spatiul Privat Virtual. Inrolati-l din contul SPV, apoi sincronizati din nou."
+                        + (saved != null ? " · raspunsul ANAF: " + saved.getPath() : ""));
+            throw new java.io.IOException("ANAF a raspuns cu o pagina HTML, nu cu JSON (" + where(res) + "): " + pageText(text)
+                    + (saved != null ? " · pagina intreaga: " + saved.getPath() : ""));
+        }
+        Object parsed = JsonParser.parse(text);
         if (!(parsed instanceof JsonObject o)) throw new java.io.IOException("ANAF: raspuns neasteptat");
         return o;
+    }
+
+    /** Where the answer came from after redirects, without the query (which can carry session data). */
+    private static String where(HttpResponse<?> res) {
+        URI u = res.uri();
+        return u.getHost() + u.getPath();
+    }
+
+    /** The page's title and the start of its visible text. */
+    static String pageText(String html) {
+        java.util.regex.Matcher t = java.util.regex.Pattern.compile("(?is)<title[^>]*>(.*?)</title>").matcher(html);
+        String title = t.find() ? t.group(1).replaceAll("\\s+", " ").strip() : "";
+        String body = html.replaceAll("(?is)<(script|style|head)\\b.*?</\\1>", " ").replaceAll("<[^>]+>", " ")
+                .replace("&nbsp;", " ").replace("&amp;", "&").replaceAll("\\s+", " ").strip();
+        if (body.length() > 300) body = body.substring(0, 300) + "…";
+        return (title.isEmpty() ? "" : "„" + title + "” ") + body;
     }
 
     // ------------------------------------------------------------------ telling the person and the webhooks
