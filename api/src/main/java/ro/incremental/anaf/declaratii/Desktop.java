@@ -193,7 +193,7 @@ public final class Desktop {
 
     private static boolean chooseFolder(FolderWatcher watcher) {
         javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(watcher.folder() != null ? watcher.folder()
-                : new File(System.getProperty("user.home"), "Documents"));
+                : McpServer.documentsDir().toFile());
         chooser.setDialogTitle("Folderul monitorizat");
         chooser.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
         if (chooser.showOpenDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) return false;

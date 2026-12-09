@@ -1111,25 +1111,128 @@ final class McpServer {
         return zip;
     }
 
-    /** ANAF_OUTPUT, else ~/Documents/easyforme.ro (the older "DUKIntegrator" folder in Documents is renamed once). */
-    static Path outputDir() throws IOException {
+    /**
+     * ANAF_OUTPUT, else easyforme.ro in the person's Documents folder, the one Explorer shows (documentsDir). A folder
+     * left by an older version is moved there once: easyforme.ro in ~/Documents when Documents has been moved (to
+     * OneDrive, another drive), or the older "DUKIntegrator".
+     */
+    static synchronized Path outputDir() throws IOException {
         String env = System.getenv("ANAF_OUTPUT");
         Path dir;
         if (env != null && !env.isBlank()) dir = Path.of(env.trim());
         else {
-            dir = Path.of(System.getProperty("user.home"), "Documents", "easyforme.ro");
-            Path old = Path.of(System.getProperty("user.home"), "Documents", "DUKIntegrator");
-            if (!Files.exists(dir) && Files.isDirectory(old)) {
-                try {
-                    Files.move(old, dir);
-                    FolderWatcher.folderRenamed(old.toFile(), dir.toFile());
-                } catch (IOException e) {
-                    dir = old;   // in use: the old one goes on
+            Path docs = documentsDir();
+            Path home = Path.of(System.getProperty("user.home"), "Documents");
+            dir = docs.resolve("easyforme.ro");
+            if (!Files.exists(dir)) {
+                java.util.Set<Path> olds = new java.util.LinkedHashSet<>(List.of(home.resolve("easyforme.ro"), docs.resolve("DUKIntegrator"), home.resolve("DUKIntegrator")));
+                for (Path old : olds) {
+                    if (old.equals(dir) || !Files.isDirectory(old)) continue;
+                    try {
+                        moveFolder(old, dir);
+                        FolderWatcher.folderRenamed(old.toFile(), dir.toFile());
+                    } catch (IOException e) {
+                        dir = old;   // in use: the old one goes on
+                    }
+                    break;
                 }
             }
         }
         Files.createDirectories(dir);
         return dir;
+    }
+
+    private static volatile Path documents;
+
+    /**
+     * The Documents folder as Windows knows it ("Personal" under User Shell Folders): moved to OneDrive or another
+     * drive, it is no longer ~/Documents, and a folder there would not be the one Explorer shows. Elsewhere, and when
+     * Windows does not say, ~/Documents.
+     */
+    static Path documentsDir() {
+        Path d = documents;
+        if (d != null) return d;
+        d = Path.of(System.getProperty("user.home"), "Documents");
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
+            try {
+                Process p = new ProcessBuilder("reg", "query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders", "/v", "Personal")
+                        .redirectErrorStream(true).start();
+                String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.Charset.defaultCharset());
+                if (p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("Personal\\s+REG_(?:EXPAND_)?SZ\\s+(.+)").matcher(out);
+                    if (m.find()) {
+                        String v = expandEnv(m.group(1).trim());
+                        Path found = Path.of(v);
+                        if (found.isAbsolute() && Files.isDirectory(found)) d = found;
+                    }
+                }
+            } catch (Exception e) {
+                // no reg.exe, or no answer: ~/Documents
+            }
+        }
+        documents = d;
+        return d;
+    }
+
+    /** %USERPROFILE% and the like, as Windows writes them in the registry. */
+    static String expandEnv(String s) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("%([^%]+)%").matcher(s);
+        StringBuilder b = new StringBuilder();
+        while (m.find()) {
+            String v = System.getenv(m.group(1));
+            m.appendReplacement(b, java.util.regex.Matcher.quoteReplacement(v != null ? v : m.group()));
+        }
+        m.appendTail(b);
+        return b.toString();
+    }
+
+    /**
+     * Moves a folder; across drives (C: to OneDrive on D:) a rename cannot, so it is copied beside the target and that
+     * copy renamed into place, then the old one is deleted. Another copy of the app doing the same at the same moment
+     * finds the target there and leaves it be.
+     */
+    static void moveFolder(Path from, Path to) throws IOException {
+        try {
+            Files.move(from, to);
+            return;
+        } catch (java.nio.file.FileAlreadyExistsException e) {
+            return;   // another copy of the app was first
+        } catch (IOException e) {
+            // another drive: copy, then delete
+        }
+        Path partial = to.resolveSibling(to.getFileName() + ".partial-" + ProcessHandle.current().pid());
+        try (java.util.stream.Stream<Path> all = Files.walk(from)) {
+            for (Path p : (Iterable<Path>) all::iterator) {
+                Path target = partial.resolve(from.relativize(p).toString());
+                if (Files.isDirectory(p)) Files.createDirectories(target);
+                else Files.copy(p, target, java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
+            }
+        } catch (IOException e) {
+            deleteTree(partial);
+            throw e;
+        }
+        try {
+            Files.move(partial, to);
+        } catch (IOException e) {
+            deleteTree(partial);
+            if (!Files.isDirectory(to)) throw e;   // else another copy of the app was first
+        }
+        deleteTree(from);
+    }
+
+    private static void deleteTree(Path root) {
+        if (!Files.exists(root)) return;
+        try (java.util.stream.Stream<Path> all = Files.walk(root)) {
+            all.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException ignored) {
+                    // in use: what is left stays
+                }
+            });
+        } catch (IOException ignored) {
+            // gone already
+        }
     }
 
     private static Path uniqueFile(Path p) {
