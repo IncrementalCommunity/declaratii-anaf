@@ -311,7 +311,7 @@ final class McpServer {
                 "Pentru proprietarul persoana fizica (rezident) care inregistreaza la ANAF un contract de inchiriere a unei locuinte, in 30 de zile de la semnare. "
                         + "Pentru un act aditional folositi 'amendment', pentru incetare 'termination', pentru o cerere care corecteaza una depusa 'correction': true. "
                         + "Construieste XML-ul C168, il valideaza, pune contractul scanat intr-o arhiva ZIP atasata si scrie PDF-ul de incarcat in SPV. "
-                        + "Adresele: judet = codul judetului din nomenclatorul ANAF (Alba 1 ... Bucuresti sector 1-6 = 41-46); codurile SIRUTA ale localitatii si strazii sunt optionale (daca lipsesc se completeaza 0 si trebuie verificate in PDF-ul inteligent ANAF).",
+                        + "Adresele: judet = codul judetului din nomenclatorul ANAF (Alba 1 ... Bucuresti = 40, cu sectorul in localitate, de exemplu 'Bucuresti Sector 2'); codurile SIRUTA ale localitatii si strazii sunt optionale (daca lipsesc se completeaza 0 si trebuie verificate in PDF-ul inteligent ANAF).",
                 props(o("landlord", "Proprietarul (cel care depune)", person),
                         o("contract", "Contractul", props(p("number", "string", "Numarul contractului"), p("date", "string", "Data semnarii, zz.ll.aaaa"),
                                 p("start", "string", "Inceputul inchirierii, zz.ll.aaaa"), p("end", "string", "Sfarsitul inchirierii, zz.ll.aaaa (optional)"),
@@ -401,7 +401,7 @@ final class McpServer {
 
     private static JsonObject addressProps() {
         return props(
-                p("county_code", "number", "Codul judetului din nomenclatorul ANAF (Bucuresti sector 1-6 = 41-46)"),
+                p("county_code", "number", "Codul judetului din nomenclatorul ANAF (Bucuresti = 40; sectorul se scrie in localitate)"),
                 p("locality", "string", "Localitatea"), p("street", "string", "Strada"), p("number", "string", "Numarul"),
                 p("details", "string", "Optional: bloc, scara, etaj, apartament"), p("postal_code", "string", "Optional: cod postal"),
                 p("locality_code", "number", "Optional: codul SIRUTA al localitatii"), p("street_code", "number", "Optional: codul strazii din nomenclatorul ANAF"));
@@ -921,6 +921,14 @@ final class McpServer {
     private static String addressAttrs(JsonObject ad, String sfx, boolean codesRequired, List<String> warnings, String who) {
         StringBuilder b = new StringBuilder();
         String county = integer(need(ad, "county_code"), "county_code");
+        String locality = up(need(ad, "locality"));
+        // ANAF's county list has Bucharest once, as 40 (webnom.anaf.ro/Nomenclatoare/api/judete): the sectors' 41-46
+        // pass the validator but ANAF refuses them after filing (I007). The sector stays in the locality.
+        if (county.matches("4[1-6]")) {
+            String sector = "SECTOR " + (Integer.parseInt(county) - 40);
+            if (!locality.contains(sector)) locality = locality.replaceAll("\\s*SECTOR(UL)?\\s*\\d\\s*", " ").trim() + " " + sector;
+            county = "40";
+        }
         b.append(attr("judet" + sfx, county));
         String lc = ad.optString("locality_code"), sc = ad.optString("street_code");
         boolean noLc = lc.isBlank() || lc.equals("null"), noSc = sc.isBlank() || sc.equals("null");
@@ -929,7 +937,7 @@ final class McpServer {
         if (codesRequired && (noLc || noSc) && warnings.stream().noneMatch(w -> w.contains(" " + who + " "))) {
             warnings.add("codurile SIRUTA ale localitatii/strazii pentru " + who + " au fost completate cu 0: verificati-le in PDF-ul inteligent ANAF");
         }
-        b.append(attr("localit" + sfx, up(need(ad, "locality")))).append(attr("strada" + sfx, up(need(ad, "street"))))
+        b.append(attr("localit" + sfx, locality)).append(attr("strada" + sfx, up(need(ad, "street"))))
                 .append(attr("nr" + sfx, up(need(ad, "number"))));
         String details = ad.optString("details");
         if (!details.isBlank() && !details.equals("null")) b.append(attr("adresa" + sfx, up(details)));

@@ -63,6 +63,8 @@ class McpServerTest {
         assertEquals(Boolean.FALSE, a.getJSONObject("result").get("isError"), t);
         String xml = Files.readString(Path.of(t.lines().filter(l -> l.startsWith("XML: ")).findFirst().orElseThrow().substring(5)));
         assertTrue(xml.contains("d_rec=\"1\"") && xml.contains("bifa_modif=\"1\"") && xml.contains("chirie2=\"2800\""), xml);
+        // Bucharest is county 40 for ANAF (a sector's 41-46 is refused after filing, I007); the sector stays in the locality
+        assertTrue(xml.contains("judet_Ch=\"40\"") && xml.contains("localit_Ch=\"BUCURESTI SECTOR 1\""), xml);
     }
 
     @Test
