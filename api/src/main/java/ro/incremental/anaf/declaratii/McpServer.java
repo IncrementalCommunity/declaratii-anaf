@@ -311,7 +311,7 @@ final class McpServer {
                 "Pentru proprietarul persoana fizica (rezident) care inregistreaza la ANAF un contract de inchiriere a unei locuinte, in 30 de zile de la semnare. "
                         + "Pentru un act aditional folositi 'amendment', pentru incetare 'termination', pentru o cerere care corecteaza una depusa 'correction': true. "
                         + "Construieste XML-ul C168, il valideaza, pune contractul scanat intr-o arhiva ZIP atasata si scrie PDF-ul de incarcat in SPV. "
-                        + "Adresele: judet = codul judetului din nomenclatorul ANAF (Alba 1 ... Bucuresti = 40, cu sectorul in localitate, de exemplu 'Bucuresti Sector 2'); codurile SIRUTA ale localitatii si strazii sunt optionale (daca lipsesc se completeaza 0 si trebuie verificate in PDF-ul inteligent ANAF).",
+                        + "Adresele: judet = codul judetului din nomenclatorul ANAF (Alba 1 ... Bucuresti = 40, cu sectorul in localitate, de exemplu 'Bucuresti Sector 2'); codurile localitatii si strazii sunt optionale: pentru proprietar, unde ANAF le cere, se cauta dupa nume in nomenclatorul ANAF (webnom.anaf.ro); cele gasite si cele negasite (completate cu 0) apar in raspuns si trebuie aratate persoanei.",
                 props(o("landlord", "Proprietarul (cel care depune)", person),
                         o("contract", "Contractul", props(p("number", "string", "Numarul contractului"), p("date", "string", "Data semnarii, zz.ll.aaaa"),
                                 p("start", "string", "Inceputul inchirierii, zz.ll.aaaa"), p("end", "string", "Sfarsitul inchirierii, zz.ll.aaaa (optional)"),
@@ -404,7 +404,7 @@ final class McpServer {
                 p("county_code", "number", "Codul judetului din nomenclatorul ANAF (Bucuresti = 40; sectorul se scrie in localitate)"),
                 p("locality", "string", "Localitatea"), p("street", "string", "Strada"), p("number", "string", "Numarul"),
                 p("details", "string", "Optional: bloc, scara, etaj, apartament"), p("postal_code", "string", "Optional: cod postal"),
-                p("locality_code", "number", "Optional: codul SIRUTA al localitatii"), p("street_code", "number", "Optional: codul strazii din nomenclatorul ANAF"));
+                p("locality_code", "number", "Optional: codul localitatii din nomenclatorul ANAF (altfel se cauta dupa nume)"), p("street_code", "number", "Optional: codul strazii din nomenclatorul ANAF (altfel se cauta dupa nume)"));
     }
 
     // ---------------------------------------------------------------- generic tools
@@ -932,12 +932,37 @@ final class McpServer {
         b.append(attr("judet" + sfx, county));
         String lc = ad.optString("locality_code"), sc = ad.optString("street_code");
         boolean noLc = lc.isBlank() || lc.equals("null"), noSc = sc.isBlank() || sc.equals("null");
-        if (codesRequired || !noLc) b.append(attr("cod_localit" + sfx, noLc ? "0" : integer(lc, "locality_code")));
-        if (codesRequired || !noSc) b.append(attr("cod_strada" + sfx, noSc ? "0" : integer(sc, "street_code")));
-        if (codesRequired && (noLc || noSc) && warnings.stream().noneMatch(w -> w.contains(" " + who + " "))) {
-            warnings.add("codurile SIRUTA ale localitatii/strazii pentru " + who + " au fost completate cu 0: verificati-le in PDF-ul inteligent ANAF");
+        lc = noLc ? "" : integer(lc, "locality_code");
+        sc = noSc ? "" : integer(sc, "street_code");
+        String street = up(need(ad, "street"));
+        // where the codes are required (the landlord), the missing ones come from ANAF's nomenclature: ANAF checks them
+        // only after filing, so a 0 that the validator lets through can still be refused. Where they are optional
+        // (the property, the tenants) they stay out: nothing to be refused.
+        if (codesRequired && (noLc || noSc)) {
+            List<String> found = new ArrayList<>(), missing = new ArrayList<>();
+            if (noLc) {
+                Nomenclatoare.Entry l = Nomenclatoare.locality(county, locality);
+                if (l != null) {
+                    lc = l.code();
+                    found.add("localitate " + l.code() + " (" + l.name() + ")");
+                } else missing.add("localitatea „" + locality + "”");
+            }
+            if (noSc && !lc.isEmpty()) {
+                Nomenclatoare.Entry s = Nomenclatoare.street(county, lc, street);
+                if (s != null) {
+                    sc = s.code();
+                    found.add("strada " + s.code() + " (" + s.name() + ")");
+                } else missing.add("strada „" + street + "”");
+            } else if (noSc) missing.add("strada „" + street + "”");
+            if (warnings.stream().noneMatch(w -> w.contains(" " + who + ":"))) {
+                if (!found.isEmpty()) warnings.add("codurile din nomenclatorul ANAF pentru " + who + ": " + String.join(", ", found) + "; verificati ca sunt localitatea si strada corecte");
+                if (!missing.isEmpty()) warnings.add("nu am gasit in nomenclatorul ANAF (webnom.anaf.ro) codul pentru " + who + ": " + String.join(", ", missing)
+                        + "; a ramas 0, pe care ANAF il poate respinge dupa depunere. Dati locality_code/street_code sau verificati numele.");
+            }
         }
-        b.append(attr("localit" + sfx, locality)).append(attr("strada" + sfx, up(need(ad, "street"))))
+        if (codesRequired || !lc.isEmpty()) b.append(attr("cod_localit" + sfx, lc.isEmpty() ? "0" : lc));
+        if (codesRequired || !sc.isEmpty()) b.append(attr("cod_strada" + sfx, sc.isEmpty() ? "0" : sc));
+        b.append(attr("localit" + sfx, locality)).append(attr("strada" + sfx, street))
                 .append(attr("nr" + sfx, up(need(ad, "number"))));
         String details = ad.optString("details");
         if (!details.isBlank() && !details.equals("null")) b.append(attr("adresa" + sfx, up(details)));
