@@ -64,7 +64,10 @@ final class McpServer {
             if (line.isBlank()) continue;
             Object answer;
             try {
-                answer = dispatch(JsonParser.parse(line));
+                Object msg = JsonParser.parse(line);
+                // a tool call goes to the app in the tray when it runs (McpRelay), else it is done here
+                answer = msg instanceof JsonObject o && o.optString("method").equals("tools/call") ? McpRelay.forward(o) : null;
+                if (answer == null) answer = dispatch(msg);
             } catch (IOException e) {
                 answer = error(null, -32700, e.getMessage());
             }
@@ -168,6 +171,7 @@ final class McpServer {
         String name = params.optString("name");
         JsonObject args = params.optJSONObject("arguments");
         if (args == null) args = new JsonObject();
+        Path sent = McpRelay.unpackFiles(args);   // files that came inside a call relayed from the stdio process
         try {
             String text = switch (name) {
                 case "list_forms" -> listForms(args);
@@ -195,6 +199,8 @@ final class McpServer {
             return toolResult(text, false);
         } catch (IllegalArgumentException | IOException e) {
             return toolResult(e.getMessage(), true);
+        } finally {
+            if (sent != null) Folders.deleteTree(sent);
         }
     }
 

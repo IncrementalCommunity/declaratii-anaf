@@ -44,6 +44,7 @@ final class SpvService {
         o.put("archive", 1);
         o.put("registers", 1);
         o.put("app", "easyforme.ro");
+        o.put("version", System.getProperty("jpackage.app-version", ""));   // the stdio MCP relays only to its own version
         return FormsWebService.json(200, o);
     }
 
