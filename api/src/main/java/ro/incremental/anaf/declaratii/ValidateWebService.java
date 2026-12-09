@@ -21,7 +21,7 @@ import java.util.Locale;
  */
 public class ValidateWebService {
 
-    private static final String indexHtml = cacheResource("index.html");
+    private static final String indexHtml = Portal.wrap(cacheResource("index.html"), "/validare");
     public Response index() {
         return Response.ok(indexHtml, MediaType.TEXT_HTML + ";charset=utf-8").build();
     }

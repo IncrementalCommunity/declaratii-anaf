@@ -5,16 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mesaje SPV · easyforme.ro</title>
 <style>
-  :root { color-scheme: light dark; --line: #8884; --muted: #888; --ok: #2e7d32; --warn: #b26a00; --err: #c62828; --accent: #1565c0; }
-  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
-  body.split { max-width: none; margin: 1rem; }
+  body { max-width: 1100px; }
+  body.split { max-width: none; margin: 0 1rem; }
   .split-wrap { display: flex; align-items: stretch; gap: 0; }
   #master { flex: 1 1 auto; min-width: 280px; }
-  body.split #master { flex: 0 0 var(--left, 50%); overflow: auto; height: calc(100vh - 2rem); }
+  body.split #master { flex: 0 0 var(--left, 50%); overflow: auto; height: calc(100vh - var(--bar) - 2.4rem); }
   #divider { display: none; flex: 0 0 9px; cursor: col-resize; position: relative; }
   #divider::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: var(--line); }
   #divider:hover::after, body.dragging #divider::after { left: 3px; width: 3px; background: var(--accent); }
-  #detail { display: none; flex: 1 1 0; min-width: 240px; height: calc(100vh - 2rem); position: sticky; top: 1rem; flex-direction: column; }
+  #detail { display: none; flex: 1 1 0; min-width: 240px; height: calc(100vh - var(--bar) - 2.4rem); position: sticky; top: 1rem; flex-direction: column; }
   body.split #divider { display: block; }
   body.split #detail { display: flex; }
   body.dragging { user-select: none; cursor: col-resize; }
@@ -23,16 +22,8 @@
   tr.sel td { background: #1565c018; }
   button.tab.on { border-color: var(--accent); color: var(--accent); }
   #receiptsParsed table { font-size: .82rem; } #receiptsParsed td, #receiptsParsed th { padding: .2rem .5rem; }
-  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
-  p.lead { color: var(--muted); margin: 0 0 1.25rem; }
-  section { border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; margin: 0 0 1rem; }
-  input, select, button { font: inherit; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
-  button { cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button:disabled { opacity: .5; cursor: default; }
+  input, select, button { padding: .4rem .6rem; }
   .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
-  .muted { color: var(--muted); font-size: .85rem; }
-  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
   .banner { border-color: var(--warn); }
   table { width: 100%; border-collapse: collapse; font-size: .9rem; }
   th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -42,7 +33,6 @@
   .tip { display: inline-block; padding: .05rem .45rem; border: 1px solid var(--line); border-radius: 999px; font-size: .78rem; }
   .pager { display: flex; gap: .3rem; justify-content: flex-end; align-items: center; margin-top: .75rem; flex-wrap: wrap; }
   .pager button.on { border-color: var(--accent); color: var(--accent); }
-  a { color: var(--accent); }
   #viewer { width: 100%; flex: 1; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 </style>
 </head>
@@ -51,7 +41,7 @@
 <div id="master">
 <h1>Mesaje SPV</h1>
 <p class="lead">Arhiva locală a mesajelor din Spațiul Privat Virtual și a facturilor electronice. ANAF le ține doar o perioadă;
-  aici rămân. „Sincronizează” deschide sesiunea cu cardul și aduce ce lipsește. <a href="/">easyforme.ro</a> · <a href="/formular">Formulare</a></p>
+  aici rămân. „Sincronizează” deschide sesiunea cu cardul și aduce ce lipsește.</p>
 
 <section id="request" class="banner" hidden>
   <div class="row">

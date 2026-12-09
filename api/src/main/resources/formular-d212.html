@@ -5,10 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>D212: declarația unică, formular complet</title>
 <style>
-  :root { color-scheme: light dark; --line: #8884; --muted: #888; --ok: #2e7d32; --warn: #b26a00; --err: #c62828; --accent: #1565c0; --calc: #1565c014; }
-  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 1060px; margin: 2rem auto 6rem; padding: 0 1rem; }
-  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
-  p.lead { color: var(--muted); margin: 0 0 1rem; }
+  :root { --calc: #1565c014; }
+  body { max-width: 1060px; margin-bottom: 6rem; }
+  p.lead { margin-bottom: 1rem; }
   details.sec { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 .8rem; }
   details.sec > summary { cursor: pointer; padding: .7rem 1rem; font-weight: 600; }
   details.sec > div { padding: 0 1rem 1rem; }
@@ -16,20 +15,15 @@
   label { display: grid; gap: .2rem; font-size: .8rem; color: var(--muted); }
   label.chk { display: flex; gap: .45rem; align-items: flex-start; color: inherit; font-size: .88rem; grid-column: 1 / -1; }
   label.chk input { margin-top: .2rem; }
-  input, select, button { font: inherit; padding: .4rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  input, select, button { padding: .4rem .55rem; }
   input.calc { background: var(--calc); }
   input.bad, select.bad { border-color: var(--err); box-shadow: 0 0 0 1px var(--err); }
-  button { cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .row { border: 1px dashed var(--line); border-radius: 8px; padding: .6rem .7rem .8rem; margin: 0 0 .6rem; position: relative; }
   .row .remove { position: absolute; top: .35rem; right: .45rem; font-size: .8rem; padding: .1rem .5rem; }
   .row h4 { margin: 0 0 .4rem; font-size: .85rem; color: var(--muted); font-weight: 500; }
   .bar { position: sticky; bottom: 0; background: Canvas; border-top: 1px solid var(--line); padding: .7rem 0; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-  .muted { color: var(--muted); font-size: .85rem; }
-  pre { white-space: pre-wrap; word-break: break-word; font-size: .85rem; margin: .4rem 0 0; }
-  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+  pre { margin: .4rem 0 0; }
   #result { display: none; border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; margin: 1rem 0; }
-  a { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -37,7 +31,7 @@
 <p class="lead">Toate secțiunile declarației unice (versiunea curentă), ca în PDF-ul inteligent ANAF: venituri din România și din străinătate,
   CAS și CASS, opțiunea pentru CASS și persoanele aflate în întreținere. Câmpurile cu fundal colorat se calculează singure (le puteți
   modifica). „Verifică” trimite declarația la validatorul ANAF și arată erorile lângă câmpuri; „Creează PDF” dă PDF-ul de încărcat în SPV.
-  Formular neoficial al proiectului <a href="/formular">DUKIntegrator</a>; datele rămân pe acest calculator. Nu este un sfat fiscal.</p>
+  Formular neoficial; datele rămân pe acest calculator. Nu este un sfat fiscal.</p>
 <div id="form"><p class="muted">Se încarcă…</p></div>
 <div id="result"></div>
 <div class="bar">

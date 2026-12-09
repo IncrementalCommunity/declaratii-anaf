@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>easyforme.ro</title>
+<style>
+  .cards { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin: 0 0 1.5rem; }
+  a.card { display: grid; gap: .35rem; border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1rem; color: inherit; text-decoration: none; }
+  a.card:hover, a.card:focus-visible { border-color: var(--accent); outline: none; }
+  a.card b { color: var(--accent); }
+  a.card span { color: var(--muted); font-size: .88rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; white-space: nowrap; }
+  td.path { word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>easyforme.ro</h1>
+<p class="lead">Un mod mai simplu de a lucra cu ANAF, pe calculatorul dumneavoastră. Datele rămân aici; ce trimiteți la ANAF încărcați
+  dumneavoastră în Spațiul Privat Virtual. Meniul din stânga sus duce în orice pagină.</p>
+
+<div class="cards">
+<!--PAGES-->
+</div>
+
+<section id="folders" hidden>
+  <h2>Folderele aplicației</h2>
+  <table><tbody></tbody></table>
+  <p class="muted">Le deschideți sau le mutați din pagina <a href="/foldere">Foldere</a> sau din meniul aplicației din tray.</p>
+</section>
+
+<p class="muted" id="health"></p>
+
+<script>
+(function () {
+  "use strict";
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  fetch("/foldere/stare").then((r) => r.ok ? r.json() : null).then((d) => {
+    if (!d) return;
+    document.querySelector("#folders tbody").innerHTML = d.folders.map((f) =>
+      "<tr><th>" + esc(f.label) + "</th><td class=\"path\">" + esc(f.path) +
+      (f.key === "monitorizat" ? ' <span class="muted">(' + (f.active ? "pornit" : "oprit") + ")</span>" : "") + "</td></tr>").join("");
+    document.getElementById("folders").hidden = false;
+  }).catch(() => {});
+  fetch("/health").then((r) => r.ok ? r.json() : null).then((h) => {
+    if (h) document.getElementById("health").textContent = h.forms + " declarații ANAF, " + h.versions + " versiuni de validator; ultima sincronizare cu ANAF " + h.synced + ".";
+  }).catch(() => {});
+})();
+</script>
+</body>
+</html>

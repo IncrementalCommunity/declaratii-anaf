@@ -79,6 +79,15 @@ final class SpvSync {
         }).scheduleWithFixedDelay(() -> start("scheduled", false), 1, h * 60L, TimeUnit.MINUTES);
     }
 
+    /** Keeps synchronizations from starting while the archive moves; false when one is running. */
+    static boolean hold() {
+        return RUNNING.compareAndSet(false, true);
+    }
+
+    static void release() {
+        RUNNING.set(false);
+    }
+
     /** false when a synchronization is already running. */
     static boolean start(String trigger, boolean byPerson) {
         if (!RUNNING.compareAndSet(false, true)) return false;

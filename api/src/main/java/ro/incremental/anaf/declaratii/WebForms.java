@@ -18,7 +18,7 @@ import java.util.zip.ZipOutputStream;
  */
 final class WebForms {
 
-    private static final String PAGE = page();
+    private static final String PAGE = Portal.wrap(page(), "/formular");
 
     private WebForms() {
     }
@@ -50,32 +50,49 @@ final class WebForms {
         }
         String name = aboutEsc(p.getProperty("name", "")), contact = aboutEsc(p.getProperty("email", "").trim()), link = aboutEsc(p.getProperty("link", "").trim());
         String version = System.getProperty("jpackage.app-version", "");
+        boolean local = AccessFilter.isLoopback(r.remoteAddress());
         String page = """
                 <!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
                 <title>Despre easyforme.ro</title><style>
-                :root { color-scheme: light dark; --muted: #888; --accent: #1565c0; }
-                body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; }
-                h1 { font-size: 1.5rem; margin: 0 0 .25rem; } .muted { color: var(--muted); font-size: .9rem; } a { color: var(--accent); }
-                .card { border: 1px solid #8884; border-radius: 10px; padding: 1rem 1.2rem; margin: 1.2rem 0; }
+                body { max-width: 760px; }
+                pre.config { border: 1px solid var(--line); border-radius: 8px; padding: .7rem .9rem; overflow-x: auto; }
                 </style></head><body>
                 <h1>easyforme.ro</h1>
-                <div class="muted">%s</div>
+                <p class="lead">%s</p>
                 <p>easyforme.ro este cadoul meu pentru micii întreprinzători și contabilii lor: un mod mai simplu de a lucra cu ANAF
                 (declarații, SPV, facturi electronice), gratuit și cu sursele la vedere.</p>
-                <div class="card"><b>%s</b>%s
+                <section><b>%s</b>%s
                 <p>Arhitect de soluții cloud, AI și date. Ajut companii să-și construiască strategia de AI și de date și să-și integreze sistemele.</p>
-                <p><b>Aplicația e gratuită.</b> Pentru consultanță, suport dedicat sau extinderea ei (funcții noi, integrare cu programele firmei) mă puteți angaja.%s</p></div>
+                <p><b>Aplicația e gratuită.</b> Pentru consultanță, suport dedicat sau extinderea ei (funcții noi, integrare cu programele firmei) mă puteți angaja.%s</p></section>
+                %s
                 <p>Ceva nu merge sau lipsește? <a href="https://github.com/IncrementalCommunity/easyforme.ro/issues">Raportați o problemă pe GitHub</a>:
                 orice problemă raportată face aplicația mai bună pentru toți.</p>
                 <p class="muted">Proiect neoficial, fără legătură cu ANAF, oferit „așa cum este”, fără garanții
                 (<a href="https://easyforme.ro/termeni">termeni și condiții</a>). Validatoarele și documentația aparțin ANAF.
-                <a href="https://easyforme.ro">easyforme.ro</a> · Sursele: <a href="https://github.com/IncrementalCommunity/easyforme.ro">github.com/IncrementalCommunity/easyforme.ro</a> (AGPL).
-                · <a href="/">Înapoi</a></p>
+                <a href="https://easyforme.ro">easyforme.ro</a> · Sursele: <a href="https://github.com/IncrementalCommunity/easyforme.ro">github.com/IncrementalCommunity/easyforme.ro</a> (AGPL).</p>
                 </body></html>
-                """.formatted(version.isEmpty() ? "" : "versiunea " + aboutEsc(version), name,
+                """.formatted(version.isEmpty() ? "" : "Versiunea " + aboutEsc(version), name,
                 contact.isEmpty() ? "" : "<br><a href=\"mailto:" + contact + "\">" + contact + "</a>",
-                link.isEmpty() ? "" : " <a href=\"" + link + "\">Programați o discuție cu mine</a>.");
-        return Response.ok(page, "text/html;charset=utf-8").build();
+                link.isEmpty() ? "" : " <a href=\"" + link + "\">Programați o discuție cu mine</a>.",
+                local ? mcpSection() : "");
+        return Portal.html(Portal.wrap(page, "/despre"));
+    }
+
+    /** How to connect an assistant (the same as About in the tray): the HTTP address and Claude Desktop's configuration. */
+    private static String mcpSection() {
+        String config = aboutEsc(Desktop.mcpConfig());
+        return """
+                <section id="mcp"><h2>Asistent AI (MCP)</h2>
+                <p>Un asistent AI se poate conecta la easyforme.ro prin MCP (Model Context Protocol) și poate completa împreună cu dumneavoastră
+                C168 (înregistrarea contractului de închiriere) și D212 (declarația unică pentru chirii): vă pune întrebări, apoi easyforme.ro
+                creează, validează și salvează PDF-ul, pe care îl încărcați în SPV.</p>
+                <p>Adresa MCP (HTTP, doar pe acest calculator): <code>%s/mcp</code></p>
+                <p>Claude Desktop: Settings › Developer › Edit Config, apoi adăugați în <code>claude_desktop_config.json</code>:</p>
+                <pre class="config" id="mcpConfig">%s</pre>
+                <p><button type="button" onclick="navigator.clipboard.writeText(document.getElementById('mcpConfig').textContent).then(() => this.textContent = 'Copiat')">Copiază configurația</button></p>
+                <p class="muted">Documentele create de asistent ajung în <a href="/foldere">folderul „Documente generate de asistent”</a>, pe care îl puteți muta.</p>
+                </section>
+                """.formatted(Desktop.base(), config);
     }
 
     /** A value of about.properties as written (name, email, link). */
@@ -130,7 +147,7 @@ final class WebForms {
         return out;
     }
 
-    private static final String PAGE_212 = resource("/formular-d212.html");
+    private static final String PAGE_212 = Portal.wrap(resource("/formular-d212.html"), "/formular/d212");
 
     static Response page212(Request r) {
         return Response.ok(PAGE_212, MediaType.TEXT_HTML + ";charset=utf-8").build();

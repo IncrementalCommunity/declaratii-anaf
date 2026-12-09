@@ -5,38 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Formulare pentru persoane fizice: C168 și D212</title>
 <style>
-  :root { color-scheme: light dark; --line: #8884; --muted: #888; --ok: #2e7d32; --warn: #b26a00; --err: #c62828; --accent: #1565c0; }
-  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 980px; margin: 2rem auto; padding: 0 1rem; }
-  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
-  h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
-  h3 { font-size: .95rem; margin: 1rem 0 .5rem; }
-  p.lead { color: var(--muted); margin: 0 0 1.25rem; }
-  section { border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; margin: 0 0 1rem; }
   fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem .8rem; margin: 0 0 .8rem; }
   legend { color: var(--muted); font-size: .85rem; padding: 0 .3rem; }
   .grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; }
   label { display: grid; gap: .2rem; font-size: .82rem; color: var(--muted); }
-  input, select, button { font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
   input:invalid { border-color: var(--warn); }
-  button { cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .tabs { display: flex; gap: .25rem; margin: 0 0 1rem; }
   .tabs button.on { border-color: var(--accent); color: var(--accent); }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; align-items: center; }
   .result { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; display: none; }
-  pre { white-space: pre-wrap; word-break: break-word; margin: .5rem 0 0; font-size: .85rem; }
-  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
-  .muted { color: var(--muted); font-size: .85rem; }
-  a { color: var(--accent); }
   .tenant { position: relative; }
   .remove { position: absolute; top: .3rem; right: .4rem; padding: .1rem .5rem; font-size: .8rem; }
 </style>
 </head>
 <body>
-<h1>Formulare pentru persoane fizice</h1>
-<p class="lead">Completați datele, iar DUKIntegrator creează XML-ul, îl verifică cu validatorul ANAF și vă dă PDF-ul de încărcat în
-  Spațiul Privat Virtual (SPV), fără semnătură electronică. Formulare neoficiale ale proiectului
-  <a href="/">DUKIntegrator web</a>; datele rămân pe acest calculator. Nu este un sfat fiscal: verificați datele înainte de depunere.</p>
+<h1>Închirieri: C168 și D212</h1>
+<p class="lead">Completați datele, iar easyforme.ro creează XML-ul, îl verifică cu validatorul ANAF și vă dă PDF-ul de încărcat în
+  Spațiul Privat Virtual (SPV), fără semnătură electronică. Formulare neoficiale; datele rămân pe acest calculator.
+  Nu este un sfat fiscal: verificați datele înainte de depunere. Pentru declarația unică cu toate secțiunile, vedeți
+  <a href="/formular/d212">D212 completă</a>.</p>
 
 <div class="tabs">
   <button type="button" id="tab-c168" class="on">C168: înregistrarea contractului de închiriere</button>

@@ -35,8 +35,9 @@ final class AccessFilter {
         if (r.method.equals("OPTIONS")) return null;   // CORS preflight
 
         // the page, its help (ANAF's DUKIntegrator help as HTML), liveness and robots are public
-        if (path.isEmpty() || path.equals("available") || path.equals("robots.txt") || path.equals("despre") || path.equals("ajutor")
-                || path.startsWith("ajutor/")) return null;
+        if (path.isEmpty() || path.equals("validare") || path.equals("available") || path.equals("robots.txt") || path.equals("despre")
+                || path.equals("ajutor") || path.startsWith("ajutor/") || path.equals("portal.css") || path.equals("portal.js")
+                || path.equals("easyforme.png")) return null;
         // SPV checks its own key and callers (SpvService.guard); version and status are public
         if (path.equals("spv") || path.startsWith("spv/") || path.startsWith("archive/") || path.equals("version") || path.equals("status")) return null;
         boolean remote = !isLoopback(r.remoteAddress());

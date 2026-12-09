@@ -52,7 +52,15 @@ public class JobQueueServer {
         FormsWebService forms = new FormsWebService();
         SignWebService sign = new SignWebService();
 
-        route("GET", "/", r -> page.index());
+        // the portal: home, the shared style, script and icon, the folders (Portal); every page has the same menu
+        route("GET", "/", Portal::home);
+        route("GET", "/portal.css", Portal::css);
+        route("GET", "/portal.js", Portal::js);
+        route("GET", "/easyforme.png", Portal::icon);
+        route("GET", "/foldere", Portal::folders);
+        route("GET", "/foldere/stare", Portal::foldersState);
+        route("POST", "/foldere/{key}/{action}", Portal::folderAction);
+        route("GET", "/validare", r -> page.index());
         route("GET", "/robots.txt", r -> Response.ok(page.robots(), MediaType.TEXT_PLAIN + ";charset=utf-8").build());
         route("GET", "/available", r -> Response.ok(page.available(), MediaType.TEXT_PLAIN + ";charset=utf-8").build());
         route("GET", "/ajutor", r -> Response.status(302).header("Location", "/ajutor/_K2R54.html").build());

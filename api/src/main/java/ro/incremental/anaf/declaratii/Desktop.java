@@ -8,8 +8,6 @@ import java.awt.AWTException;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
-import java.awt.MenuItem;
-import java.awt.PopupMenu;
 import java.awt.RenderingHints;
 import java.awt.SystemTray;
 import java.awt.Toolkit;
@@ -19,6 +17,10 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.net.BindException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The desktop application: the service (lazy mirror, MCP at /mcp) in the background, DUKIntegrator's window, and a
@@ -55,7 +57,7 @@ public final class Desktop {
         // with a tray: the welcome window first, DUKIntegrator's window from the tray or from the welcome window
         try {
             general.UserData.dir();     // an older "DUKIntegrator" data folder becomes "easyforme.ro"
-            McpServer.outputDir();      // and so does the one in Documents, before the watched folder is read
+            Folders.path(Folders.Kind.DOCUMENTS);   // the first start of this version keeps the folders where they were
         } catch (Exception ignored) {
         }
         if (tray) System.setProperty("duk.nowindow", "true");
@@ -73,132 +75,174 @@ public final class Desktop {
         }
     }
 
+    private static TrayMenu menu;
+
+    /**
+     * The tray: DUKIntegrator, the portal (every web page is reached from its menu), the three folders alike, About
+     * (with the assistant's connection and the start at login) and Exit. It opens on a left click too.
+     */
     private static void addTray(int port, boolean serving) throws AWTException {
         String base = "http://127.0.0.1:" + port;
-        PopupMenu menu = new PopupMenu();
-        menu.add(item("Deschide DUKIntegrator", general.Main::openWindow));
-        menu.add(item("Formulare C168 și D212", () -> browse(base + "/formular")));
-        menu.add(item("Mesaje SPV", () -> browse(base + "/spv")));
-        menu.add(item("Deschide folderul de arhive", () -> {
-            try {
-                File dir = Archive.dir();
-                dir.mkdirs();
-                java.awt.Desktop.getDesktop().open(dir);
-            } catch (Exception e) {
-                JOptionPane.showMessageDialog(null, Archive.dir().getPath() + "\n" + e.getMessage());
-            }
-        }));
-        menu.add(item("Pagina web (validare, PDF)", () -> browse(base + "/")));
-        menu.add(item("Folderul cu PDF-urile create de asistent", () -> {
-            try {
-                java.awt.Desktop.getDesktop().open(McpServer.outputDir().toFile());
-            } catch (Exception e) {
-                JOptionPane.showMessageDialog(null, e.getMessage());
-            }
-        }));
-        menu.add(item("Conectare asistent AI (MCP)…", () -> showMcp(base)));
         LoginItem.migrate();
-        if (LoginItem.supported()) {
-            java.awt.CheckboxMenuItem atLogin = new java.awt.CheckboxMenuItem("Pornește la autentificare", LoginItem.enabled());
-            atLogin.addItemListener(e -> {
-                try {
-                    LoginItem.set(atLogin.getState());
-                } catch (Exception ex) {
-                    atLogin.setState(LoginItem.enabled());
-                    JOptionPane.showMessageDialog(null, ex.getMessage());
-                }
-            });
-            menu.add(atLogin);
-        }
-        TrayIcon icon = new TrayIcon(icon(), "easyforme.ro" + (serving ? " — serviciu pe " + base : ""), menu);
-        if (serving) {   // a second copy of the app leaves the archive's synchronization to the first one
+        TrayIcon icon = new TrayIcon(icon(), "easyforme.ro" + (serving ? " — portal pe " + base : ""));
+        FolderWatcher watcher = null;
+        if (serving) {   // a second copy of the app leaves the archive's synchronization and the watched folder to the first one
             SpvSync.notifier = msg -> icon.displayMessage("easyforme.ro: SPV", msg, TrayIcon.MessageType.INFO);
             SpvSync.schedule();
+            watcher = new FolderWatcher(msg -> {
+                icon.displayMessage("easyforme.ro: folder monitorizat", msg, TrayIcon.MessageType.INFO);
+                if (menu != null) menu.refresh();
+            });
         }
-        if (serving) {   // a second copy of the app leaves the watched folder to the first one
-            menu.addSeparator();
-            menu.add(watchedFolderMenu(icon));
-        }
-        menu.addSeparator();
-        menu.add(item("Despre easyforme.ro", () -> showWelcome(base)));
-        menu.add(item("Ieșire", () -> System.exit(0)));
+        List<TrayMenu.Entry> entries = new ArrayList<>();
+        entries.add(TrayMenu.item("Deschide DUKIntegrator", general.Main::openWindow));
+        entries.add(TrayMenu.item("Portal easyforme.ro", () -> browse(base + "/")));
+        entries.add(new TrayMenu.Separator());
+        entries.add(folderMenu(Folders.Kind.WATCHED, watcher == null ? List.of() : watchedEntries(watcher)));
+        entries.add(folderMenu(Folders.Kind.ARCHIVE, List.of()));
+        entries.add(folderMenu(Folders.Kind.DOCUMENTS, List.of()));
+        entries.add(new TrayMenu.Separator());
+        entries.add(TrayMenu.item("Despre easyforme.ro…", () -> showWelcome(base)));
+        entries.add(TrayMenu.item("Ieșire", () -> System.exit(0)));
+        menu = new TrayMenu(entries);
+        menu.attach(icon);
+        FolderWatcher w = watcher;
+        Folders.listen(k -> {
+            if (k == Folders.Kind.WATCHED && w != null) {
+                w.stop();
+                w.start();
+            }
+            menu.refresh();
+        });
         icon.setImageAutoSize(true);
-        icon.addActionListener(e -> general.Main.openWindow());   // double-click (Windows, Linux)
         SystemTray.getSystemTray().add(icon);
+        if (watcher != null) watcher.start();
+    }
+
+    /** A folder's submenu: where it is, open it, move it (with what it holds), put it back in its default place. */
+    private static TrayMenu.Sub folderMenu(Folders.Kind k, List<TrayMenu.Entry> extra) {
+        List<TrayMenu.Entry> l = new ArrayList<>();
+        l.add(new TrayMenu.Info(() -> Folders.path(k).toString() + (Folders.env(k) != null ? " (" + k.env + ")" : "")));
+        l.add(TrayMenu.item("Deschide folderul", () -> {
+            try {
+                openFolder(k);
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(null, Folders.path(k) + "\n" + e.getMessage());
+            }
+        }));
+        l.add(new TrayMenu.Item(() -> "Schimbă locația…", () -> Folders.env(k) == null, () -> inBackground(() -> chooseAndMove(k))));
+        l.add(new TrayMenu.Item(() -> "Revino la locația implicită", () -> Folders.custom(k), () -> {
+            if (JOptionPane.showConfirmDialog(null, "Mut " + k.label.toLowerCase(java.util.Locale.ROOT) + ", cu tot ce este in el, din\n  "
+                    + Folders.path(k) + "\nin\n  " + Folders.defaultPath(k) + " ?", k.label, JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+            inBackground(() -> Folders.reset(k));
+        }));
+        if (!extra.isEmpty()) {
+            l.add(new TrayMenu.Separator());
+            l.addAll(extra);
+        }
+        return new TrayMenu.Sub(k.label, l);
+    }
+
+    interface Job {
+        String run() throws Exception;
+    }
+
+    /** A move can take a while (an archive of years): off the event thread, with its outcome in a dialog. */
+    private static void inBackground(Job job) {
+        Thread.ofPlatform().name("foldere").daemon().start(() -> {
+            try {
+                String msg = job.run();
+                if (msg != null) java.awt.EventQueue.invokeLater(() -> JOptionPane.showMessageDialog(null, msg, "easyforme.ro", JOptionPane.INFORMATION_MESSAGE));
+            } catch (Exception e) {
+                java.awt.EventQueue.invokeLater(() -> JOptionPane.showMessageDialog(null, e.getMessage(), "easyforme.ro", JOptionPane.ERROR_MESSAGE));
+            }
+            if (menu != null) menu.refresh();
+        });
+    }
+
+    static void openFolder(Folders.Kind k) throws Exception {
+        File dir = Folders.path(k).toFile();
+        Files.createDirectories(dir.toPath());
+        java.awt.Desktop.getDesktop().open(dir);
     }
 
     /**
-     * The watched folder (FolderWatcher): choose it, turn it on, sign automatically with a card. Declarations dropped
-     * there (and in its subfolders) become PDFs, or .err.txt files, without opening anything.
+     * Asks where the folder should go and confirms the place (a folder that already holds other things gets one of
+     * its own inside it), then moves it with what it holds, on the calling thread. null when the person cancelled.
+     * The tray and the portal's Folders page both ask this way.
      */
-    private static java.awt.Menu watchedFolderMenu(TrayIcon icon) {
-        FolderWatcher watcher = new FolderWatcher(msg -> icon.displayMessage("easyforme.ro: folder monitorizat", msg, TrayIcon.MessageType.INFO));
-        java.awt.Menu m = new java.awt.Menu("Folder monitorizat");
-        MenuItem status = new MenuItem();
-        status.setEnabled(false);
-        java.awt.CheckboxMenuItem on = new java.awt.CheckboxMenuItem("Activ", watcher.active());
-        MenuItem signItem = new MenuItem();
-        Runnable refresh = () -> {
-            File f = watcher.folder();
-            status.setLabel(f == null ? "(niciun folder ales)" : f.getAbsolutePath());
-            on.setState(watcher.active());
-            signItem.setLabel(watcher.signing() ? "Semnare automată: cardul " + watcher.card() + " (oprește)" : "Semnare automată…");
-        };
-        on.addItemListener(e -> {
-            if (watcher.folder() == null && !chooseFolder(watcher)) {
-                on.setState(false);
-                return;
-            }
-            watcher.setActive(on.getState());
-            refresh.run();
-        });
-        m.add(status);
-        m.add(on);
-        m.add(item("Alege folderul…", () -> {
-            if (chooseFolder(watcher)) {
-                watcher.stop();
-                watcher.start();
-            }
-            refresh.run();
-        }));
-        m.add(item("Deschide folderul", () -> {
+    static String chooseAndMove(Folders.Kind k) throws Exception {
+        Path[] target = new Path[1];
+        Exception[] failed = new Exception[1];
+        java.awt.EventQueue.invokeAndWait(() -> {
+            javax.swing.JFrame owner = topOwner();
             try {
-                if (watcher.folder() != null) java.awt.Desktop.getDesktop().open(watcher.folder());
+                Path now = Folders.path(k);
+                javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(Files.isDirectory(now) ? now.getParent().toFile() : McpServer.documentsDir().toFile());
+                chooser.setDialogTitle(k.label + ": alegeți noua locație");
+                chooser.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
+                chooser.setApproveButtonText("Alege");
+                if (chooser.showOpenDialog(owner) != javax.swing.JFileChooser.APPROVE_OPTION) return;
+                Path to = Folders.target(k, chooser.getSelectedFile().toPath());
+                if (to.equals(now)) return;
+                if (JOptionPane.showConfirmDialog(owner, "Mut " + k.label.toLowerCase(java.util.Locale.ROOT) + ", cu tot ce este in el, din\n  " + now + "\nin\n  " + to + " ?",
+                        k.label, JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) target[0] = to;
             } catch (Exception e) {
-                JOptionPane.showMessageDialog(null, e.getMessage());
+                failed[0] = e;
+            } finally {
+                owner.dispose();
             }
-        }));
-        signItem.addActionListener(e -> {
-            if (watcher.signing()) watcher.stopSigning();
-            else askSigning(watcher);
-            refresh.run();
         });
-        m.add(signItem);
-        m.add(item("Cum funcționează…", () -> JOptionPane.showMessageDialog(null, """
-                Puneti in folder (sau intr-un subfolder) declaratia XML si, daca trebuie atasat ceva (contractul la C168),
-                o arhiva ZIP cu acelasi nume: test1_168.xml si test1_168.zip.
-
-                Langa ea apar, in cateva secunde:
-                  test1_168.pdf (test1_168-semnat.pdf cu semnarea automata) si test1_168.ok.txt, sau
-                  test1_168.err.txt cu motivul, daca declaratia are erori sau semnarea nu a mers.
-
-                Fisierul .ok.txt sau .err.txt arata ca declaratia a fost prelucrata.
-                Stergeti-l si declaratia este prelucrata din nou.
-                PIN-ul pentru semnarea automata ramane doar in memorie, pana la iesirea din aplicatie.""",
-                "Folder monitorizat", JOptionPane.INFORMATION_MESSAGE)));
-        refresh.run();
-        watcher.start();
-        return m;
+        if (failed[0] != null) throw failed[0];
+        return target[0] == null ? null : Folders.moveTo(k, target[0]);
     }
 
-    private static boolean chooseFolder(FolderWatcher watcher) {
-        javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(watcher.folder() != null ? watcher.folder()
-                : McpServer.documentsDir().toFile());
-        chooser.setDialogTitle("Folderul monitorizat");
-        chooser.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
-        if (chooser.showOpenDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) return false;
-        watcher.setFolder(chooser.getSelectedFile());
-        return true;
+    /** An invisible window on top of the others, so a dialog asked for from the browser does not open behind it. */
+    private static javax.swing.JFrame topOwner() {
+        javax.swing.JFrame f = new javax.swing.JFrame("easyforme.ro");
+        f.setUndecorated(true);
+        f.setType(java.awt.Window.Type.UTILITY);
+        f.setAlwaysOnTop(true);
+        f.setIconImage(appIcon());
+        f.setSize(1, 1);
+        f.setLocationRelativeTo(null);
+        try {
+            f.setOpacity(0f);
+        } catch (RuntimeException ignored) {
+            // no translucent windows: one pixel shows
+        }
+        f.setVisible(true);
+        f.toFront();
+        return f;
+    }
+
+    /**
+     * The watched folder's own entries: turn it on, sign automatically with a card, how it works. Declarations dropped
+     * there (and in its subfolders) become PDFs, or .err.txt files, without opening anything.
+     */
+    private static List<TrayMenu.Entry> watchedEntries(FolderWatcher watcher) {
+        return List.of(
+                new TrayMenu.Check("Activ", watcher::active, on -> {
+                    watcher.setActive(on);
+                    menu.refresh();
+                }),
+                new TrayMenu.Item(() -> watcher.signing() ? "Semnare automată: cardul " + watcher.card() + " (oprește)" : "Semnare automată…", () -> true, () -> {
+                    if (watcher.signing()) watcher.stopSigning();
+                    else askSigning(watcher);
+                    menu.refresh();
+                }),
+                TrayMenu.item("Cum funcționează…", () -> JOptionPane.showMessageDialog(null, """
+                        Puneti in folder (sau intr-un subfolder) declaratia XML si, daca trebuie atasat ceva (contractul la C168),
+                        o arhiva ZIP cu acelasi nume: test1_168.xml si test1_168.zip.
+
+                        Langa ea apar, in cateva secunde:
+                          test1_168.pdf (test1_168-semnat.pdf cu semnarea automata) si test1_168.ok.txt, sau
+                          test1_168.err.txt cu motivul, daca declaratia are erori sau semnarea nu a mers.
+
+                        Fisierul .ok.txt sau .err.txt arata ca declaratia a fost prelucrata.
+                        Stergeti-l si declaratia este prelucrata din nou.
+                        PIN-ul pentru semnarea automata ramane doar in memorie, pana la iesirea din aplicatie.""",
+                        "Folder monitorizat", JOptionPane.INFORMATION_MESSAGE)));
     }
 
     private static void askSigning(FolderWatcher watcher) {
@@ -229,12 +273,6 @@ public final class Desktop {
         watcher.setSigning((String) card.getSelectedItem(), certificate.getText().trim(), code.isEmpty() ? null : code);
     }
 
-    private static MenuItem item(String label, Runnable action) {
-        MenuItem m = new MenuItem(label);
-        m.addActionListener(e -> action.run());
-        return m;
-    }
-
     static final String ISSUES = "https://github.com/IncrementalCommunity/easyforme.ro/issues";
 
     private static String version() {
@@ -245,10 +283,13 @@ public final class Desktop {
         return new File(general.UserData.dir(), "fara-bun-venit");
     }
 
-    /** What the app does and where it lives, with the ways in; shown at start until the person turns it off. */
+    /**
+     * About: what the app does and where it lives, the ways in, how to connect an assistant and whether it starts at
+     * login; shown at start until the person turns it off.
+     */
     static void showWelcome(String base) {
         java.awt.EventQueue.invokeLater(() -> {
-            javax.swing.JFrame f = new javax.swing.JFrame("easyforme.ro");
+            javax.swing.JFrame f = new javax.swing.JFrame("Despre easyforme.ro");
             f.setIconImage(appIcon());
             javax.swing.JPanel panel = new javax.swing.JPanel();
             panel.setLayout(new javax.swing.BoxLayout(panel, javax.swing.BoxLayout.Y_AXIS));
@@ -256,11 +297,13 @@ public final class Desktop {
             javax.swing.JLabel text = new javax.swing.JLabel("<html><div style='width:430px'>"
                     + "<div style='font-size:16px'><b>easyforme.ro</b></div>"
                     + "<p>Un mod mai simplu de a lucra cu ANAF, pe calculatorul dumneavoastră. Aplicația rămâne în tray "
-                    + "(bara de meniu), de unde se deschide orice de mai jos.</p>"
-                    + "<p>&bull; <b>Mesaje SPV și facturi electronice</b>: arhivă locală, adusă cu certificatul de pe card.<br>"
-                    + "&bull; <b>Formulare pentru persoane fizice</b>: contractul de închiriere (C168) și declarația unică (D212).<br>"
-                    + "&bull; <b>DUKIntegrator</b>: validare, PDF și semnare pentru toate declarațiile.<br>"
-                    + "&bull; <b>Folder monitorizat</b> și <b>asistent AI</b> (MCP), din meniul din tray.</p>"
+                    + "(bara de meniu); un clic pe pictogramă deschide meniul.</p>"
+                    + "<p>&bull; <b>Portalul easyforme.ro</b>, în browser: mesaje SPV și facturi electronice, formularele C168 și D212, "
+                    + "validare, PDF și semnare pentru toate declarațiile, folderele aplicației.<br>"
+                    + "&bull; <b>DUKIntegrator</b>, programul ANAF, cu fereastra lui.<br>"
+                    + "&bull; <b>Folderul monitorizat</b>, <b>arhiva SPV</b> și <b>documentele create de asistent</b>, fiecare cu submeniul lui: "
+                    + "le deschideți sau le mutați în alt loc, cu tot ce este în ele.<br>"
+                    + "&bull; <b>Asistent AI</b> (MCP): Claude sau alt asistent completează formularele împreună cu dumneavoastră.</p>"
                     + "<p>easyforme.ro este cadoul meu pentru micii întreprinzători și contabilii lor.<br><b>" + WebForms.aboutValue("name") + "</b>"
                     + (WebForms.aboutValue("email").isEmpty() ? "" : " · " + WebForms.aboutValue("email"))
                     + ", arhitect de soluții cloud, AI și date. Ajut companii să-și construiască strategia de AI și de date și să-și integreze sistemele.</p>"
@@ -272,10 +315,9 @@ public final class Desktop {
             panel.add(text);
             panel.add(javax.swing.Box.createVerticalStrut(10));
             Object[][] links = {
-                    {"Mesaje SPV și facturi electronice", (Runnable) () -> browse(base + "/spv")},
-                    {"Închirieri: C168 și D212 pentru chirii", (Runnable) () -> browse(base + "/formular")},
-                    {"Declarația unică D212, completă", (Runnable) () -> browse(base + "/formular/d212")},
+                    {"Deschide portalul easyforme.ro", (Runnable) () -> browse(base + "/")},
                     {"Deschide DUKIntegrator", (Runnable) general.Main::openWindow},
+                    {"Conectare asistent AI (MCP)…", (Runnable) () -> showMcp(base)},
                     {"Scrie-mi un e-mail", (Runnable) () -> browse("mailto:" + WebForms.aboutRaw("email"))},
                     {"Contact și programări (alexproca.eu)", (Runnable) () -> browse(WebForms.aboutRaw("link"))},
                     {"Raportează o problemă pe GitHub", (Runnable) () -> browse(ISSUES)},
@@ -289,6 +331,20 @@ public final class Desktop {
                 b.addActionListener(e -> ((Runnable) l[1]).run());
                 panel.add(b);
                 panel.add(javax.swing.Box.createVerticalStrut(4));
+            }
+            if (LoginItem.supported()) {
+                javax.swing.JCheckBox atLogin = new javax.swing.JCheckBox("Pornește easyforme.ro la autentificare", LoginItem.enabled());
+                atLogin.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+                atLogin.addActionListener(e -> {
+                    try {
+                        LoginItem.set(atLogin.isSelected());
+                    } catch (Exception ex) {
+                        atLogin.setSelected(LoginItem.enabled());
+                        JOptionPane.showMessageDialog(f, ex.getMessage());
+                    }
+                });
+                panel.add(javax.swing.Box.createVerticalStrut(6));
+                panel.add(atLogin);
             }
             javax.swing.JCheckBox hide = new javax.swing.JCheckBox("Nu mai arăta la pornire");
             JButton ok = new JButton("OK");
@@ -334,21 +390,11 @@ public final class Desktop {
 
     /** How to connect an assistant: the HTTP address, and the stdio command for Claude Desktop's configuration. */
     private static void showMcp(String base) {
-        String app = System.getProperty("jpackage.app-path");
-        String command = app != null ? app : "declaratii-anaf";
-        String config = """
-                {
-                  "mcpServers": {
-                    "easyforme.ro": {
-                      "command": "%s",
-                      "args": ["mcp"]
-                    }
-                  }
-                }""".formatted(command.replace("\\", "\\\\"));
+        String config = mcpConfig();
         String text = """
-                Un asistent AI se poate conecta la DUKIntegrator prin MCP (Model Context Protocol) si poate completa \
+                Un asistent AI se poate conecta la easyforme.ro prin MCP (Model Context Protocol) si poate completa \
                 pentru dumneavoastra C168 (inregistrarea contractului de inchiriere) si D212 (declaratia unica pentru chirii): \
-                va pune intrebari, apoi DUKIntegrator creeaza, valideaza si salveaza PDF-ul, pe care il incarcati in SPV.
+                va pune intrebari, apoi easyforme.ro creeaza, valideaza si salveaza PDF-ul, pe care il incarcati in SPV.
 
                 Adresa MCP (HTTP, doar pe acest calculator):
                   %s/mcp
@@ -356,8 +402,9 @@ public final class Desktop {
                 Claude Desktop: Settings > Developer > Edit Config, adaugati in claude_desktop_config.json:
                 %s
 
-                PDF-urile create ajung in: %s
-                """.formatted(base, config, outputDirText());
+                Documentele create ajung in: %s
+                (tray > Documente generate de asistent > Schimba locatia, ca sa le mutati)
+                """.formatted(base, config, Folders.path(Folders.Kind.DOCUMENTS));
         JTextArea area = new JTextArea(text, 22, 70);
         area.setEditable(false);
         area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
@@ -367,12 +414,19 @@ public final class Desktop {
                 JOptionPane.INFORMATION_MESSAGE, null, new Object[]{copy, "Inchide"}, "Inchide");
     }
 
-    private static String outputDirText() {
-        try {
-            return McpServer.outputDir().toString();
-        } catch (Exception e) {
-            return "~/Documents/easyforme.ro";
-        }
+    /** Claude Desktop's configuration for this app's MCP over stdio (also on the portal's About page). */
+    static String mcpConfig() {
+        String app = System.getProperty("jpackage.app-path");
+        String command = app != null ? app : "declaratii-anaf";
+        return """
+                {
+                  "mcpServers": {
+                    "easyforme.ro": {
+                      "command": "%s",
+                      "args": ["mcp"]
+                    }
+                  }
+                }""".formatted(command.replace("\\", "\\\\"));
     }
 
     /** A small blue square with a white "D". */

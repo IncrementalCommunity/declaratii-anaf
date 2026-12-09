@@ -140,7 +140,7 @@ final class SpvService {
 
     // ------------------------------------------------------------------ the app's own SPV page (desktop)
 
-    private static final String PAGE = WebForms.resourceText("/spv.html");
+    private static final String PAGE = Portal.wrap(WebForms.resourceText("/spv.html"), "/spv");
 
     static Response page(Request r) {
         Response refused = pageGuard(r, false);

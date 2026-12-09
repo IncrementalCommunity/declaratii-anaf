@@ -18,7 +18,8 @@ import java.util.regex.Pattern;
 
 /**
  * The local archive of what ANAF keeps only for a while: SPV messages and e-invoices. The files sit in a folder
- * (ANAF_ARCHIVE, else "arhiva" in the user's easyforme.ro folder; not a cache: nothing here may be purged), and a
+ * (Folders: ANAF_ARCHIVE, the person's choice, else "arhiva" in the user's easyforme.ro folder; not a cache: nothing
+ * here may be purged), and a
  * small database says which messages are already here.
  *
  * The database is behind Store, so another one can replace it. The one shipped is JDBC with plain SQL: DuckDB by
@@ -87,9 +88,16 @@ final class Archive {
     private Archive() {
     }
 
+    /** ANAF_ARCHIVE, else where the person put it, else "arhiva" in the user's easyforme.ro folder (Folders). */
     static File dir() {
-        String env = System.getenv("ANAF_ARCHIVE");
-        return env != null && !env.isBlank() ? new File(env.trim()) : new File(general.UserData.dir(), "arhiva");
+        return Folders.path(Folders.Kind.ARCHIVE).toFile();
+    }
+
+    /** The archive moved: the database is opened again at its new place. */
+    static void reset() {
+        synchronized (Archive.class) {
+            store = null;
+        }
     }
 
     static Store store() throws Exception {

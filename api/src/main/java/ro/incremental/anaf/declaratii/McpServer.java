@@ -21,7 +21,8 @@ import java.util.zip.ZipOutputStream;
 /**
  * An MCP server (Model Context Protocol), so an AI assistant can help a person fill in a declaration: it asks the
  * questions, calls a tool with the answers, and the tool builds the XML, has ANAF's validator check it and writes the
- * PDF to ANAF_OUTPUT (default ~/Documents/easyforme.ro). The person uploads that PDF to their SPV.
+ * PDF to the documents folder (Folders: ANAF_OUTPUT, the person's choice, else "documente" in the user's easyforme.ro
+ * folder). The person uploads that PDF to their SPV.
  *
  *   HTTP   POST /mcp on the running service (Streamable HTTP, JSON answers), same access rules as the rest
  *   stdio  "api mcp" (or "easyforme.ro mcp"): one JSON-RPC message per line, for Claude Desktop and similar clients
@@ -286,7 +287,7 @@ final class McpServer {
 
         // the tray app's watched folder
         tools.add(tool("watched_folder_info", "Folderul monitorizat",
-                "Unde este folderul monitorizat de aplicatia DUKIntegrator din tray, daca e pornit, daca semnarea automata are un card ales, si regulile: "
+                "Unde este folderul monitorizat de aplicatia easyforme.ro din tray, daca e pornit, daca semnarea automata are un card ales, si regulile: "
                         + "nume.xml (cu nume.zip alaturi pentru atasamente) devine nume.pdf sau nume-semnat.pdf plus nume.ok.txt, ori nume.err.txt cu motivul. "
                         + "O cale alternativa la create_pdf: XML-ul se scrie in folder (submit_to_watched_folder sau cu uneltele de fisiere ale asistentului) si se asteapta rezultatul.",
                 props(), List.of()));
@@ -585,12 +586,8 @@ final class McpServer {
     private static String watchedFolderInfo() {
         FolderWatcher w = watcherSettings();
         File f = w.folder();
-        if (f == null) {
-            return "Nu este ales niciun folder monitorizat. Persoana il alege din aplicatia easyforme.ro: tray > Folder monitorizat > Alege folderul, apoi bifeaza Activ. "
-                    + "Pana atunci folositi create_pdf.";
-        }
-        return "Folder monitorizat: " + f.getAbsolutePath() + "\n"
-                + "Pornit: " + (w.active() ? "da" : "nu (persoana il porneste din tray > Folder monitorizat > Activ)") + "\n"
+        return "Folder monitorizat: " + f.getAbsolutePath() + " (persoana il poate muta din tray > Folder monitorizat > Schimba locatia)\n"
+                + "Pornit: " + (w.active() ? "da" : "nu (persoana il porneste din tray > Folder monitorizat > Activ; pana atunci folositi create_pdf)") + "\n"
                 + "Semnare automata: " + (w.card() == null ? "nu" : "cardul " + w.card() + ", daca PIN-ul a fost dat in aplicatie (altfel PDF nesemnat)") + "\n\n"
                 + "Reguli (si in subfoldere):\n"
                 + "- nume.xml, cu nume.zip alaturi daca trebuie atasat ceva (contractul la C168)\n"
@@ -601,9 +598,7 @@ final class McpServer {
     }
 
     private static Path watchedDir(JsonObject a) {
-        FolderWatcher w = watcherSettings();
-        if (w.folder() == null) throw new IllegalArgumentException("Nu este ales niciun folder monitorizat (vedeti watched_folder_info)");
-        Path dir = w.folder().toPath();
+        Path dir = watcherSettings().folder().toPath();
         String sub = blankToNull(a.optString("subfolder"));
         if (sub != null) {
             Path s = dir.resolve(sub).normalize();
@@ -1145,32 +1140,11 @@ final class McpServer {
     }
 
     /**
-     * ANAF_OUTPUT, else easyforme.ro in the person's Documents folder, the one Explorer shows (documentsDir). A folder
-     * left by an older version is moved there once: easyforme.ro in ~/Documents when Documents has been moved (to
-     * OneDrive, another drive), or the older "DUKIntegrator".
+     * Where the documents the assistant creates go (Folders): ANAF_OUTPUT, the person's choice (an older version's
+     * easyforme.ro in Documents stays where it is), else "documente" in the user's easyforme.ro folder.
      */
-    static synchronized Path outputDir() throws IOException {
-        String env = System.getenv("ANAF_OUTPUT");
-        Path dir;
-        if (env != null && !env.isBlank()) dir = Path.of(env.trim());
-        else {
-            Path docs = documentsDir();
-            Path home = Path.of(System.getProperty("user.home"), "Documents");
-            dir = docs.resolve("easyforme.ro");
-            if (!Files.exists(dir)) {
-                java.util.Set<Path> olds = new java.util.LinkedHashSet<>(List.of(home.resolve("easyforme.ro"), docs.resolve("DUKIntegrator"), home.resolve("DUKIntegrator")));
-                for (Path old : olds) {
-                    if (old.equals(dir) || !Files.isDirectory(old)) continue;
-                    try {
-                        moveFolder(old, dir);
-                        FolderWatcher.folderRenamed(old.toFile(), dir.toFile());
-                    } catch (IOException e) {
-                        dir = old;   // in use: the old one goes on
-                    }
-                    break;
-                }
-            }
-        }
+    static Path outputDir() throws IOException {
+        Path dir = Folders.path(Folders.Kind.DOCUMENTS);
         Files.createDirectories(dir);
         return dir;
     }
@@ -1217,55 +1191,6 @@ final class McpServer {
         }
         m.appendTail(b);
         return b.toString();
-    }
-
-    /**
-     * Moves a folder; across drives (C: to OneDrive on D:) a rename cannot, so it is copied beside the target and that
-     * copy renamed into place, then the old one is deleted. Another copy of the app doing the same at the same moment
-     * finds the target there and leaves it be.
-     */
-    static void moveFolder(Path from, Path to) throws IOException {
-        try {
-            Files.move(from, to);
-            return;
-        } catch (java.nio.file.FileAlreadyExistsException e) {
-            return;   // another copy of the app was first
-        } catch (IOException e) {
-            // another drive: copy, then delete
-        }
-        Path partial = to.resolveSibling(to.getFileName() + ".partial-" + ProcessHandle.current().pid());
-        try (java.util.stream.Stream<Path> all = Files.walk(from)) {
-            for (Path p : (Iterable<Path>) all::iterator) {
-                Path target = partial.resolve(from.relativize(p).toString());
-                if (Files.isDirectory(p)) Files.createDirectories(target);
-                else Files.copy(p, target, java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
-            }
-        } catch (IOException e) {
-            deleteTree(partial);
-            throw e;
-        }
-        try {
-            Files.move(partial, to);
-        } catch (IOException e) {
-            deleteTree(partial);
-            if (!Files.isDirectory(to)) throw e;   // else another copy of the app was first
-        }
-        deleteTree(from);
-    }
-
-    private static void deleteTree(Path root) {
-        if (!Files.exists(root)) return;
-        try (java.util.stream.Stream<Path> all = Files.walk(root)) {
-            all.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
-                try {
-                    Files.deleteIfExists(p);
-                } catch (IOException ignored) {
-                    // in use: what is left stays
-                }
-            });
-        } catch (IOException ignored) {
-            // gone already
-        }
     }
 
     private static Path uniqueFile(Path p) {
