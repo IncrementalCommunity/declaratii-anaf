@@ -118,6 +118,8 @@
     <button id="tabGhiseu" class="tab">Depuse la ghișeu</button>
   </div>
   <p class="muted" id="receiptsHelp" style="margin:0 0 .6rem"></p>
+  <label id="receiptsCifRow" class="row" style="gap:.5rem;margin:0 0 .6rem;align-items:center">CIF / CNP pentru indexurile fără CIF:
+    <input id="receiptsCif" inputmode="numeric" autocomplete="off" maxlength="13" placeholder="CIF-ul firmei sau CNP-ul" style="width:13rem"></label>
   <textarea id="receiptsText" rows="9" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:6px;padding:.5rem;background:transparent;color:inherit"></textarea>
   <div id="receiptsParsed" style="max-height:30vh;overflow:auto;margin-top:.5rem"></div>
   <p id="receiptsResult" class="muted" style="min-height:1.2rem;white-space:pre-wrap"></p>
@@ -273,11 +275,11 @@ $('decline').onclick = async () => { await call('POST', '/spv/page/decline').cat
 $('close').onclick = async () => { await call('POST', '/spv/page/close').catch(() => {}); refresh(); };
 // the receipts dialog: two ways in, read as the person types, sent as pairs
 const HELP = {
-  internet: 'Lipiți textul e-mailului „Documente noi SPV” de la ANAF. Din liniile cu „recipisa pentru CIF” se iau CIF-ul și indexul. Ajunge un index pentru fiecare CIF: ANAF răspunde cu toate documentele lui din ultimele trei luni.',
+  internet: 'Lipiți textul e-mailului de la ANAF. Din liniile cu „recipisa pentru CIF” se iau CIF-ul și indexul; dintr-un e-mail cu „indexul de încărcare …” (de exemplu la C168) se ia indexul, iar CIF-ul sau CNP-ul îl scrieți mai sus. Puteți scrie și de mână, câte unul pe linie: „CIF index” sau doar indexul. Ajunge un index pentru fiecare CIF: ANAF răspunde cu toate documentele lui din ultimele trei luni.',
   ghiseu: 'Câte o pereche pe linie: CIF-ul și numărul de înregistrare primit la ghișeu, despărțite prin spațiu, virgulă, punct și virgulă sau tab.'
 };
 const HOLDER = {
-  internet: '- CIF 123: recipisa pentru CIF 123, tip D406, numar_inregistrare INTERNT-1324713515-2026/02-12-2026, perioada raportare 10.2026',
+  internet: '- CIF 123: recipisa pentru CIF 123, tip D406, numar_inregistrare INTERNT-1324713515-2026/02-12-2026, perioada raportare 10.2026\nIn urma depunerii formularului ati primit indexul de incarcare 1328560635.\n52219829 1324713516',
   ghiseu: '52219829 1221808671\n34983363; 1221808672'
 };
 const texts = { internet: '', ghiseu: '' };
@@ -289,9 +291,22 @@ function parseReceipts() {
   pairs = [];
   const bad = [];
   if (mode === 'internet') {
+    // 1. the "Documente noi SPV" lines: tax code and index together
     const re = /recipisa pentru CIF\s+(\d+)\s*,\s*tip\s+([\w-]+)\s*,\s*numar_inregistrare\s+INTERNT-(\d+)-\d{4}\/([\d.-]+)(?:\s*,\s*perioada raportare\s+([\d.]+))?/gi;
     let m;
-    while ((m = re.exec(text))) pairs.push({ cif: m[1], id: m[3], ghiseu: false, form: m[2].toUpperCase(), date: m[4], period: m[5] || '' });
+    while ((m = re.exec(text))) pairs.push({ cif: m[1], id: m[3], ghiseu: false, form: m[2].toUpperCase(), date: m[4], period: m[5] || '', source: 'e-mail' });
+    const rest = text.replace(re, ' ');
+    // 2. other e-mails ("ati primit indexul de incarcare 1328560635"): the index only, the tax code from the field
+    const fallback = /index(?:ul)?\s+de\s+[iî]nc[aă]rcare\s*:?\s*(\d{6,12})/gi;
+    while ((m = fallback.exec(rest))) pairs.push({ cif: '', id: m[1], ghiseu: false, source: 'e-mail, fără CIF' });
+    // 3. typed by hand, one per line: "CIF index" or the index alone
+    rest.replace(fallback, ' ').split(/\r?\n/).forEach(line => {
+      const parts = line.trim().split(/[\s,;]+/).filter(Boolean);
+      if (parts.length === 2 && /^\d{2,13}$/.test(parts[0]) && /^\d{6,12}$/.test(parts[1])) pairs.push({ cif: parts[0], id: parts[1], ghiseu: false, source: 'scris de mână' });
+      else if (parts.length === 1 && /^\d{6,12}$/.test(parts[0])) pairs.push({ cif: '', id: parts[0], ghiseu: false, source: 'scris de mână, fără CIF' });
+    });
+    const cif = $('receiptsCif').value.trim();
+    pairs.forEach(p => { if (!p.cif) { p.cif = cif; p.fromField = true; } });
   } else {
     text.split(/\r?\n/).forEach((line, n) => {
       const parts = line.trim().split(/[\s,;]+/).filter(Boolean);
@@ -302,20 +317,24 @@ function parseReceipts() {
   }
   const seen = new Set();
   pairs = pairs.filter(p => { const k = p.cif + ' ' + p.id; if (seen.has(k)) return false; seen.add(k); return true; });
-  const cifs = new Set(pairs.map(p => p.cif));
+  const cifs = new Set(pairs.map(p => p.cif).filter(Boolean));
+  // an index without a valid tax code cannot be looked up: the field must hold one
+  const missing = pairs.filter(p => !/^\d{2,13}$/.test(p.cif)).length;
   let html = '';
   if (pairs.length) {
     html += '<div class="muted">' + pairs.length + (mode === 'internet' ? ' recipise' : ' perechi') + ', ' + cifs.size + ' CIF-uri'
       + (mode === 'internet' ? ' · ' + cifs.size + ' căutări la ANAF' : ' · ' + pairs.length + ' căutări la ANAF') + '</div>'
-      + '<table><thead><tr><th>CIF</th><th>' + (mode === 'internet' ? 'Index' : 'Număr de înregistrare') + '</th>' + (mode === 'internet' ? '<th>Tip</th><th>Data</th><th>Perioada</th>' : '') + '</tr></thead><tbody>'
-      + pairs.map(p => '<tr><td>' + esc(p.cif) + '</td><td>' + esc(p.id) + '</td>' + (mode === 'internet' ? '<td>' + esc(p.form) + '</td><td>' + esc(p.date) + '</td><td>' + esc(p.period) + '</td>' : '') + '</tr>').join('')
+      + '<table><thead><tr><th>CIF</th><th>' + (mode === 'internet' ? 'Index' : 'Număr de înregistrare') + '</th>' + (mode === 'internet' ? '<th>Tip</th><th>Data</th><th>Perioada</th><th>Sursa</th>' : '') + '</tr></thead><tbody>'
+      + pairs.map(p => '<tr><td>' + (p.cif ? esc(p.cif) : '<span class="err">lipsește</span>') + (p.fromField && p.cif ? ' <span class="muted">(din câmp)</span>' : '') + '</td><td>' + esc(p.id) + '</td>'
+        + (mode === 'internet' ? '<td>' + esc(p.form || '') + '</td><td>' + esc(p.date || '') + '</td><td>' + esc(p.period || '') + '</td><td class="muted">' + esc(p.source) + '</td>' : '') + '</tr>').join('')
       + '</tbody></table>';
+    if (missing) html += '<div class="warn" style="margin-top:.4rem">' + (missing === 1 ? 'Un index nu are' : missing + ' indexuri nu au') + ' CIF: scrieți mai sus CIF-ul firmei sau CNP-ul (2–13 cifre).</div>';
   } else if (text.trim()) {
-    html += '<div class="warn">' + (mode === 'internet' ? 'Nicio linie cu „recipisa pentru CIF … numar_inregistrare INTERNT-…”.' : 'Nicio pereche CIF și număr.') + '</div>';
+    html += '<div class="warn">' + (mode === 'internet' ? 'Nu am găsit niciun index: nici „recipisa pentru CIF … INTERNT-…”, nici „indexul de încărcare …”, nici o linie „CIF index”.' : 'Nicio pereche CIF și număr.') + '</div>';
   }
   if (bad.length) html += '<div class="err" style="white-space:pre-wrap;margin-top:.4rem">Nu am înțeles:\n' + esc(bad.join('\n')) + '</div>';
   $('receiptsParsed').innerHTML = html;
-  $('receiptsGo').disabled = !pairs.length;
+  $('receiptsGo').disabled = !pairs.length || missing > 0;
 }
 
 function receiptsMode(m) {
@@ -323,6 +342,7 @@ function receiptsMode(m) {
   $('tabInternet').classList.toggle('on', m === 'internet');
   $('tabGhiseu').classList.toggle('on', m === 'ghiseu');
   $('receiptsHelp').textContent = HELP[m];
+  $('receiptsCifRow').style.display = m === 'internet' ? '' : 'none';
   $('receiptsText').placeholder = HOLDER[m];
   $('receiptsText').value = texts[m];
   $('receiptsResult').textContent = '';
@@ -331,6 +351,12 @@ function receiptsMode(m) {
 $('tabInternet').onclick = () => receiptsMode('internet');
 $('tabGhiseu').onclick = () => receiptsMode('ghiseu');
 $('receiptsText').oninput = parseReceipts;
+// the tax code for indexes without one stays in this browser, on this machine only
+try { $('receiptsCif').value = localStorage.getItem('receiptsCif') || ''; } catch (e) { }
+$('receiptsCif').oninput = () => {
+  try { localStorage.setItem('receiptsCif', $('receiptsCif').value.trim()); } catch (e) { }
+  parseReceipts();
+};
 $('receipts').onclick = () => { receiptsMode(mode); $('receiptsDialog').showModal(); };
 $('receiptsCancel').onclick = () => $('receiptsDialog').close();
 $('receiptsGo').onclick = async () => {
@@ -352,7 +378,7 @@ $('receiptsGo').onclick = async () => {
       page = 0; load();
     }
   } catch (e) { out.className = 'err'; out.textContent = e.message; }
-  $('receiptsGo').disabled = !pairs.length;
+  parseReceipts();
 };
 // export: choose one, several or all companies; the ZIP is made by the app and saved by the browser
 let exportCifs = [];
