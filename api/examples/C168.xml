@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<c168 xmlns="mfp:anaf:dgti:c168:declaratie:v3" an="2025" luna="12"
+      nume_decl="POPESCU" pren_decl="ION" func_decl="PROPRIETAR" d_rec="0"
+      den_L="POPESCU ION" cif="1800101410013" tip_locator="1" RS_L="1"
+      judet_L="41" localit_L="BUCURESTI SECTOR 1" strada_L="STR. EXEMPLU" nr_L="10"
+      codp_L="010101" tel_L="0700000000" email_L="ion.popescu@example.com">
+  <contract ID_contract="1" bifa_modif="0" bifa_incet="0" nr_I="1" data_I="20.12.2024"
+            per1_C="01.01.2025" per2_C="31.12.2026" bifa_bun="1"
+            judet_C="41" localit_C="BUCURESTI SECTOR 1" strada_C="STR. EXEMPLU" nr_C="12" codp_C="010101"
+            chirie1="2000" moneda1="RON">
+    <locatar ID_locatar="1" den_Ch="IONESCU MARIA" cif_Ch="2850202420028" RS_Ch="1"
+             judet_Ch="42" localit_Ch="BUCURESTI SECTOR 2" strada_Ch="STR. CHIRIASULUI" nr_Ch="5"/>
+    <locator ID_locator="1" d_decl="1" den_P="POPESCU ION" cif_P="1800101410013" calit_locator_P="1"
+             tip_locator_P="1" RS_P="1" judet_P="41" cod_localit_P="179141" cod_strada_P="1" localit_P="BUCURESTI SECTOR 1" strada_P="STR. EXEMPLU" nr_P="10"/>
+  </contract>
+</c168>

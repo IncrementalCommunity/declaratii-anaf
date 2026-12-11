@@ -1,0 +1,142 @@
+# Weekly: bring the ANAF mirror up to date, build and test, publish the mirror and service images, and open a pull
+# request with the catalog when ANAF published something new.
+#   ghcr.io/<owner>/declaratii-anaf-mirror:<date>   data image, /anaf (one new layer per run on top of the previous one)
+#   ghcr.io/<owner>/easyforme-server:<date>         the service with the mirror inside (plus :lazy)
+#   ghcr.io/<owner>/declaratii-anaf-files:<date>-N  every mirrored file as its own blob, for lazy fetching by sha256
+name: ANAF mirror
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"   # Mondays 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+  pull-requests: write
+
+concurrency:
+  group: anaf-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'IncrementalCommunity/easyforme-app'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      # The images keep the names they had before the repository became easyforme.ro: the apps already installed
+      # fetch ANAF's files from declaratii-anaf-files, and the next run restores the mirror from declaratii-anaf-mirror.
+      MIRROR_IMAGE: ghcr.io/${{ github.repository_owner }}/declaratii-anaf-mirror
+      SERVICE_IMAGE: ghcr.io/${{ github.repository_owner }}/easyforme-server
+      FILES_IMAGE: ghcr.io/${{ github.repository_owner }}/declaratii-anaf-files
+    steps:
+      # The mirror (~3.3 GB) and two images need more room than the runner leaves free
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore the mirror from the last image
+        run: |
+          image="${MIRROR_IMAGE,,}:latest"
+          if docker pull -q "$image"; then
+            cid=$(docker create "$image" /none)
+            docker cp "$cid:/anaf/." lib/
+            docker rm "$cid"
+            git checkout -- lib/catalog.xml   # the catalog in git is the record
+          fi
+
+      - name: Sync with static.anaf.ro and verify
+        run: ./gradlew updateFromANAF verifyAnafMirror
+
+      - name: Build and test
+        run: ./gradlew build installDist
+
+      - name: Mirror image
+        run: |
+          tag=$(date -u +%Y-%m-%d)
+          image="${MIRROR_IMAGE,,}"
+          docker/build-mirror-image.sh "$image:$tag" "$image:latest"
+          docker tag "$image:$tag" "$image:latest"
+          docker push "$image:$tag"
+          docker push "$image:latest"
+          echo "MIRROR_TAG=$tag" >> "$GITHUB_ENV"
+
+      # Every mirrored file as its own blob (oras), addressed by its sha256: the lazy service and the GUI fetch
+      # from here first, so they work when static.anaf.ro is down and still have files ANAF removed
+      - uses: oras-project/setup-oras@v1
+
+      - name: Files for lazy fetching
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GHCR_TOKEN" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker/push-files.py "${FILES_IMAGE,,}" "$MIRROR_TAG"
+
+      - name: Service image
+        run: |
+          image="${SERVICE_IMAGE,,}"
+          docker build -f docker/service.Dockerfile --build-arg "MIRROR=${MIRROR_IMAGE,,}:$MIRROR_TAG" -t "$image:$MIRROR_TAG" -t "$image:latest" .
+          docker push "$image:$MIRROR_TAG"
+          docker push "$image:latest"
+          # the same service with the catalog alone: versions are fetched from static.anaf.ro when first used
+          docker build -f docker/lazy.Dockerfile -t "$image:lazy-$MIRROR_TAG" -t "$image:lazy" .
+          docker push "$image:lazy-$MIRROR_TAG"
+          docker push "$image:lazy"
+
+      # A pull request with the new catalog, only when ANAF published or changed something (a run that only
+      # rechecked the files changes nothing but lastChecked/synced, and opens nothing). Needs the repository setting
+      # "Allow GitHub Actions to create and approve pull requests". The images above are already published.
+      - name: Pull request with the catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          strip() { sed -E 's/ (lastChecked|synced)="[^"]*"//g'; }
+          if diff -q <(git show HEAD:lib/catalog.xml | strip) <(strip < lib/catalog.xml) >/dev/null \
+             && [ -z "$(git status --porcelain lib/history)" ]; then
+            echo "Nothing new on static.anaf.ro"; exit 0
+          fi
+          old=$(mktemp); new=$(mktemp)
+          git show HEAD:lib/catalog.xml | grep -o '<file path="[^"]*" sha256="[^"]*"' | sort > "$old"
+          grep -o '<file path="[^"]*" sha256="[^"]*"' lib/catalog.xml | sort > "$new"
+          paths() { sed 's/ sha256=.*//' "$@" | sort; }
+          added=$(comm -13 <(paths "$old") <(paths "$new") | sed -E 's/<file path="([^"]*)"/- `\1`/')
+          changed=$(comm -12 <(comm -13 "$old" "$new" | paths) <(paths "$old") | sed -E 's/<file path="([^"]*)"/- `\1`/')
+          if [ -z "$added" ] && [ -z "$changed" ] && [ -z "$(git status --porcelain lib/history)" ]; then
+            echo "No file was added or changed on static.anaf.ro (only catalog bookkeeping): no pull request"; exit 0
+          fi
+          branch="anaf-mirror/$MIRROR_TAG"
+          git switch -c "$branch"
+          git add lib/catalog.xml lib/history
+          git -c user.name="Alex Proca" -c user.email="alex.proca@gmail.com" commit -q -m "ANAF mirror $MIRROR_TAG"
+          git push -u origin "$branch"
+          {
+            echo "Fișiere noi sau schimbate pe static.anaf.ro, găsite de rularea din $MIRROR_TAG."
+            echo
+            echo "Imaginile \`$MIRROR_TAG\` (mirror, serviciu și \`lazy\`) sunt deja publicate cu ele."
+            echo
+            echo "### Noi"; echo "${added:-nimic}" | head -200
+            echo
+            echo "### Schimbate la același URL (vechea versiune e în lib/history)"; echo "${changed:-nimic}" | head -200
+          } > body.md
+          # an earlier run's pull request not merged yet holds a subset of this one: close it in favour of this one
+          for n in $(gh pr list --state open --json number,headRefName --jq '.[] | select(.headRefName | startswith("anaf-mirror/")) | .number'); do
+            gh pr close "$n" --delete-branch --comment "Înlocuit de rularea din $MIRROR_TAG."
+          done
+          gh pr create --base "${{ github.event.repository.default_branch }}" --head "$branch" \
+            --title "ANAF a publicat fișiere noi ($MIRROR_TAG)" --body-file body.md

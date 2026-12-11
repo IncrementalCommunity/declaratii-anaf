@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesaje SPV · easyforme.app</title>
+<style>
+  body { max-width: 1100px; }
+  body.split { max-width: none; margin: 0 1rem; }
+  .split-wrap { display: flex; align-items: stretch; gap: 0; }
+  #master { flex: 1 1 auto; min-width: 280px; }
+  body.split #master { flex: 0 0 var(--left, 50%); overflow: auto; height: calc(100vh - var(--bar) - 2.4rem); }
+  #divider { display: none; flex: 0 0 9px; cursor: col-resize; position: relative; }
+  #divider::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: var(--line); }
+  #divider:hover::after, body.dragging #divider::after { left: 3px; width: 3px; background: var(--accent); }
+  #detail { display: none; flex: 1 1 0; min-width: 240px; height: calc(100vh - var(--bar) - 2.4rem); position: sticky; top: 1rem; flex-direction: column; }
+  body.split #divider { display: block; }
+  body.split #detail { display: flex; }
+  body.dragging { user-select: none; cursor: col-resize; }
+  body.dragging iframe { pointer-events: none; }
+  .detail-bar { display: flex; gap: .5rem; align-items: center; padding: 0 0 .4rem .2rem; }
+  tr.sel td { background: #1565c018; }
+  [hidden] { display: none !important; }
+  #sendMsg { overflow-wrap: anywhere; }
+  button.tab.on { border-color: var(--accent); color: var(--accent); }
+  #receiptsParsed table { font-size: .82rem; } #receiptsParsed td, #receiptsParsed th { padding: .2rem .5rem; }
+  input, select, button { padding: .4rem .6rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  .banner { border-color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: .8rem; }
+  td.when { white-space: nowrap; }
+  td.act { white-space: nowrap; }
+  .tip { display: inline-block; padding: .05rem .45rem; border: 1px solid var(--line); border-radius: 999px; font-size: .78rem; }
+  .pager { display: flex; gap: .3rem; justify-content: flex-end; align-items: center; margin-top: .75rem; flex-wrap: wrap; }
+  .pager button.on { border-color: var(--accent); color: var(--accent); }
+  #viewer { width: 100%; flex: 1; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+</style>
+</head>
+<body>
+<div class="split-wrap">
+<div id="master">
+<h1>Mesaje SPV</h1>
+<p class="lead">Arhiva locală a mesajelor din Spațiul Privat Virtual și a facturilor electronice. ANAF le ține doar o perioadă;
+  aici rămân. „Sincronizează” deschide sesiunea cu cardul și aduce ce lipsește.</p>
+
+<section id="request" class="banner" hidden>
+  <div class="row">
+    <div><b>Cerere de sesiune:</b> <span id="requestedBy"></span> vrea să citească mesajele SPV.</div>
+    <button class="primary" id="accept">Deschide sesiunea</button>
+    <button id="decline">Refuz</button>
+  </div>
+</section>
+
+<section>
+  <div class="row">
+    <div id="state" class="muted">Se citește arhiva…</div>
+    <span style="flex:1"></span>
+    <button class="primary" id="sync">Sincronizează</button>
+    <button id="receipts">Sincronizează recipise</button>
+    <button id="export">Exportă arhiva</button>
+    <button id="close" hidden>Închide sesiunea</button>
+  </div>
+  <div class="muted" id="hint" style="margin-top:.5rem"></div>
+  <div class="muted" id="einvoice" style="margin-top:.3rem"></div>
+</section>
+
+<section id="formsSection" hidden>
+  <h2 style="font-size:1.05rem;margin:0 0 .3rem">Formulare în lucru</h2>
+  <p class="muted" style="margin:.1rem 0 .5rem">Formularele pregătite cu asistentul AI. După validare le puteți semna și trimite la ANAF de aici; asistentul nu semnează și nu trimite.</p>
+  <table>
+    <thead><tr><th>Formular</th><th>Cod fiscal</th><th>Stare</th><th>Modificat</th><th></th></tr></thead>
+    <tbody id="forms"></tbody>
+  </table>
+  <div id="formsMsg" class="muted" style="margin-top:.4rem"></div>
+</section>
+
+<section>
+  <div class="row">
+    <label class="muted">Sursa
+      <select id="source" autocomplete="off"><option value="">toate</option><option value="spv">Mesaje SPV</option><option value="efactura">Facturi electronice</option><option value="recipisa">Recipise</option></select></label>
+    <label class="muted">Tip <select id="tip" autocomplete="off"><option value="">toate</option></select></label>
+    <label class="muted">CIF <select id="cif" autocomplete="off"><option value="">toate</option></select></label>
+    <input id="q" type="search" autocomplete="off" placeholder="Caută în detalii sau după număr" style="flex:1; min-width: 12rem">
+  </div>
+  <p class="muted" id="count"></p>
+  <table>
+    <thead><tr><th>Data</th><th>Tip</th><th>Detalii</th><th>CIF</th><th>Nr. cerere</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="pager" id="pager"></div>
+</section>
+</div>
+<div id="divider" title="Trageți pentru a schimba lățimea"></div>
+<div id="detail">
+  <div class="detail-bar"><span class="muted" id="detailTitle" style="flex:1"></span><a id="detailDownload" href="#">Descarcă</a><button id="detailClose">Închide</button></div>
+  <iframe id="viewer" title="Documentul"></iframe>
+</div>
+</div>
+
+<dialog id="sendDialog" style="max-width:600px;width:92vw;border:1px solid var(--line);border-radius:10px;padding:1rem 1.2rem">
+  <h2 style="font-size:1.05rem;margin:0 0 .6rem">Trimite la ANAF: <span id="sendName"></span></h2>
+  <div id="sendMsg"></div>
+  <div id="sendCode" class="row" style="margin-top:.7rem" hidden>
+    <input id="sendCodeInput" autocomplete="one-time-code" placeholder="Codul din e-mail" style="flex:1">
+    <button class="primary" id="sendCodeGo">Continuă</button>
+  </div>
+  <div id="sendReady" style="margin-top:.7rem" hidden>
+    <table><tbody id="sendTarget"></tbody></table>
+    <p class="warn" style="margin:.6rem 0 0">Trimiterea nu poate fi anulată. Formularul ajunge la ANAF ca depus de dumneavoastră.</p>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin-top:.9rem">
+    <button id="sendCancel">Închide</button>
+    <button class="primary" id="sendConfirm" hidden>Trimite la ANAF</button>
+  </div>
+</dialog>
+
+<dialog id="exportDialog" style="max-width:520px;width:92vw;border:1px solid var(--line);border-radius:10px;padding:1rem 1.2rem">
+  <h2 style="font-size:1.05rem;margin:0 0 .4rem">Exportă arhiva</h2>
+  <p class="muted" style="margin:0 0 .6rem">Un fișier ZIP cu folderele firmelor alese și o bază de date <code>arhiva.duckdb</code> doar cu datele lor.
+    Despachetat ca folder de arhivă al altui easyforme.app, este arhiva acelor firme.</p>
+  <details id="exportPick" open>
+    <summary id="exportSummary" style="cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:.45rem .6rem">Toate firmele</summary>
+    <div id="exportList" style="max-height:38vh;overflow:auto;padding:.4rem .2rem"></div>
+  </details>
+  <p id="exportResult" class="muted" style="min-height:1.2rem"></p>
+  <div class="row" style="justify-content:flex-end">
+    <button id="exportCancel">Închide</button>
+    <button class="primary" id="exportGo">Exportă</button>
+  </div>
+</dialog>
+
+<dialog id="receiptsDialog" style="max-width:820px;width:92vw;border:1px solid var(--line);border-radius:10px;padding:1rem 1.2rem">
+  <h2 style="font-size:1.05rem;margin:0 0 .6rem">Sincronizează recipise</h2>
+  <div class="row" style="gap:.3rem;margin-bottom:.6rem">
+    <button id="tabInternet" class="tab on">Depuse prin internet</button>
+    <button id="tabGhiseu" class="tab">Depuse la ghișeu</button>
+  </div>
+  <p class="muted" id="receiptsHelp" style="margin:0 0 .6rem"></p>
+  <label id="receiptsCifRow" class="row" style="gap:.5rem;margin:0 0 .6rem;align-items:center">CIF / CNP pentru indexurile fără CIF:
+    <input id="receiptsCif" inputmode="numeric" autocomplete="off" maxlength="13" placeholder="CIF-ul firmei sau CNP-ul" style="width:13rem"></label>
+  <textarea id="receiptsText" rows="9" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:6px;padding:.5rem;background:transparent;color:inherit"></textarea>
+  <div id="receiptsParsed" style="max-height:30vh;overflow:auto;margin-top:.5rem"></div>
+  <p id="receiptsResult" class="muted" style="min-height:1.2rem;white-space:pre-wrap"></p>
+  <div class="row" style="justify-content:flex-end">
+    <button id="receiptsCancel">Închide</button>
+    <button class="primary" id="receiptsGo" disabled>Adu recipisele</button>
+  </div>
+</dialog>
+
+<script>
+const SIZE = 20;
+let page = 0, total = 0, wasRunning = false, timer = null;
+const $ = id => document.getElementById(id);
+
+async function call(method, path) {
+  const r = await fetch(path, { method, headers: { 'Accept': 'application/json' } });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(body.message || ('HTTP ' + r.status)), { body, status: r.status });
+  return body;
+}
+
+const REASONS = {
+  declined: 'cererea a fost refuzată', token_removed: 'cardul a fost scos', certificate_changed: 'cardul a fost schimbat',
+  screen_locked: 'ecranul a fost blocat', sleep: 'calculatorul a intrat în repaus', user_switch: 's-a schimbat utilizatorul',
+  no_card: 'nu găsesc cardul (e introdus?)', no_pin_file: 'lipsește fișierul cu PIN-ul', no_certificate: 'pe card nu este niciun certificat',
+  pin_refused: 'cardul nu a acceptat PIN-ul', card_error: 'cardul nu a răspuns', suspended: 'sincronizarea automată e oprită până reușește una pornită de dumneavoastră',
+  no_session: 'sesiunea s-a închis'
+};
+
+async function refresh() {
+  let s;
+  try { s = await call('GET', '/spv/page/state'); } catch (e) { $('state').textContent = e.message; $('state').className = 'err'; return; }
+  $('request').hidden = !(s.state === 'pending' && s.requestedBy);
+  if (s.requestedBy) $('requestedBy').textContent = s.requestedBy;
+  $('close').hidden = !s.open || s.sync.running;
+  const y = s.sync;
+  $('sync').disabled = y.running;
+  if (y.running) {
+    $('state').textContent = (y.progress || 'Se sincronizează') + '…'; $('state').className = 'warn';
+  } else if (y.lastError) {
+    $('state').textContent = 'Sincronizarea nu a reușit: ' + (REASONS[y.lastError] || y.lastError) + '.'; $('state').className = 'err';
+  } else if (y.lastRun) {
+    $('state').innerHTML = '<span class="ok">Sincronizat</span> la ' + new Date(y.lastRun).toLocaleString('ro-RO')
+      + (y.lastNew > 0 ? ' · ' + y.lastNew + ' noi' : ' · nimic nou') + (y.lastFailed ? ' · ' + y.lastFailed + ' nu au putut fi aduse' : '');
+    $('state').className = '';
+  } else {
+    $('state').textContent = 'Încă nesincronizat de la pornirea aplicației.'; $('state').className = 'muted';
+  }
+  $('hint').textContent = (y.everyHours > 0 ? 'Sincronizare automată la pornire și la fiecare ' + y.everyHours + ' ore' + (s.pinFile ? '' : ' (are nevoie de fișierul cu PIN-ul)') + '. ' : 'Sincronizarea automată este oprită. ')
+    + (s.webhooks ? s.webhooks + ' webhook-uri anunțate la mesaje noi.' : 'Webhook-uri: niciunul (webhooks.txt).');
+  if (wasRunning && !y.running) load();
+  wasRunning = y.running;
+  clearTimeout(timer);
+  timer = setTimeout(refresh, y.running ? 1500 : 10000);
+}
+
+async function load() {
+  const p = new URLSearchParams({ page, size: SIZE, source: $('source').value, tip: $('tip').value, cif: $('cif').value, q: $('q').value.trim() });
+  try {
+    const d = await call('GET', '/spv/page/archive?' + p);
+    total = d.total;
+    fillSelect('tip', d.tips); fillSelect('cif', d.cifs);
+    const filtered = $('source').value || $('tip').value || $('cif').value || $('q').value.trim();
+    $('count').innerHTML = esc(total + (total === 1 ? ' document' : ' documente') + (filtered ? ' cu filtrele alese' : ' în arhivă') + (d.folder && !filtered ? ' · ' + d.folder : ''))
+      + (filtered ? ' · <a href="#" id="clearFilters">arată tot</a>' : '');
+    const clear = $('clearFilters');
+    if (clear) clear.onclick = e => { e.preventDefault(); $('source').value = $('tip').value = $('cif').value = $('q').value = ''; page = 0; load(); };
+    $('rows').innerHTML = d.items.map(m => '<tr>'
+      + '<td class="when">' + esc(m.data_creare || '') + '</td>'
+      + '<td><span class="tip">' + esc(m.tip || (m.source === 'efactura' ? 'e-Factura' : '')) + '</span></td>'
+      + '<td>' + (m.invoice ? '<b>' + esc(m.invoice.number) + '</b> · ' + esc(m.invoice.supplier.name) + ' → ' + esc(m.invoice.customer.name) + ' · ' + esc(m.invoice.total) + ' ' + esc(m.invoice.currency) + '<div class="muted">' + esc(m.detalii || '') + '</div>' : esc(m.detalii || '')) + '</td>'
+      + '<td>' + esc(m.cif || '') + '</td>'
+      + '<td>' + esc(m.id_solicitare || '') + '</td>'
+      + '<td class="act">' + (!m.size ? '<span class="muted">fără PDF</span>' : (m.invoice ? '<a href="#" data-src="/spv/page/invoice/' + encodeURIComponent(m.id) + '">Vezi</a> · ' : m.contentType === 'application/pdf' ? '<a href="#" data-src="/spv/page/archive/' + esc(m.source + '/' + m.id) + '">Vezi</a> · ' : '')
+      + '<a href="/spv/page/archive/' + encodeURIComponent(m.source) + '/' + encodeURIComponent(m.id) + '?download=1">' + (m.invoice ? 'ZIP' : 'Descarcă') + '</a>' + (m.invoice ? ' · <a href="/spv/page/invoice/' + encodeURIComponent(m.id) + '?download=1">PDF</a>' : '')) + '</td>'
+      + '</tr>').join('') || '<tr><td colspan="6" class="muted">' + (filtered ? 'Niciun document cu filtrele alese.' : 'Nimic în arhivă încă. Apăsați „Sincronizează”.') + '</td></tr>';
+    pager();
+  } catch (e) {
+    $('count').innerHTML = '<span class="err">' + esc(e.message) + '</span>';
+  }
+}
+
+function pager() {
+  const pages = Math.max(1, Math.ceil(total / SIZE));
+  let p = '';
+  if (pages > 1) {
+    p += '<button ' + (page === 0 ? 'disabled' : '') + ' data-page="' + (page - 1) + '">‹</button>';
+    for (let i = 0; i < pages; i++) {
+      if (pages > 9 && i > 1 && i < pages - 2 && Math.abs(i - page) > 2) { if (!p.endsWith('…</span>')) p += '<span class="muted">…</span>'; continue; }
+      p += '<button class="' + (i === page ? 'on' : '') + '" data-page="' + i + '">' + (i + 1) + '</button>';
+    }
+    p += '<button ' + (page === pages - 1 ? 'disabled' : '') + ' data-page="' + (page + 1) + '">›</button>';
+  }
+  $('pager').innerHTML = p;
+}
+
+function fillSelect(id, values) {
+  const sel = $(id), keep = sel.value;
+  sel.innerHTML = '<option value="">toate</option>' + (values || []).map(v => '<option>' + esc(v) + '</option>').join('');
+  if ((values || []).includes(keep)) sel.value = keep;
+}
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+
+// ---------------------------------------------------------------- the e-Factura authorisation (OAuth)
+async function loadEinvoice() {
+  let d;
+  try { d = await call('GET', '/spv/page/einvoice'); } catch (e) { return; }
+  const env = d.environment === 'prod' ? 'producție' : 'test';
+  $('einvoice').innerHTML = 'Trimitere e-Factura pentru alte programe: mediul ANAF de ' + env + ' · '
+    + (d.authorised ? 'autorizare fără card valabilă până la ' + esc(new Date(d.refreshExpiresAt).toLocaleDateString('ro-RO')) + ' · <a href="#" id="oauthGo">reautorizează</a>'
+      : d.configured ? 'fără autorizare (se folosește cardul) · <a href="#" id="oauthGo">autorizează fără card</a>'
+      : 'fără autorizare (se folosește cardul); pentru trimitere fără card lipsește ' + esc(d.configFile));
+  const go = $('oauthGo');
+  if (go) go.onclick = async e => {
+    e.preventDefault();
+    try {
+      const a = await call('POST', '/spv/page/einvoice/authorise');
+      window.open(a.url, '_blank', 'noopener');
+      const back = prompt('S-a deschis pagina ANAF de autorizare. Alegeți certificatul și acceptați.\n\nDacă la sfârșit browserul ajunge pe o pagină care nu se încarcă, copiați adresa ei din bara de adrese și lipiți-o aici. Dacă apare mesajul că autorizarea a fost salvată, apăsați Anulare.');
+      if (back) await fetch('/spv/page/einvoice/code', { method: 'POST', body: back }).then(async r => { if (!r.ok) throw new Error((await r.json()).message); });
+    } catch (err) { alert(err.message); }
+    loadEinvoice();
+  };
+}
+loadEinvoice();
+
+// ---------------------------------------------------------------- forms the assistant works on
+const STATUS = { draft: 'ciornă', validated: 'validat', signed: 'semnat', sent: 'trimis' };
+let sendId = null;
+
+async function loadForms() {
+  let d;
+  try { d = await call('GET', '/spv/page/forms'); } catch (e) { $('formsSection').hidden = false; $('forms').innerHTML = ''; $('formsMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; return; }
+  $('formsSection').hidden = d.items.length === 0;
+  $('forms').innerHTML = d.items.map(f => {
+    const base = '/spv/page/forms/' + encodeURIComponent(f.id), acts = [];
+    if (f.signed) acts.push('<a href="#" data-view="' + base + '/file/signed">PDF semnat</a>');
+    else if (f.pdf) acts.push('<a href="#" data-view="' + base + '/file/pdf">PDF</a>');
+    if (f.status === 'validated' || f.status === 'signed') {
+      acts.push('<a href="#" data-act="sign">' + (f.signed ? 'Semnează din nou' : 'Semnează') + '</a>');
+      acts.push('<a href="#" data-act="send" data-method="portal">Trimite prin SPV</a>');
+      if (f.signed) acts.push('<a href="#" data-act="send" data-method="certificate">Trimite cu certificat</a>');
+    }
+    if (f.proof) acts.push('<a href="#" data-view="' + base + '/file/proof">Dovada</a>');
+    acts.push('<a href="#" data-act="folder">Folder</a>');
+    return '<tr data-id="' + esc(f.id) + '" data-name="' + esc(f.name) + '">'
+      + '<td><b>' + esc(f.name) + '</b> <span class="tip">' + esc(f.form) + '</span>'
+      + (f.title ? '<div>' + esc(f.title) + '</div>' : '')
+      + (f.notes ? '<div class="muted" style="white-space:pre-wrap">Lipsește: ' + esc(f.notes) + '</div>' : '')
+      + (f.upload_index ? '<div class="muted">Index de încărcare ' + esc(f.upload_index) + '</div>' : '')
+      + (f.send_outcome === 'unknown' ? '<div class="err">Nu se știe dacă ANAF a primit formularul: verificați în SPV.</div>' : '') + '</td>'
+      + '<td>' + esc(f.cif || '') + '</td>'
+      + '<td><span class="tip">' + esc(STATUS[f.status] || f.status) + '</span></td>'
+      + '<td class="when">' + esc(new Date(f.updatedAt).toLocaleString('ro-RO')) + '</td>'
+      + '<td class="act">' + acts.join(' · ') + '</td></tr>';
+  }).join('');
+}
+
+$('forms').addEventListener('click', async e => {
+  const a = e.target.closest('a'); if (!a) return;
+  e.preventDefault();
+  const row = a.closest('tr'), id = row.dataset.id, base = '/spv/page/forms/' + encodeURIComponent(id);
+  if (a.dataset.view) {
+    $('viewer').src = a.dataset.view;
+    $('detailTitle').textContent = row.dataset.name;
+    $('detailDownload').href = a.dataset.view + '?download=1';
+    document.body.classList.add('split');
+    return;
+  }
+  $('formsMsg').textContent = ''; $('formsMsg').className = 'muted';
+  try {
+    if (a.dataset.act === 'folder') await call('POST', base + '/folder');
+    if (a.dataset.act === 'sign') {
+      $('formsMsg').textContent = 'Se semnează ' + row.dataset.name + '… (dacă apare o fereastră a aplicației, introduceți acolo PIN-ul cardului)';
+      await signForm(base, '');
+      $('formsMsg').textContent = row.dataset.name + ' a fost semnat.';
+      loadForms();
+    }
+    if (a.dataset.act === 'send') openSend(id, row.dataset.name, a.dataset.method);
+  } catch (err) { $('formsMsg').textContent = err.message; $('formsMsg').className = 'err'; }
+});
+
+async function signForm(base, certificate) {
+  try {
+    await call('POST', base + '/sign' + (certificate ? '?certificate=' + encodeURIComponent(certificate) : ''));
+  } catch (err) {
+    const list = err.body && err.body.certificates;
+    if (!list || certificate) throw err;
+    const pick = prompt('Pe card sunt mai multe certificate. Scrieți numele (sau o parte din el) al celui cu care semnați:\n\n' + list.join('\n'));
+    if (!pick) throw new Error('Semnarea a fost anulată.');
+    await signForm(base, pick);
+  }
+}
+
+function showSend(s) {
+  $('sendMsg').textContent = s.message || (s.stage === 'starting' ? 'Se deschide pagina ANAF…' : '');
+  $('sendMsg').className = s.stage === 'failed' ? 'err' : s.stage === 'sent' ? 'ok' : '';
+  $('sendCode').hidden = s.stage !== 'code';
+  $('sendReady').hidden = s.stage !== 'ready';
+  $('sendConfirm').hidden = s.stage !== 'ready';
+  if (s.stage === 'code') { $('sendCodeInput').value = ''; $('sendCodeInput').focus(); }
+  if (s.stage === 'ready') {
+    $('sendTarget').innerHTML = '<tr><th>Unde</th><td>' + esc(s.target) + '</td></tr><tr><th>Fișierul</th><td>' + esc(s.file) + '</td></tr>'
+      + (s.fields || []).map(f => '<tr><th>' + esc(f.name) + '</th><td>' + esc(f.value) + (f.options ? '<div class="muted">din: ' + esc(f.options.join('; ')) + '</div>' : '') + '</td></tr>').join('');
+  }
+  if (s.stage === 'sent' || s.stage === 'failed') loadForms();
+}
+
+async function sendStep(path, body) {
+  $('sendCodeGo').disabled = $('sendConfirm').disabled = true;
+  try {
+    const r = await fetch('/spv/page/forms/' + encodeURIComponent(sendId) + path, { method: 'POST', headers: { 'Accept': 'application/json' }, body });
+    const s = await r.json().catch(() => ({}));
+    showSend(r.ok || s.stage ? s : { stage: 'failed', message: s.message || ('HTTP ' + r.status) });
+  } catch (e) { showSend({ stage: 'failed', message: e.message }); }
+  $('sendCodeGo').disabled = $('sendConfirm').disabled = false;
+}
+
+function openSend(id, name, method) {
+  sendId = id;
+  $('sendName').textContent = name;
+  showSend({ stage: 'starting', message: method === 'certificate' ? 'Se deschide pagina ANAF cu certificatul de pe card…' : 'Se intră în SPV cu utilizatorul și parola…' });
+  $('sendDialog').showModal();
+  sendStep('/send?method=' + method);
+}
+$('sendCodeGo').onclick = () => { $('sendMsg').textContent = 'Se trimite codul…'; sendStep('/code', $('sendCodeInput').value.trim()); };
+$('sendCodeInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('sendCodeGo').click(); });
+$('sendConfirm').onclick = () => { $('sendReady').hidden = true; $('sendMsg').textContent = 'Se trimite formularul…'; sendStep('/confirm'); };
+$('sendCancel').onclick = async () => {
+  $('sendDialog').close();
+  if (sendId) { try { await call('POST', '/spv/page/forms/' + encodeURIComponent(sendId) + '/cancel'); } catch (e) { /* closed already */ } }
+  sendId = null; loadForms();
+};
+loadForms();
+setInterval(() => { if (!$('sendDialog').open) loadForms(); }, 15000);
+
+$('pager').addEventListener('click', e => { const b = e.target.closest('button[data-page]'); if (b && !b.disabled) { page = +b.dataset.page; load(); } });
+$('rows').addEventListener('click', e => {
+  const a = e.target.closest('a[data-src]'); if (!a) return;
+  e.preventDefault();
+  const row = a.closest('tr');
+  document.querySelectorAll('#rows tr.sel').forEach(r => r.classList.remove('sel'));
+  row.classList.add('sel');
+  $('viewer').src = a.dataset.src;
+  $('detailTitle').textContent = row.cells[0].textContent + ' · ' + row.cells[1].textContent;
+  const links = row.querySelectorAll('a[href*="download=1"]');
+  $('detailDownload').href = links[links.length - 1].href;
+  document.body.classList.add('split');
+});
+$('detailClose').onclick = () => {
+  document.body.classList.remove('split');
+  $('viewer').src = 'about:blank';
+  document.querySelectorAll('#rows tr.sel').forEach(r => r.classList.remove('sel'));
+};
+// the divider: drag to share the width between the list and the document; the choice is remembered
+const saved = localStorage.getItem('spv.left');
+if (saved) document.body.style.setProperty('--left', saved);
+$('divider').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  $('divider').setPointerCapture(e.pointerId);
+  document.body.classList.add('dragging');
+  const wrap = document.querySelector('.split-wrap');
+  const move = ev => {
+    const box = wrap.getBoundingClientRect();
+    const pct = Math.max(20, Math.min(80, (ev.clientX - box.left) / box.width * 100));
+    document.body.style.setProperty('--left', pct.toFixed(1) + '%');
+  };
+  const up = () => {
+    document.body.classList.remove('dragging');
+    $('divider').removeEventListener('pointermove', move);
+    localStorage.setItem('spv.left', document.body.style.getPropertyValue('--left'));
+  };
+  $('divider').addEventListener('pointermove', move);
+  $('divider').addEventListener('pointerup', up, { once: true });
+  $('divider').addEventListener('pointercancel', up, { once: true });
+});
+$('sync').onclick = async () => {
+  $('sync').disabled = true;
+  try { await call('POST', '/spv/page/sync'); } catch (e) { $('state').textContent = e.message; $('state').className = 'err'; }
+  wasRunning = true;
+  refresh();
+};
+$('accept').onclick = async () => { await call('POST', '/spv/page/open').catch(() => {}); refresh(); };
+$('decline').onclick = async () => { await call('POST', '/spv/page/decline').catch(() => {}); refresh(); };
+$('close').onclick = async () => { await call('POST', '/spv/page/close').catch(() => {}); refresh(); };
+// the receipts dialog: two ways in, read as the person types, sent as pairs
+const HELP = {
+  internet: 'Lipiți textul e-mailului de la ANAF. Din liniile cu „recipisa pentru CIF” se iau CIF-ul și indexul; dintr-un e-mail cu „indexul de încărcare …” (de exemplu la C168) se ia indexul, iar CIF-ul sau CNP-ul îl scrieți mai sus. Puteți scrie și de mână, câte unul pe linie: „CIF index” sau doar indexul. Ajunge un index pentru fiecare CIF: ANAF răspunde cu toate documentele lui din ultimele trei luni.',
+  ghiseu: 'Câte o pereche pe linie: CIF-ul și numărul de înregistrare primit la ghișeu, despărțite prin spațiu, virgulă, punct și virgulă sau tab.'
+};
+const HOLDER = {
+  internet: '- CIF 123: recipisa pentru CIF 123, tip D406, numar_inregistrare INTERNT-1324713515-2026/02-12-2026, perioada raportare 10.2026\nIn urma depunerii formularului ati primit indexul de incarcare 1328560635.\n52219829 1324713516',
+  ghiseu: '52219829 1221808671\n34983363; 1221808672'
+};
+const texts = { internet: '', ghiseu: '' };
+let mode = 'internet', pairs = [];
+
+function parseReceipts() {
+  const text = $('receiptsText').value;
+  texts[mode] = text;
+  pairs = [];
+  const bad = [];
+  if (mode === 'internet') {
+    // 1. the "Documente noi SPV" lines: tax code and index together
+    const re = /recipisa pentru CIF\s+(\d+)\s*,\s*tip\s+([\w-]+)\s*,\s*numar_inregistrare\s+INTERNT-(\d+)-\d{4}\/([\d.-]+)(?:\s*,\s*perioada raportare\s+([\d.]+))?/gi;
+    let m;
+    while ((m = re.exec(text))) pairs.push({ cif: m[1], id: m[3], ghiseu: false, form: m[2].toUpperCase(), date: m[4], period: m[5] || '', source: 'e-mail' });
+    const rest = text.replace(re, ' ');
+    // 2. other e-mails ("ati primit indexul de incarcare 1328560635"): the index only, the tax code from the field
+    const fallback = /index(?:ul)?\s+de\s+[iî]nc[aă]rcare\s*:?\s*(\d{6,12})/gi;
+    while ((m = fallback.exec(rest))) pairs.push({ cif: '', id: m[1], ghiseu: false, source: 'e-mail, fără CIF' });
+    // 3. typed by hand, one per line: "CIF index" or the index alone
+    rest.replace(fallback, ' ').split(/\r?\n/).forEach(line => {
+      const parts = line.trim().split(/[\s,;]+/).filter(Boolean);
+      if (parts.length === 2 && /^\d{2,13}$/.test(parts[0]) && /^\d{6,12}$/.test(parts[1])) pairs.push({ cif: parts[0], id: parts[1], ghiseu: false, source: 'scris de mână' });
+      else if (parts.length === 1 && /^\d{6,12}$/.test(parts[0])) pairs.push({ cif: '', id: parts[0], ghiseu: false, source: 'scris de mână, fără CIF' });
+    });
+    const cif = $('receiptsCif').value.trim();
+    pairs.forEach(p => { if (!p.cif) { p.cif = cif; p.fromField = true; } });
+  } else {
+    text.split(/\r?\n/).forEach((line, n) => {
+      const parts = line.trim().split(/[\s,;]+/).filter(Boolean);
+      if (!parts.length) return;
+      if (parts.length === 2 && /^\d{2,13}$/.test(parts[0]) && /^[\w.\/-]{1,40}$/.test(parts[1]) && /\d/.test(parts[1])) pairs.push({ cif: parts[0], id: parts[1], ghiseu: true });
+      else bad.push('linia ' + (n + 1) + ': ' + line.trim());
+    });
+  }
+  const seen = new Set();
+  pairs = pairs.filter(p => { const k = p.cif + ' ' + p.id; if (seen.has(k)) return false; seen.add(k); return true; });
+  const cifs = new Set(pairs.map(p => p.cif).filter(Boolean));
+  // an index without a valid tax code cannot be looked up: the field must hold one
+  const missing = pairs.filter(p => !/^\d{2,13}$/.test(p.cif)).length;
+  let html = '';
+  if (pairs.length) {
+    html += '<div class="muted">' + pairs.length + (mode === 'internet' ? ' recipise' : ' perechi') + ', ' + cifs.size + ' CIF-uri'
+      + (mode === 'internet' ? ' · ' + cifs.size + ' căutări la ANAF' : ' · ' + pairs.length + ' căutări la ANAF') + '</div>'
+      + '<table><thead><tr><th>CIF</th><th>' + (mode === 'internet' ? 'Index' : 'Număr de înregistrare') + '</th>' + (mode === 'internet' ? '<th>Tip</th><th>Data</th><th>Perioada</th><th>Sursa</th>' : '') + '</tr></thead><tbody>'
+      + pairs.map(p => '<tr><td>' + (p.cif ? esc(p.cif) : '<span class="err">lipsește</span>') + (p.fromField && p.cif ? ' <span class="muted">(din câmp)</span>' : '') + '</td><td>' + esc(p.id) + '</td>'
+        + (mode === 'internet' ? '<td>' + esc(p.form || '') + '</td><td>' + esc(p.date || '') + '</td><td>' + esc(p.period || '') + '</td><td class="muted">' + esc(p.source) + '</td>' : '') + '</tr>').join('')
+      + '</tbody></table>';
+    if (missing) html += '<div class="warn" style="margin-top:.4rem">' + (missing === 1 ? 'Un index nu are' : missing + ' indexuri nu au') + ' CIF: scrieți mai sus CIF-ul firmei sau CNP-ul (2–13 cifre).</div>';
+  } else if (text.trim()) {
+    html += '<div class="warn">' + (mode === 'internet' ? 'Nu am găsit niciun index: nici „recipisa pentru CIF … INTERNT-…”, nici „indexul de încărcare …”, nici o linie „CIF index”.' : 'Nicio pereche CIF și număr.') + '</div>';
+  }
+  if (bad.length) html += '<div class="err" style="white-space:pre-wrap;margin-top:.4rem">Nu am înțeles:\n' + esc(bad.join('\n')) + '</div>';
+  $('receiptsParsed').innerHTML = html;
+  $('receiptsGo').disabled = !pairs.length || missing > 0;
+}
+
+function receiptsMode(m) {
+  mode = m;
+  $('tabInternet').classList.toggle('on', m === 'internet');
+  $('tabGhiseu').classList.toggle('on', m === 'ghiseu');
+  $('receiptsHelp').textContent = HELP[m];
+  $('receiptsCifRow').style.display = m === 'internet' ? '' : 'none';
+  $('receiptsText').placeholder = HOLDER[m];
+  $('receiptsText').value = texts[m];
+  $('receiptsResult').textContent = '';
+  parseReceipts();
+}
+$('tabInternet').onclick = () => receiptsMode('internet');
+$('tabGhiseu').onclick = () => receiptsMode('ghiseu');
+$('receiptsText').oninput = parseReceipts;
+// the tax code for indexes without one stays in this browser, on this machine only
+try { $('receiptsCif').value = localStorage.getItem('receiptsCif') || ''; } catch (e) { }
+$('receiptsCif').oninput = () => {
+  try { localStorage.setItem('receiptsCif', $('receiptsCif').value.trim()); } catch (e) { }
+  parseReceipts();
+};
+$('receipts').onclick = () => { receiptsMode(mode); $('receiptsDialog').showModal(); };
+$('receiptsCancel').onclick = () => $('receiptsDialog').close();
+$('receiptsGo').onclick = async () => {
+  const out = $('receiptsResult');
+  $('receiptsGo').disabled = true;
+  out.className = 'warn'; out.textContent = 'Se caută recipisele la ANAF…';
+  try {
+    const r = await fetch('/spv/page/receipts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ pairs: pairs.map(p => ({ cif: p.cif, id: p.id, ghiseu: p.ghiseu, period: p.period || '' })) }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.message || ('HTTP ' + r.status));
+    if (!d.lines) { out.className = 'err'; out.textContent = d.message; }
+    else {
+      out.className = d.failed ? 'warn' : 'ok';
+      out.textContent = d.found + ' documente găsite la ANAF · ' + d['new'] + ' recipise noi în arhivă'
+        + (d.alreadyArchived ? ' · ' + d.alreadyArchived + ' erau deja' : '')
+        + (d.withoutReceipt ? ' · ' + d.withoutReceipt + ' fără PDF pe pagina ANAF (ANAF nu mai oferă recipisa; datele au fost notate în arhivă)' : '')
+        + (d.problems ? '\n' + d.problems.join('\n') : '');
+      page = 0; load();
+    }
+  } catch (e) { out.className = 'err'; out.textContent = e.message; }
+  parseReceipts();
+};
+// export: choose one, several or all companies; the ZIP is made by the app and saved by the browser
+let exportCifs = [];
+function exportChosen() {
+  const boxes = [...document.querySelectorAll('#exportList input[data-cif]')];
+  const on = boxes.filter(b => b.checked).map(b => b.dataset.cif);
+  $('exportAll').checked = on.length === boxes.length;
+  $('exportSummary').textContent = on.length === boxes.length ? 'Toate firmele (' + boxes.length + ')' : on.length ? on.length + ' din ' + boxes.length + ' firme: ' + on.join(', ') : 'Nicio firmă aleasă';
+  $('exportGo').disabled = !on.length;
+  return on;
+}
+$('export').onclick = async () => {
+  $('exportResult').textContent = '';
+  try {
+    const d = await call('GET', '/spv/page/archive?size=1');
+    exportCifs = d.cifs || [];
+    $('exportList').innerHTML = '<label style="display:flex;gap:.5rem;align-items:center;color:inherit;font-size:.95rem;padding:.2rem 0"><input type="checkbox" id="exportAll" checked> <b>Toate firmele</b></label>'
+      + exportCifs.map(c => '<label style="display:flex;gap:.5rem;align-items:center;color:inherit;font-size:.95rem;padding:.2rem 0"><input type="checkbox" data-cif="' + esc(c) + '" checked> ' + esc(c) + '</label>').join('');
+    $('exportAll').onchange = () => { document.querySelectorAll('#exportList input[data-cif]').forEach(b => b.checked = $('exportAll').checked); exportChosen(); };
+    document.querySelectorAll('#exportList input[data-cif]').forEach(b => b.onchange = exportChosen);
+    exportChosen();
+  } catch (e) { $('exportResult').className = 'err'; $('exportResult').textContent = e.message; }
+  $('exportDialog').showModal();
+};
+$('exportCancel').onclick = () => $('exportDialog').close();
+$('exportGo').onclick = async () => {
+  const on = exportChosen(), out = $('exportResult');
+  $('exportGo').disabled = true;
+  out.className = 'warn'; out.textContent = 'Se pregătește arhiva…';
+  try {
+    const r = await fetch('/spv/page/export?cif=' + encodeURIComponent(on.length === exportCifs.length ? 'all' : on.join(',')));
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || ('HTTP ' + r.status));
+    const blob = await r.blob();
+    const name = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name ? name[1] : 'easyforme.app-arhiva.zip';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    out.className = 'ok'; out.textContent = 'Exportat: ' + a.download + ' (' + (blob.size / 1048576).toFixed(1) + ' MB), în folderul de descărcări.';
+  } catch (e) { out.className = 'err'; out.textContent = e.message; }
+  $('exportGo').disabled = false;
+};
+let typing = null;
+$('source').onchange = $('tip').onchange = $('cif').onchange = () => { page = 0; load(); };
+$('q').oninput = () => { clearTimeout(typing); typing = setTimeout(() => { page = 0; load(); }, 250); };
+load();
+refresh();
+</script>
+</body>
+</html>

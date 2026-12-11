@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<d212 xmlns="mfp:anaf:dgti:d212:declaratie:v11" d_rec="0" rectif1="0" rectif2="0" totalPlata_A="20"
+      luna_r="12" an_r="2025" bifa_succesor="0" anulare_litA="0" anulare_litB="0" bifa_conformare="0"
+      bifa111="1" bifa112="0" bifa113="0" bifa121="0" bifa122="0" bifa131="0" bifa132="0" bifa14="0" bifa15="0" bifa18="0"
+      nume_c="POPESCU ION" adresa_c="BUCURESTI SECTOR 1, STR. EXEMPLU NR. 10" cif="1800101410013" nerezident="0">
+  <oblig_realizat oblimpoz_real_total="1920" oblimpoz_real_anticipat="0" oblimpoz_real_dif_deplata="1920" oblimpoz_real_dif_restituit="0"
+                  impozit_venit_plus="1920" impozit_venit_minus="0" dif_de_plata="1920" dif_de_restituit="0"/>
+  <cap11 scutire="0" reg="0" categ_venit="1015" det_ven_net="1" descriere_sediu_bun="BUCURESTI SECTOR 1, STR. EXEMPLU NR. 12"
+         data_incep="01.01.2025" data_sf="31.12.2025" venit_brut="24000" chelt_deduc="4800" venit_net_anual="19200" impozit11="1920"/>
+</d212>
