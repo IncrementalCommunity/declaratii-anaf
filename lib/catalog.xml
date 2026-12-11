@@ -1712,11 +1712,11 @@
       <source>page:1059_1060_2017.html</source>
       <label>Schema XSD</label>
     </file>
-    <file path="static/10/Anaf/Declaratii_R/AplicatiiDec/.xsd" sha256="f94ee54e984fe4f803a05278359b0dade1df6c3de809349301cdddc3fb9fda01" size="247" firstSeen="2026-12-06T15:22:28Z" lastChanged="2026-12-06T15:22:28Z" lastChecked="2026-12-07T10:06:35Z" status="missing" httpStatus="200">
+    <file path="static/10/Anaf/Declaratii_R/AplicatiiDec/.xsd" firstSeen="2026-12-06T15:22:28Z" lastChecked="2026-12-07T10:06:35Z" status="missing" httpStatus="200">
       <source>page:089.html</source>
       <label>Schema</label>
     </file>
-    <file path="static/10/Anaf/Declaratii_R/AplicatiiDec/.zip" sha256="0409614f7597093b82f8610ca37ddb9ed113fc8734dafdb3c8003319c12ae4ef" size="247" firstSeen="2026-12-06T15:22:28Z" lastChanged="2026-12-06T15:22:28Z" lastChecked="2026-12-07T10:06:35Z" status="missing" httpStatus="200">
+    <file path="static/10/Anaf/Declaratii_R/AplicatiiDec/.zip" firstSeen="2026-12-06T15:22:28Z" lastChecked="2026-12-07T10:06:35Z" status="missing" httpStatus="200">
       <source>page:089.html</source>
       <source>page:408.html</source>
       <source>page:409.html</source>

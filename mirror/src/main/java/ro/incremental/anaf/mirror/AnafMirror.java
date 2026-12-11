@@ -157,6 +157,13 @@ public final class AnafMirror {
 
     public String sync() throws Exception {
         synced = now;
+        // Drop any old ANAF WAF rejection pages restored from an earlier mirror image for missing links.
+        for (Entry e : entries.values()) {
+            if ("missing".equals(e.status)) {
+                deleteRejectionPage(new File(lib, e.path));
+                clearMissing(e);
+            }
+        }
         Map<String, Series> series = new LinkedHashMap<>();
 
         // 1. Manifests and every file they list.
@@ -564,9 +571,11 @@ public final class AnafMirror {
             if (code == 404 || code == 410 || code == 403) {
                 if (probe && known == null) return null;
                 synchronized (known) {
+                    deleteRejectionPage(target);
                     known.lastChecked = now;
                     known.status = target.exists() ? "gone" : "missing";
                     known.httpStatus = code;
+                    if ("missing".equals(known.status)) clearMissing(known);
                 }
                 if ("missing".equals(known.status)) missing.incrementAndGet();
                 return known;
@@ -582,13 +591,11 @@ public final class AnafMirror {
                 if (known == null) return null;
                 synchronized (known) {
                     File old = new File(lib, known.path);
-                    if (old.isFile() && Files.size(old.toPath()) < 4096
-                            && Files.readString(old.toPath(), StandardCharsets.ISO_8859_1).contains("The requested URL was rejected")) {
-                        Files.delete(old.toPath());   // an earlier sync kept the rejection page as if it were the file
-                    }
-                    known.status = new File(lib, known.path).exists() ? "gone" : "missing";
+                    deleteRejectionPage(old);   // an earlier sync kept the rejection page as if it were the file
+                    known.status = old.exists() ? "gone" : "missing";
                     known.httpStatus = code;
                     known.lastChecked = now;
+                    if ("missing".equals(known.status)) clearMissing(known);
                 }
                 missing.incrementAndGet();
                 return known;
@@ -654,6 +661,19 @@ public final class AnafMirror {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private static void deleteRejectionPage(File f) throws IOException {
+        if (f.isFile() && Files.size(f.toPath()) < 4096
+                && Files.readString(f.toPath(), StandardCharsets.ISO_8859_1).contains("The requested URL was rejected")) {
+            Files.delete(f.toPath());
+        }
+    }
+
+    private static void clearMissing(Entry e) {
+        e.sha256 = null;
+        e.size = null;
+        e.lastChanged = null;
     }
 
     /** Temporary files are created owner-only; a mirrored file is readable by everyone, like the rest of lib/. */
