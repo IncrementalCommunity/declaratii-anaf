@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foldere · easyforme.app</title>
+<style>
+  .path { font-family: ui-monospace, Consolas, monospace; font-size: .9rem; word-break: break-all; margin: .2rem 0 .6rem; }
+  .tag { display: inline-block; padding: .05rem .5rem; border: 1px solid var(--line); border-radius: 999px; font-size: .78rem; color: var(--muted); margin-left: .4rem; font-weight: 400; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .msg { margin-top: .6rem; }
+</style>
+</head>
+<body>
+<h1>Foldere</h1>
+<p class="lead">Cele trei foldere ale aplicației. Implicit stau în folderul aplicației din profilul dumneavoastră
+  (pe Windows în AppData); fiecare poate fi mutat oriunde, iar ce este în el se mută odată cu el.</p>
+
+<div id="list"><p class="muted">Se încarcă…</p></div>
+<p class="muted" id="note"></p>
+
+<script>
+(function () {
+  "use strict";
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ABOUT = {
+    monitorizat: "Declarațiile XML puse aici (și în subfoldere) devin PDF-uri în câteva secunde, semnate automat dacă ați ales un card. Îl porniți din tray › Folder monitorizat › Activ.",
+    arhiva: "Mesajele SPV, recipisele și facturile electronice aduse de la ANAF, cu baza de date a arhivei. Nu este o memorie temporară: nimic de aici nu se șterge singur.",
+    documente: "PDF-urile și XML-urile create de asistentul AI (MCP): contracte de închiriere C168, declarații D212 și altele."
+  };
+
+  function load() {
+    fetch("/foldere/stare").then((r) => r.json()).then((d) => {
+      document.getElementById("list").innerHTML = d.folders.map((f) =>
+        '<section data-key="' + esc(f.key) + '"><h2>' + esc(f.label) +
+        (f.env ? '<span class="tag">stabilit prin ' + esc(f.env) + "</span>" : f.custom ? '<span class="tag">locație aleasă de dumneavoastră</span>' : '<span class="tag">locația implicită</span>') +
+        (f.key === "monitorizat" ? '<span class="tag">' + (f.active ? "pornit" : "oprit") + "</span>" : "") + "</h2>" +
+        '<div class="path">' + esc(f.path) + (f.exists ? "" : ' <span class="muted">(se creează la prima folosire)</span>') + "</div>" +
+        '<p class="muted">' + esc(ABOUT[f.key] || "") + "</p>" +
+        '<div class="row">' +
+        (f.canOpen ? '<button data-act="deschide">Deschide folderul</button>' : "") +
+        (f.canMove ? '<button data-act="alege">Schimbă locația…</button>' : "") +
+        (f.canMove && f.custom ? '<button data-act="implicit" title="' + esc(f.defaultPath) + '">Revino la locația implicită</button>' : "") +
+        "</div><div class=\"msg muted\"></div></section>").join("");
+      document.getElementById("note").textContent = d.desktop ? ""
+        : "Folderele se deschid și se mută doar din aplicația easyforme.app de pe acest calculator (tray).";
+    });
+  }
+
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-act]");
+    if (!b) return;
+    const sec = b.closest("section"), msg = sec.querySelector(".msg"), act = b.dataset.act;
+    if (act === "implicit" && !confirm("Mut folderul, cu tot ce este în el, înapoi în locația implicită?\n" + b.title)) return;
+    msg.className = "msg muted";
+    msg.textContent = act === "alege" ? "Alegeți noua locație în fereastra deschisă de aplicație (poate fi în spatele browserului)…" : act === "implicit" ? "Se mută…" : "";
+    for (const x of sec.querySelectorAll("button")) x.disabled = true;
+    try {
+      const r = await fetch("/foldere/" + encodeURIComponent(sec.dataset.key) + "/" + act, { method: "POST" });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.message || r.status);
+      if (act === "deschide") { msg.textContent = ""; for (const x of sec.querySelectorAll("button")) x.disabled = false; return; }
+      load();
+      if (d.message) setTimeout(() => {
+        const m = document.querySelector('section[data-key="' + sec.dataset.key + '"] .msg');
+        if (m) { m.className = "msg ok"; m.textContent = d.message; }
+      }, 150);
+    } catch (err) {
+      msg.className = "msg err";
+      msg.textContent = err.message;
+      for (const x of sec.querySelectorAll("button")) x.disabled = false;
+    }
+  });
+  load();
+})();
+</script>
+</body>
+</html>

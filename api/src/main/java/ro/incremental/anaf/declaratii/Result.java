@@ -1,236 +1,148 @@
-package ro.incremental.anaf.declaratii;
-
-import com.google.common.base.MoreObjects;
-import com.google.common.cache.Cache;
-import com.google.common.cache.CacheBuilder;
-import com.google.common.cache.RemovalListener;
-import com.google.common.hash.Hashing;
-import com.google.common.io.Files;
-import dec.Validation;
-import org.json.JSONObject;
-import pdf.PdfCreation;
-
-import java.io.*;
-import java.nio.charset.Charset;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.concurrent.TimeUnit;
-
-/**
- * Created by Alex Proca <alex.proca@gmail.com> on 14/04/16.
+/*
+ * Copyright (c) 2016-2026 Alex Proca
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-EasyForMe-Commercial
  */
 
-@SuppressWarnings("unchecked")
+package ro.incremental.anaf.declaratii;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.stream.Stream;
+
+/**
+ * One validation (and PDF) of one declaration.
+ *
+ * ANAF's validators and PDF creators work with file paths. When the version allows it (see FormRegistry.Loaded
+ * #inMemory) those paths are in memory (memio): the XML, the error report and the PDF never reach the disk. Otherwise
+ * each request gets its own private folder under the work folder (ANAF_WORKDIR, else the system temp folder).
+ * Either way cleanup() drops everything; nothing is kept after the answer is sent.
+ *
+ * Created by Alex Proca <alex.proca@gmail.com> on 14/04/16.
+ */
 public class Result {
     public final String message;
     public final String decName;
-    public final File pdfFile;
-    public final File xmlFile;
-    public final File errFile;
     public final int resultCode;
+    /** true when this request's files were only in memory */
+    public final boolean inMemory;
+    /** the PDF's path (in memory or on disk), or null when no PDF was made */
+    public final String pdfPath;
+    /** the request's folder (in memory or on disk), or null */
+    public final String folder;
 
-    private String hashCode = null;
-
-    private static final int PERIOADA_RAPORTARE_ERONATA = -4;
-    private static final int FISIER_VALID = 0;
-    private static final int TIP_DECLARATIE_NECUNOSCUT = -8;
+    static final int PERIOADA_RAPORTARE_ERONATA = -4;
+    static final int FISIER_VALID = 0;
+    static final int TIP_DECLARATIE_NECUNOSCUT = -8;
 
     public static final int UNKNOWN_ERROR = -9;
-    private static final Map<String, Class<PdfCreation>> creators = new HashMap<>();
-    private static final Map<String, Class<Validation>> validators = new HashMap<>();
-    private static final Cache<String, Result> fileCache;
-
-    static {
-        InputStream packages = Thread.currentThread().getContextClassLoader().getResourceAsStream("packages.txt");
-        BufferedReader reader = new BufferedReader(new InputStreamReader(packages));
-
-
-        String line;
-        try {
-            while ((line = reader.readLine()) != null) {
-                try {
-
-                    creators.put(line, (Class<PdfCreation>) Class.forName(line + ".PdfCreator"));
-                    validators.put(line, (Class<Validation>) Class.forName(line + "validator.Validator"));
-
-                } catch (ClassNotFoundException e) {
-                    e.printStackTrace();
-                }
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-
-        fileCache = CacheBuilder.<String, Result>newBuilder()
-                .expireAfterWrite(10, TimeUnit.MINUTES)
-                .removalListener((RemovalListener<String, Result>) notification -> notification.getValue().cleanup())
-                .build();
-    }
 
     public Result(String message, int resultCode) {
-        this.message = message;
-        this.resultCode = resultCode;
-        this.pdfFile = null;
-        this.xmlFile = null;
-        this.errFile = null;
-        this.decName = "";
+        this(message, resultCode, "", false, null, null);
     }
 
-    public Result(String message, int resultCode, File pdfFile, File xmlFile, File errFile, String decName) {
+    Result(String message, int resultCode, String decName, boolean inMemory, String pdfPath, String folder) {
         this.message = message;
         this.resultCode = resultCode;
-        this.pdfFile = pdfFile;
-        this.xmlFile = xmlFile;
-        this.errFile = errFile;
         this.decName = decName;
+        this.inMemory = inMemory;
+        this.pdfPath = pdfPath;
+        this.folder = folder;
     }
 
+    public boolean hasPdf() {
+        if (pdfPath == null) return false;
+        return inMemory ? MemBridge.get(pdfPath) != null : new File(pdfPath).isFile();
+    }
+
+    public byte[] pdf() throws IOException {
+        if (pdfPath == null) return null;
+        return inMemory ? MemBridge.get(pdfPath) : Files.readAllBytes(Path.of(pdfPath));
+    }
+
+    /** Drops everything this request wrote, in memory or on disk. */
     public void cleanup() {
-        if (pdfFile != null) {
-            pdfFile.delete();
+        if (folder == null) return;
+        if (inMemory) {
+            MemBridge.release(folder);
+            return;
         }
-        if (xmlFile != null) {
-            xmlFile.delete();
-        }
-        if (errFile != null) {
-            errFile.delete();
+        try (Stream<Path> files = Files.walk(Path.of(folder))) {
+            files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        } catch (IOException ignored) {
+            // already gone
         }
     }
 
-    public String getHashCode() {
-        if (pdfFile == null) {
-            return null;
+    /** The folder for per-request files on disk: ANAF_WORKDIR (for example a RAM disk or tmpfs), else the system temp folder. */
+    static Path workDir() throws IOException {
+        String env = System.getenv("ANAF_WORKDIR");
+        Path dir = env == null || env.isBlank() ? Path.of(System.getProperty("java.io.tmpdir")) : Path.of(env.trim());
+        Files.createDirectories(dir);
+        return dir;
+    }
+
+    /** A new folder only this process can read, inside the work folder. */
+    static File newFolder() throws IOException {
+        try {
+            return Files.createTempDirectory(workDir(), "anaf", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))).toFile();
+        } catch (UnsupportedOperationException e) {
+            return Files.createTempDirectory(workDir(), "anaf").toFile();
         }
-        if (hashCode == null) {
-            hashCode = Hashing.murmur3_32().hashString(pdfFile.getAbsolutePath(), Charset.forName("UTF-8")).toString();
-        }
-        return hashCode;
+    }
+
+    public JsonObject toJsonObject() {
+        JsonObject ret = new JsonObject();
+        ret.put("message", message);
+        ret.put("decName", decName);
+        ret.put("resultCode", resultCode);
+        return ret;
     }
 
     public String toJSON() {
-        JSONObject ret = new JSONObject();
-
-        ret.put("message", this.message);
-        ret.put("fileId", this.hashCode);
-        ret.put("decName", this.decName);
-        ret.put("resultCode", this.resultCode);
-
-        return ret.toString();
+        return toJsonObject().toString();
     }
 
     @Override
     public String toString() {
-        return MoreObjects.toStringHelper("Result")
-                .add("Message", message)
-                .add("FileId", hashCode)
-                .add("DecName", decName)
-                .add("ResultCode", resultCode)
-                .toString();
+        return "Result{Message=" + message + ", DecName=" + decName + ", ResultCode=" + resultCode + ", inMemory=" + inMemory + "}";
     }
 
-
-    public static Result generateFromXMLStream(InputStream xmlStream, String declName) throws IOException {
-
-        // Convert InputStream to String
-        StringBuilder xmlStringBuilder = new StringBuilder();
-        BufferedReader reader = new BufferedReader(new InputStreamReader(xmlStream, Charset.forName("UTF-8")));
-        String line;
-        while ((line = reader.readLine()) != null) {
-            xmlStringBuilder.append(line).append(System.lineSeparator());
-        }
-        String xmlString = xmlStringBuilder.toString();
-
-        // Delegate to generateFromXMLString
-        return generateFromXMLString(xmlString, declName);
-
+    /** With the current manifest's version of the form (d300). createPdf=false only validates. */
+    public static Result current(String xml, String declName, boolean createPdf) {
+        return ValidatorBackend.runCurrent(xml, declName, createPdf);
     }
 
-    public static Result generateFromXMLString(String xml, String declName) {
+    /**
+     * One validation or PDF at a time: ANAF's validators and its shared DecValidation/DecPdf keep state in static
+     * fields, which concurrent requests could mix up (reported by a fork of this project). Fair, so requests run in
+     * the order they came; a request that waits longer than ANAF_LOCK_TIMEOUT seconds (default 120) is refused.
+     */
+    private static final java.util.concurrent.locks.ReentrantLock ANAF = new java.util.concurrent.locks.ReentrantLock(true);
+    private static final long LOCK_TIMEOUT_SECONDS = longEnv("ANAF_LOCK_TIMEOUT", 120);
+
+    private static long longEnv(String name, long fallback) {
         try {
-            File tempDir = Files.createTempDir();
-            File xmlFile = new File(tempDir, declName + ".xml");
-            Files.newWriter(xmlFile, Charset.forName("UTF-8")).append(xml).close();
-
-            return generatePdfFromXMLFile(xmlFile.getAbsolutePath(), declName);
-
-        } catch (Throwable e) {
-            e.printStackTrace();
-            return new Result(e.getMessage(), UNKNOWN_ERROR);
+            return Long.parseLong(System.getenv(name));
+        } catch (Exception e) {
+            return fallback;
         }
     }
 
-    public static void cacheResult(Result result) {
-
-        fileCache.put(result.getHashCode(), result);
-    }
-
-    public static Result getFromCache(String id) {
-
-        return fileCache.getIfPresent(id);
-    }
-
-    public static Result generatePdfFromXMLFile(String xmlFilePath, String declName) {
+    /** Runs ANAF code (validation, PDF creation, DUKIntegrator's PDF check) under the one-at-a-time rule. */
+    static <T> T withAnafLock(java.util.concurrent.Callable<T> work) throws Exception {
+        if (!ANAF.tryLock(LOCK_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) {
+            throw new IllegalStateException("Serviciul este ocupat cu alte declaratii; reincercati in cateva minute");
+        }
         try {
-
-            Validation validator = validators.get(declName).getDeclaredConstructor().newInstance();
-            PdfCreation pdfCreation = creators.get(declName).getDeclaredConstructor().newInstance();
-
-            String finalMessage = "";
-            String newLine = System.lineSeparator();
-
-            String errFilePath = xmlFilePath + ".err.txt";
-            String pdfFilePath = xmlFilePath + ".pdf";
-
-            int returnCode = validator.parseDocument(xmlFilePath, errFilePath);
-
-            switch (returnCode) {
-                case PERIOADA_RAPORTARE_ERONATA:
-                    finalMessage += "Perioada raportare eronata \"" + declName + "\" " + newLine;
-                    break;
-                case TIP_DECLARATIE_NECUNOSCUT:
-                    finalMessage += "Tip declaratie necunoscut \"" + declName + "\" " + newLine;
-                    break;
-                case FISIER_VALID:
-                    finalMessage += "Validare fara erori " + newLine;
-                    break;
-                default:
-
-                    File errFile = new File(errFilePath);
-                    StringBuilder errorBuffer = new StringBuilder();
-                    if (errFile.exists()) {
-                        BufferedReader reader = Files.newReader(errFile, Charset.forName("UTF-8"));
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            errorBuffer.append(line).append(newLine);
-                        }
-                    }
-
-                    if (returnCode > FISIER_VALID) {
-                        finalMessage += "Atentionari la validare fisier " + newLine + errorBuffer;
-                        break;
-                    }
-
-                    if (returnCode > PERIOADA_RAPORTARE_ERONATA) {
-                        finalMessage += "Erori la validare fisier " + newLine + errorBuffer;
-                        break;
-                    }
-
-                    finalMessage += "Erori la validare fisier; cod eroare=" + returnCode + newLine;
-                    break;
-            }
-
-            if (returnCode >= FISIER_VALID) {
-                pdfCreation.createPdf(validator.getInfo(), pdfFilePath, xmlFilePath, "");
-
-                Result result = new Result(finalMessage, returnCode, new File(pdfFilePath), new File(xmlFilePath), new File(errFilePath), declName);
-
-                return result;
-            }
-
-            return new Result(finalMessage, returnCode);
-        } catch (Throwable e) {
-            e.printStackTrace();
-            return new Result(e.getMessage(), UNKNOWN_ERROR);
+            return work.call();
+        } finally {
+            ANAF.unlock();
         }
     }
 }

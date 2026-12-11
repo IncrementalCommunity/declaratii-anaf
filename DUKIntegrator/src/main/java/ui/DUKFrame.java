@@ -63,9 +63,10 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
         setVisibleValidationButton();
         populateCardList();
         getConfigDefaults();
+        _integrator.setSignatureDefinition(_signatureDefinition);
         DefaultListModel defList = new DefaultListModel();
         if(Main.createVersionFile(_integrator.getValidator(),
-            _integrator.getPdfSuperCreator(), _configPath, 1) < 0)
+                _integrator.getPdfSuperCreator(), _configPath, 1) < 0)
         {
             cmbDecType.setModel(new DefaultComboBoxModel());
             //populare lista declaratii pt. dezinstalare: goala!
@@ -77,7 +78,7 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
             _decList = Main.getDeclarationList(_configPath);
             cmbDecType.setModel(new DefaultComboBoxModel(_decList));
             //populare lista declaratii pt. dezinstalare
-            for(String dec: _decList)
+            for(String dec : _decList)
             {
                 defList.addElement(dec);
             }
@@ -97,15 +98,19 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
             _decType = cmbDecType.getSelectedItem().toString();
             _integrator.setDeclType(_decType);
             _zipOption = _integrator.getPdfZipOption();
+            if(_faraSemnatInNumePDF != null && _faraSemnatInNumePDF.equals("Y"))
+            {
+                _integrator.setFaraSemnatInNumePDF(true);
+            }
             fillOptions();
             this.setTitle(_title.replaceAll("%", _decType).replaceAll("#", Main._version)
-                + _integrator.getLastVersion()
-                + " / " + _integrator.getPdfLastVersion());
+                    + _integrator.getLastVersion()
+                    + " / " + _integrator.getPdfLastVersion());
         }
         else
         {
             JOptionPane.showMessageDialog(rootPane,
-                "Nu aveti nicio declaratie instalata.");
+                    "Nu aveti nicio declaratie instalata.");
         }
         wndChooseCertificate.setVisible(false);
         wndChooseCertificate.getRootPane().setDefaultButton(btnOK);
@@ -886,14 +891,14 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
     public Sign.CertAlias chooseCertificate(List coll)
     {
         DefaultComboBoxModel cmbModel = new DefaultComboBoxModel();
-        for(Object cert: coll)
+        for(Object cert : coll)
         {
             cmbModel.addElement(cert);
         }
         cmbCertificates.setModel(cmbModel);
         changeStatusCombo();
         wndChooseCertificate.setVisible(true);
-        return (Sign.CertAlias)cmbCertificates.getSelectedItem();
+        return (Sign.CertAlias) cmbCertificates.getSelectedItem();
     }
 
     private void populateCardList()
@@ -967,11 +972,11 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
         try
         {
             String msg;
-            String smartCard = (String)cmbCardType.getSelectedItem();
+            String smartCard = (String) cmbCardType.getSelectedItem();
             if(smartCard.equals(_AUTO_DETECT) == false)
             {
                 ret = _integrator.signPdf(fileName, null, null,
-                    null, txtPin.getText(), smartCard);
+                        null, txtPin.getText(), smartCard);
                 msg = _integrator.getFinalMessage();
                 txtResults.append(msg);
                 return ret;
@@ -981,13 +986,13 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
                 int i = 0;
                 for(; i < cmbCardType.getModel().getSize(); i++)
                 {
-                    smartCard = (String)cmbCardType.getModel().getElementAt(i);
+                    smartCard = (String) cmbCardType.getModel().getElementAt(i);
                     if(smartCard.equals(_AUTO_DETECT) == true)
                     {
                         continue;
                     }
                     ret = _integrator.signPdf(fileName, null, null,
-                        null, txtPin.getText(), smartCard);
+                            null, txtPin.getText(), smartCard);
                     msg = _integrator.getFinalMessage();
                     if(ret < 0)
                     {
@@ -1136,8 +1141,8 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
     private void signStatus()
     {
         if(txtFileName.getText().equals("") == false
-            && txtPin.getText().equals("") == false
-            && cmbCardType.getSelectedIndex() >= 0)
+                && txtPin.getText().equals("") == false
+                && cmbCardType.getSelectedIndex() >= 0)
         {
             btnSign.setEnabled(true);
         }
@@ -1149,7 +1154,7 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
 
     private void changeStatusCombo()
     {
-        Sign.CertAlias certAlias = (Sign.CertAlias)cmbCertificates.getSelectedItem();
+        Sign.CertAlias certAlias = (Sign.CertAlias) cmbCertificates.getSelectedItem();
         X509Certificate cert = certAlias._cert;
         txtFurnizor.setText(cert.getIssuerDN().getName());
         txtFurnizor.setCaretPosition(0);
@@ -1236,6 +1241,11 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
             {
                 _urlVersiuni = null;
             }
+            _signatureDefinition = Params.getProperty("signatureDefinition");
+            if(_signatureDefinition != null && _signatureDefinition.equals("") == true)
+            {
+                _signatureDefinition = null;
+            }
             _offLine = Params.getProperty("offLine");
             if(_offLine != null && _offLine.equals("Y") == false)
             {
@@ -1256,6 +1266,7 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
             _proxyIP = Params.getProperty("proxyIP");
             _proxyPort = Params.getProperty("proxyPort");
             _defDecl = Params.getProperty("tipDeclaratie");
+            _faraSemnatInNumePDF = Params.getProperty("faraSemnatInNumePDF");
         }
         //catch exception in case properties file does not exist
         catch(Throwable e)
@@ -1364,6 +1375,14 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
             {
                 Params.removeProperty("urlVersiuni");
             }
+            if(_signatureDefinition != null)
+            {
+                Params.setProperty("signatureDefinition", _signatureDefinition);
+            }
+            else
+            {
+                Params.removeProperty("signatureDefinition");
+            }
             if(_offLine != null)
             {
                 Params.setProperty("offLine", _offLine);
@@ -1436,7 +1455,7 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
 //            ctlFileChooser.setSelectedFile(file);
         }
         ctlFileChooser.setDialogTitle("alegeti un fisier zip pt. atasare la fisierul pdf "
-            + text);
+                + text);
         ctlFileChooser.resetChoosableFileFilters();
         ctlFileChooser.setFileFilter(new FileNameExtensionFilter("fisiere ZIP", "zip"));
         ctlFileChooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
@@ -1477,23 +1496,30 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
         ctlFileChooser.setAcceptAllFileFilterUsed(false);
         FileFilter filter = null;
         ctlFileChooser.addChoosableFileFilter(filter = new ExtensionFileFilter(
-            new String[]
-            {
-                ".XML"
-            },
-            "Fisiere XML (*.XML)"));
+                new String[]
+        {
+            ".XML"
+        },
+                "Fisiere XML (*.XML)"));
         ctlFileChooser.addChoosableFileFilter(new ExtensionFileFilter(
-            new String[]
-            {
-                ".PDF"
-            },
-            "Fisiere PDF (*.PDF)"));
+                new String[]
+        {
+            ".PDF"
+        },
+                "Fisiere PDF (*.PDF)"));
         ctlFileChooser.addChoosableFileFilter(new ExtensionFileFilter(
-            new String[]
-            {
-                ".XML", ".PDF"
-            },
-            "Fisiere XML si PDF (*.XML|*.PDF)"));
+                new String[]
+        {
+            ".XML", ".PDF"
+        },
+                "Fisiere XML si PDF (*.XML|*.PDF)"));
+        //2018-08-13 adaugare pt. selectia fisierelor XML semnate (cu alte extensii) pt. AMEF
+        ctlFileChooser.addChoosableFileFilter(new ExtensionFileFilter(
+                new String[]
+        {
+            ".*"
+        },
+                "Toate fisierele (*.*)"));
         ctlFileChooser.setFileFilter(filter);
         ctlFileChooser.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
 //        ctlFileChooser.setAcceptAllFileFilterUsed(false);
@@ -1501,7 +1527,7 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
         if(ctlFileChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION)
         {
             _xmlFile = ctlFileChooser.getSelectedFile().getPath();
-            _crtFilter = (java.io.FileFilter)ctlFileChooser.getFileFilter();
+            _crtFilter = (java.io.FileFilter) ctlFileChooser.getFileFilter();
             txtFileName.setText(_xmlFile);
             setVisibleValidationButton();
         }
@@ -1566,8 +1592,8 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
         _integrator.setDeclType(_decType);
         _zipOption = _integrator.getPdfZipOption();
         this.setTitle(_title.replaceAll("%", _decType).replaceAll("#", Main._version)
-            + _integrator.getLastVersion()
-            + " / " + _integrator.getPdfLastVersion());
+                + _integrator.getLastVersion()
+                + " / " + _integrator.getPdfLastVersion());
         fillOptions();
     }//GEN-LAST:event_cmbDecTypeActionPerformed
 
@@ -1578,7 +1604,7 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
         {
             try
             {
-                Options option = (Options)cmbOptions.getSelectedItem();
+                Options option = (Options) cmbOptions.getSelectedItem();
                 String opt = adjustString(option._comments);
                 if(opt.equals("") == false && _flag == true)
                 {
@@ -1611,8 +1637,8 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
 
     private void moveAll(JList dest, JList sou)
     {
-        DefaultListModel lstModelDest = (DefaultListModel)dest.getModel();
-        DefaultListModel lstModelSou = (DefaultListModel)sou.getModel();
+        DefaultListModel lstModelDest = (DefaultListModel) dest.getModel();
+        DefaultListModel lstModelSou = (DefaultListModel) sou.getModel();
         for(int i = 0; i < lstModelSou.getSize(); i++)
         {
             lstModelDest.addElement(lstModelSou.getElementAt(i));
@@ -1624,8 +1650,8 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
 
     private void moveOne(JList dest, JList sou)
     {
-        DefaultListModel lstModelDest = (DefaultListModel)dest.getModel();
-        DefaultListModel lstModelSou = (DefaultListModel)sou.getModel();
+        DefaultListModel lstModelDest = (DefaultListModel) dest.getModel();
+        DefaultListModel lstModelSou = (DefaultListModel) sou.getModel();
         int i = sou.getSelectedIndex();
         if(i < 0)
         {
@@ -1705,13 +1731,13 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
     {//GEN-HEADEREND:event_mniUnInstallDecActionPerformed
         //activare meniu dezinstalare declaratii
         //salvare stare curenta a controalelor lst...
-        DefaultListModel model = (DefaultListModel)lstKept.getModel();
+        DefaultListModel model = (DefaultListModel) lstKept.getModel();
         _lstKeepModel = new DefaultListModel();
         for(int i = 0; i < model.getSize(); i++)
         {
             _lstKeepModel.addElement(model.getElementAt(i));
         }
-        model = (DefaultListModel)lstUnInstalled.getModel();
+        model = (DefaultListModel) lstUnInstalled.getModel();
         _lstUnInstalledModel = new DefaultListModel();
         for(int i = 0; i < model.getSize(); i++)
         {
@@ -1832,11 +1858,11 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
             chkOffLine.setEnabled(false);
             changeState(false);
             JOptionPane.showMessageDialog(null,
-                "Lipsa urlVersion. Sunteti in mod off line si nu puteti folosi optiunile java start si versiune java."
-                + _newLine
-                + "Lansati java dintr-un .BAT sau in mod linie comanda, de ex:"
-                + _newLine
-                + "java -version:1.6 -Xmx1024M -jar DUKIntegrator.jar");
+                    "Lipsa urlVersion. Sunteti in mod off line si nu puteti folosi optiunile java start si versiune java."
+                    + _newLine
+                    + "Lansati java dintr-un .BAT sau in mod linie comanda, de ex:"
+                    + _newLine
+                    + "java -version:1.6 -Xmx1024M -jar DUKIntegrator.jar");
         }
         else
         {
@@ -1979,11 +2005,11 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
         {
             _offLine = "Y";
             JOptionPane.showMessageDialog(null,
-                "In mod off line nu puteti folosi optiunile java start si versiune java."
-                + _newLine
-                + "Lansati java dintr-un .BAT sau in mod linie comanda, de ex:"
-                + _newLine
-                + "java -version:1.6 -Xmx1024M -jar DUKIntegrator.jar");
+                    "In mod off line nu puteti folosi optiunile java start si versiune java."
+                    + _newLine
+                    + "Lansati java dintr-un .BAT sau in mod linie comanda, de ex:"
+                    + _newLine
+                    + "java -version:1.6 -Xmx1024M -jar DUKIntegrator.jar");
         }
         else
         {
@@ -2076,7 +2102,7 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
     // End of variables declaration//GEN-END:variables
     static public String _newLine = System.getProperty("line.separator");
     static private final String _AUTO_DETECT = "*autoDetect";
-    static private final String _title = "DUKIntegrator - versiune: # - % - versiune validator: ";
+    static private final String _title = "DUKIntegrator - vers: # - % - vers. validator: ";
     private SimpleDateFormat dateFormat = new SimpleDateFormat("dd-MMM-yyyy");
     private String _configPath = "";
     private String _rootPath = "";
@@ -2086,8 +2112,10 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
     private boolean _flag = true;
     private String _decType = null;
     private String _defDecl = null;
+    private String _faraSemnatInNumePDF = null;
     private Integrator _integrator = null;
     public String _urlVersiuni = null;
+    public String _signatureDefinition = null;
     public String _offLine = null;
     public String _javaStartPrefix = null;
     public String _javaVersion = null;
@@ -2116,7 +2144,7 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
     //  admite, din fericire, aceeasi implementare (altfel convietuirea celor
     //  2 clasa/interfata nu pare posibila). Metoda este definita o singura data
     static class ExtensionFileFilter extends FileFilter
-        implements java.io.FileFilter
+            implements java.io.FileFilter
     {
         private java.util.List<String> extensions;
         private String description;
@@ -2127,7 +2155,7 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
             {
                 extensions = new java.util.ArrayList<String>();
 
-                for(String ext: exts)
+                for(String ext : exts)
                 {
                     extensions.add(ext.replace(".", "").trim().toLowerCase());
                 }
@@ -2147,9 +2175,13 @@ public class DUKFrame extends javax.swing.JFrame implements CertificateChooser, 
             {
                 return false;
             }
-            for(String ext: extensions)
+            for(String ext : extensions)
             {
-                if(f.getName().toLowerCase().endsWith("." + ext))
+                if(ext.equals("*"))
+                {
+                    return true;
+                }
+                else if(f.getName().toLowerCase().endsWith("." + ext))
                 {
                     return true;
                 }

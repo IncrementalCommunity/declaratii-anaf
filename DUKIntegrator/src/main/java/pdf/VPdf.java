@@ -38,9 +38,70 @@ import org.w3c.dom.Document;
  */
 public class VPdf
 {
+    public boolean checkAn(String an)
+    {
+        try
+        {
+            int val = Integer.parseInt(an);
+            int val1 = Integer.parseInt(an_r);
+            if(val != val1)
+            {
+                return false;
+            }
+        }
+        catch(Throwable ex)
+        {
+            return false;
+        }
+        return true;
+    }
+
     public String getAn_r()
     {
         return an_r;
+    }
+
+    public boolean checkCif(String ciF)
+    {
+        try
+        {
+            long val = Long.parseLong(ciF);
+            long val1 = Long.parseLong(cif);
+            if(val != val1)
+            {
+                return false;
+            }
+        }
+        catch(Throwable ex)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    public boolean checkCifS(String ciF)
+    {
+        try
+        {
+            long val = Long.parseLong(ciF);
+//            if(cifS != null && cifS.trim().length() != 0)
+//            {
+            long val1 = Long.parseLong(cifS);
+            if(val != val1)
+            {
+                return false;
+            }
+//            }
+//            else
+//            {
+//                return false;
+//            }
+        }
+        catch(Throwable ex)
+        {
+            return false;
+        }
+        return true;
     }
 
     public String getCif()
@@ -48,9 +109,32 @@ public class VPdf
         return cif;
     }
 
+    public String getCifS()
+    {
+        return cifS;
+    }
+
     public String getD_rec()
     {
         return d_rec;
+    }
+
+    public boolean checkLuna(String luna)
+    {
+        try
+        {
+            int val = Integer.parseInt(luna);
+            int val1 = Integer.parseInt(luna_r);
+            if(val != val1)
+            {
+                return false;
+            }
+        }
+        catch(Throwable ex)
+        {
+            return false;
+        }
+        return true;
     }
 
     public String getLuna_r()
@@ -61,6 +145,24 @@ public class VPdf
     public String getRetAtach()
     {
         return retAtach;
+    }
+
+    public boolean checkSuma(String suma)
+    {
+        try
+        {
+            long val = Long.parseLong(suma);
+            long val1 = Long.parseLong(totalPlata_A);
+            if(val != val1)
+            {
+                return false;
+            }
+        }
+        catch(Throwable ex)
+        {
+            return false;
+        }
+        return true;
     }
 
     public String getTotalPlata_A()
@@ -74,6 +176,7 @@ public class VPdf
     }
     private static String _newLine = System.getProperty("line.separator");
     private String cif = "";
+    private String cifS = "";
     private String an_r = "";
     private String luna_r = "";
     private String d_rec = "";
@@ -97,19 +200,29 @@ public class VPdf
             reader = new PdfReader(pdf.getPath());
             AcroFields form = reader.getAcroFields();
             cif = adjustString(form.getField("cif"));
+            cifS = adjustString(form.getField("cifS"));
             an_r = adjustString(form.getField("an_r"));
             luna_r = adjustString(form.getField("luna_r"));
             d_rec = adjustString(form.getField("d_rec"));
             totalPlata_A = adjustString(form.getField("totalPlata_A"));
             universalCode = adjustString(form.getField("universalCode"));
             if(/*cif.equals("") == true || an_r.equals("") == true
-                || luna_r.equals("") == true || d_rec.equals("") == true
-                || totalPlata_A.equals("") == true
-                || */universalCode.equals("") == true)
+                     || luna_r.equals("") == true || d_rec.equals("") == true
+                     || totalPlata_A.equals("") == true
+                     || */universalCode.equals("") == true)
             {
                 rez = citirePdfXfa(form);
             }
-            universalCode = universalCode.substring(0, Math.max(universalCode.indexOf("_"), Math.min(4, universalCode.length())));
+            // 1.4.18.3.3: keep the code before "_", or drop a leading "_"; a code without "_" stays whole
+            int underscore = universalCode.indexOf("_");
+            if (underscore == 0)
+            {
+                universalCode = universalCode.substring(1);
+            }
+            else if (underscore > 0)
+            {
+                universalCode = universalCode.substring(0, underscore);
+            }
         }
         catch(Throwable e)
         {
@@ -127,15 +240,37 @@ public class VPdf
             Document doc = xfa.getDomDocument();
             if(doc != null)
             {
-                cif = adjustString(doc.getElementsByTagName("cif").item(0).getFirstChild().getNodeValue());
-                an_r = adjustString(doc.getElementsByTagName("an_r").item(0).getFirstChild().getNodeValue());
-                luna_r = adjustString(doc.getElementsByTagName("luna_r").item(0).getFirstChild().getNodeValue());
-                d_rec = adjustString(doc.getElementsByTagName("d_rec").item(0).getFirstChild().getNodeValue());
-                totalPlata_A = adjustString(doc.getElementsByTagName("totalPlata_A").item(0).getFirstChild().getNodeValue());
+                if(doc.getElementsByTagName("cif") != null && doc.getElementsByTagName("cif").item(0) != null)
+                {
+                    cif = adjustString(doc.getElementsByTagName("cif").item(0).getFirstChild().getNodeValue());
+                }
+                if(doc.getElementsByTagName("cifS") != null && doc.getElementsByTagName("cifS").item(0) != null)
+                {
+                    cifS = adjustString(doc.getElementsByTagName("cifS").item(0).getFirstChild().getNodeValue());
+                }
+                if(doc.getElementsByTagName("an_r") != null && doc.getElementsByTagName("an_r").item(0) != null)
+                {
+                    an_r = adjustString(doc.getElementsByTagName("an_r").item(0).getFirstChild().getNodeValue());
+                }
+                if(doc.getElementsByTagName("luna_r") != null && doc.getElementsByTagName("luna_r").item(0) != null)
+                {
+                    luna_r = adjustString(doc.getElementsByTagName("luna_r").item(0).getFirstChild().getNodeValue());
+                }
+                if(doc.getElementsByTagName("d_rec") != null && doc.getElementsByTagName("d_rec").item(0) != null)
+                {
+                    d_rec = adjustString(doc.getElementsByTagName("d_rec").item(0).getFirstChild().getNodeValue());
+                }
+                if(doc.getElementsByTagName("totalPlata_A") != null && doc.getElementsByTagName("totalPlata_A").item(0) != null)
+                {
+                    totalPlata_A = adjustString(doc.getElementsByTagName("totalPlata_A").item(0).getFirstChild().getNodeValue());
+                }
                 //universalCode = Main.adjustString(doc.getElementsByTagName("universalCode").item(0).getFirstChild().getNodeValue());
                 try
                 {
-                    universalCode = adjustString(doc.getElementsByTagName("universalCode").item(0).getFirstChild().getNodeValue());
+                    if(doc.getElementsByTagName("universalCode") != null && doc.getElementsByTagName("universalCode").item(0) != null)
+                    {
+                        universalCode = adjustString(doc.getElementsByTagName("universalCode").item(0).getFirstChild().getNodeValue());
+                    }
                 }
                 catch(Throwable e)
                 {
@@ -206,7 +341,7 @@ public class VPdf
                 while(iter.hasNext())
                 {
 //                    System.out.println("Iterator SET");
-                    PdfName key1 = (PdfName)iter.next();
+                    PdfName key1 = (PdfName) iter.next();
                     name = filespec.getAsString(key1).toString().toLowerCase();
                 }
                 if(name.endsWith(".xml") == true)
@@ -285,13 +420,13 @@ public class VPdf
                 Iterator iter = keys.iterator();
                 while(iter.hasNext())
                 {
-                    PdfName key1 = (PdfName)iter.next();
+                    PdfName key1 = (PdfName) iter.next();
                     String name = filespec.getAsString(key1).toString().toLowerCase();
                     if(name.endsWith(extensie) == true)
                     {
                         fos = new FileOutputStream(fileName);
-                        stream = (PRStream)PdfReader.getPdfObject(
-                            refs.getAsIndirectObject(key1));
+                        stream = (PRStream) PdfReader.getPdfObject(
+                                refs.getAsIndirectObject(key1));
                         fos.write(PdfReader.getStreamBytes(stream));
                         fos.flush();
                         fos.close();
@@ -336,7 +471,7 @@ public class VPdf
             //Pentru fiecare semnatura:
             for(int k = 0; k < names.size(); ++k)
             {
-                String name = (String)names.get(k);
+                String name = (String) names.get(k);
 
                 if(!af.signatureCoversWholeDocument(name))
                 {

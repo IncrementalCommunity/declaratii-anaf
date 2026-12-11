@@ -1,0 +1,5 @@
+# The service images need only the installDist output and the runtime module list; the full mirror comes from the mirror image, the lazy image takes only the catalog.
+*
+!api/build/install/api
+!docker/runtime-modules.txt
+!lib/catalog.xml

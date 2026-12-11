@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The service without the window, started at login and restarted if it stops, for programs that validate
+  declarations over HTTP (a release gate, an accounting program). It runs the installed app
+  (/Applications/easyforme.app) in serve mode, so it shares the app's download cache and is updated with it.
+  The tray app keeps its own port (5180); this copy listens on PORT below.
+
+  Install:  cp packaging/macos/ro.incremental.declaratii-anaf.plist ~/Library/LaunchAgents/
+            launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ro.incremental.declaratii-anaf.plist
+  Remove:   launchctl bootout gui/$(id -u)/ro.incremental.declaratii-anaf
+  Log:      /tmp/declaratii-anaf.log
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>ro.incremental.declaratii-anaf</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Applications/easyforme.app/Contents/MacOS/easyforme</string>
+        <string>serve</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PORT</key>
+        <string>8080</string>
+        <key>HOST</key>
+        <string>127.0.0.1</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>StandardOutPath</key>
+    <string>/tmp/declaratii-anaf.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/declaratii-anaf.log</string>
+</dict>
+</plist>

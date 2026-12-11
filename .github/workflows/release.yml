@@ -1,0 +1,93 @@
+# Downloadable desktop application (easyforme.app) for Windows, macOS and Linux, each with its own trimmed
+# Java runtime and no ANAF form jars (fetched from static.anaf.ro when first needed).
+# Runs when a tag v<version> is pushed (or manually), and attaches the 5 installers to the GitHub release.
+name: Release packages
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (the release tag is v<version>)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    if: github.repository == 'IncrementalCommunity/easyforme-app'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest      # windows-x64
+          - runner: macos-latest        # macos-arm64
+          - runner: macos-15-intel      # macos-x64
+          - runner: ubuntu-latest       # linux-amd64
+          - runner: ubuntu-24.04-arm    # linux-arm64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Windows installer tooling
+        if: runner.os == 'Windows'
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.Util.wixext/5.0.2 WixToolset.UI.wixext/5.0.2
+
+      - name: Linux packaging tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y -q fakeroot
+
+      # The build fetches only ANAF's manifest and shared jars (not the full mirror): see ensureAnaf
+      - name: Application
+        run: |
+          version="${{ inputs.version }}"
+          [ -n "$version" ] || version="${GITHUB_REF_NAME#v}"
+          ./gradlew --no-daemon appPackage -PanafBundleForms=false -PreleaseVersion="$version"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.runner }}
+          path: |
+            build/app/easyforme.app-*.dmg
+            build/app/easyforme.app-*.msi
+            build/app/easyforme.app-*.deb
+          if-no-files-found: error
+
+  release:
+    if: github.repository == 'IncrementalCommunity/easyforme-app'
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: packages
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${{ inputs.version }}"
+          [ -n "$version" ] || version="${GITHUB_REF_NAME#v}"
+          tag="v$version"
+          find packages -type f | sort
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "easyforme.app $version" --notes \
+              "Pachete de instalare **easyforme.app** (DUKIntegrator, serviciu, tray, folder monitorizat și asistent AI prin MCP, nesemnate): Windows (\`.msi\`), macOS Apple Silicon & Intel (\`.dmg\`), Linux x64 & ARM64 (\`.deb\`). Fiecare include propriul Java 25; validatoarele ANAF se aduc de pe static.anaf.ro la prima folosire. Pentru servere fără interfață grafică folosiți imaginea Docker (\`ghcr.io/incrementalcommunity/declaratii-anaf\`)."
+          fi
+          find packages -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*.deb' \) \
+            | tr '\n' '\0' | xargs -0 gh release upload "$tag" --clobber

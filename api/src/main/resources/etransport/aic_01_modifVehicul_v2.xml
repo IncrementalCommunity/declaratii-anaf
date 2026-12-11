@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<eTransport xmlns="mfp:anaf:dgti:eTransport:declaratie:v2"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="mfp:anaf:dgti:eTransport:declaratie:v2 file:/D:/formInteractive/_inLucru/_proiecte/eTransport/final/schema_ETR_v2_20221215.xsd"
+  codDeclarant="90000669" refDeclarant="MODVH-001-AIC-01">
+  <modifVehicul uit="6T1Q7E3U0R8T4R32" dataModificare='2023-01-03T16:15:00' nrVehicul="VH02ABC" nrRemorca1="RM02ABC"/>
+</eTransport>

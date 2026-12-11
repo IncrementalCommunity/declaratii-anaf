@@ -1,5 +1,0 @@
-rootProject.name = 'declaratii-anaf'
-
-include 'api'
-include 'gui'
-project(':gui').projectDir = file('DUKIntegrator') 

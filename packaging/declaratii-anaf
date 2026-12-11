@@ -1,0 +1,8 @@
+#!/bin/sh
+# declaratii-anaf: the service (default, or "serve") or a folder of declarations ("batch <folder> ...").
+# Lazy: the validators come from static.anaf.ro the first time a declaration needs them (see README).
+HERE=$(cd "$(dirname "$0")" && pwd -P)
+exec "$HERE/runtime/bin/java" -Xms256m -Xmx1024m \
+  --add-exports=jdk.crypto.cryptoki/sun.security.pkcs11.wrapper=ALL-UNNAMED \
+  --add-exports=jdk.crypto.cryptoki/sun.security.pkcs11=ALL-UNNAMED \
+  -cp "$HERE/lib/*" ro.incremental.anaf.declaratii.JobQueueServer "$@"

@@ -1,0 +1,212 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 624" width="1000" height="624" role="img" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+  <title>declaratii-anaf: de la static.anaf.ro la PDF</title>
+  <desc>ANAF publică manifeste, foldere numerotate cu validatoare și pagini cu PDF-uri inteligente, anexe și scheme XSD. Sincronizarea face mirror în lib/ cu catalog.xml, build-ul face packaging (jar-uri comune modificate, imagini Docker), iar serviciul încarcă fiecare versiune separat și validează în memorie declarațiile trimise din aplicații, pagina web, curl sau în modul batch, întorcând PDF-ul.</desc>
+  <style>
+    .bg { fill: #ffffff; stroke: #d0d7de; }
+    .col { fill: #f6f8fa; stroke: #d0d7de; }
+    .h { font-size: 15px; font-weight: 600; fill: #1f2328; }
+    .k { font-size: 12px; fill: #59636e; }
+    .t { font-size: 13px; font-weight: 600; fill: #1f2328; }
+    .s { font-size: 11.5px; fill: #59636e; }
+    .anaf { fill: #fff1e5; stroke: #d18616; }
+    .lib { fill: #ddf4ff; stroke: #0969da; }
+    .pack { fill: #fbefff; stroke: #8250df; }
+    .svc { fill: #dafbe1; stroke: #1a7f37; }
+    .cli { fill: #f6f8fa; stroke: #6e7781; }
+    .flow { fill: none; stroke: #8c959f; stroke-width: 1.5; }
+    .flow-dash { fill: none; stroke: #8c959f; stroke-width: 1.5; stroke-dasharray: 5 5; animation: dash 1.2s linear infinite; }
+    .pill { font-size: 10.5px; font-weight: 600; fill: #ffffff; }
+    @keyframes dash { to { stroke-dashoffset: -20; } }
+    @keyframes pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+    .live { animation: pulse 2.4s ease-in-out infinite; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; stroke: #30363d; }
+      .col { fill: #161b22; stroke: #30363d; }
+      .h, .t { fill: #e6edf3; }
+      .k, .s { fill: #9198a1; }
+      .anaf { fill: #3b2300; stroke: #d29922; }
+      .lib { fill: #0c2d4a; stroke: #4493f8; }
+      .pack { fill: #2c1a4a; stroke: #ab7df8; }
+      .svc { fill: #0f3a1f; stroke: #3fb950; }
+      .cli { fill: #161b22; stroke: #6e7681; }
+      .flow, .flow-dash { stroke: #6e7681; }
+    }
+    @media (prefers-reduced-motion: reduce) { .flow-dash, .live { animation: none; } }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1L9 5L1 9" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <path id="p-sync" d="M232 250 H 268"/>
+    <path id="p-pack" d="M462 250 H 498"/>
+    <path id="p-load" d="M692 250 H 728"/>
+    <path id="p-in" d="M880 470 V 432"/>
+    <path id="p-out" d="M920 432 V 470"/>
+  </defs>
+
+  <rect class="bg" x="1" y="1" width="998" height="622" rx="14"/>
+
+  <!-- column headings -->
+  <text class="h" x="40" y="44">1. ANAF publică</text>
+  <text class="k" x="40" y="62">static.anaf.ro</text>
+  <text class="h" x="270" y="44">2. Mirror (lib/)</text>
+  <text class="k" x="270" y="62">./gradlew updateFromANAF</text>
+  <text class="h" x="500" y="44">3. Împachetare</text>
+  <text class="k" x="500" y="62">build + imagini Docker</text>
+  <text class="h" x="730" y="44">4. Serviciul</text>
+  <text class="k" x="730" y="62">JDK 25, fără alte biblioteci</text>
+
+  <!-- 1. ANAF -->
+  <rect class="col" x="28" y="76" width="204" height="352" rx="10"/>
+  <g>
+    <rect class="anaf" x="40" y="90" width="180" height="70" rx="8"/>
+    <text class="t" x="52" y="112">Manifeste DUKIntegrator</text>
+    <text class="s" x="52" y="130">versiuni.xml, update1–5</text>
+    <text class="s" x="52" y="146">jar-uri comune, iText, BC</text>
+  </g>
+  <g>
+    <rect class="anaf" x="40" y="172" width="180" height="70" rx="8"/>
+    <text class="t" x="52" y="194">Foldere numerotate</text>
+    <text class="s" x="52" y="212">D300, D300_1 … D300_27</text>
+    <text class="s" x="52" y="228">validator + PDF + istoric</text>
+  </g>
+  <g>
+    <rect class="anaf" x="40" y="254" width="180" height="86" rx="8"/>
+    <text class="t" x="52" y="276">Pagini Declaratii_R</text>
+    <text class="s" x="52" y="294">soft A (PDF inteligent)</text>
+    <text class="s" x="52" y="310">soft J (zip validator)</text>
+    <text class="s" x="52" y="326">anexe validări, schemă XSD</text>
+  </g>
+  <text class="s" x="40" y="366">ANAF suprascrie fișierele curente</text>
+  <text class="s" x="40" y="382">și nu păstrează altă istorie</text>
+  <text class="s" x="40" y="398">decât folderele numerotate.</text>
+
+  <!-- 2. lib -->
+  <rect class="col" x="258" y="76" width="204" height="352" rx="10"/>
+  <g>
+    <rect class="lib" x="270" y="90" width="180" height="70" rx="8"/>
+    <text class="t" x="282" y="112">static/10/Anaf/…</text>
+    <text class="s" x="282" y="130">fiecare URL, octet cu octet</text>
+    <text class="s" x="282" y="146">9.322 fișiere, ~3,3 GB</text>
+  </g>
+  <g>
+    <rect class="lib" x="270" y="172" width="180" height="70" rx="8"/>
+    <text class="t" x="282" y="194">history/</text>
+    <text class="s" x="282" y="212">ce ANAF a suprascris:</text>
+    <text class="s" x="282" y="228">nume@dată_sha8.jar</text>
+  </g>
+  <g>
+    <rect class="lib" x="270" y="254" width="180" height="86" rx="8"/>
+    <text class="t" x="282" y="276">catalog.xml</text>
+    <text class="s" x="282" y="294">URL, sha256, mărime, dată</text>
+    <text class="s" x="282" y="310">sursa (manifest, pagină)</text>
+    <text class="s" x="282" y="326">verifyAnafMirror</text>
+  </g>
+  <text class="s" x="270" y="366">Nimic nu se șterge; o sincronizare</text>
+  <text class="s" x="270" y="382">fără noutăți durează câteva</text>
+  <text class="s" x="270" y="398">secunde.</text>
+
+  <!-- 3. pack -->
+  <rect class="col" x="488" y="76" width="204" height="352" rx="10"/>
+  <g>
+    <rect class="pack" x="500" y="90" width="180" height="70" rx="8"/>
+    <text class="t" x="512" y="112">build/anaf-patched</text>
+    <text class="s" x="512" y="130">DecValidation, DecPdf,</text>
+    <text class="s" x="512" y="146">Validator → fișiere memio</text>
+  </g>
+  <g>
+    <rect class="pack" x="500" y="172" width="180" height="70" rx="8"/>
+    <text class="t" x="512" y="194">Imaginea mirror</text>
+    <text class="s" x="512" y="212">un strat nou pe săptămână</text>
+    <text class="s" x="512" y="228">doar fișierele schimbate</text>
+  </g>
+  <g>
+    <rect class="pack" x="500" y="254" width="180" height="86" rx="8"/>
+    <text class="t" x="512" y="276">Imaginea serviciului</text>
+    <text class="s" x="512" y="294">runtime jlink de 54 MB</text>
+    <text class="s" x="512" y="310">+ mirror + serviciul</text>
+    <text class="s" x="512" y="326">publicată pe ghcr.io</text>
+  </g>
+  <text class="s" x="500" y="366">Mirror-ul din lib/ rămâne identic</text>
+  <text class="s" x="500" y="382">cu ANAF; copiile modificate sunt</text>
+  <text class="s" x="500" y="398">doar rezultat de build.</text>
+
+  <!-- 4. service -->
+  <rect class="col" x="718" y="76" width="254" height="352" rx="10"/>
+  <g>
+    <rect class="svc" x="730" y="90" width="230" height="70" rx="8"/>
+    <text class="t" x="742" y="112">Registrul de versiuni</text>
+    <text class="s" x="742" y="130">173 declarații, 2.034 versiuni</text>
+    <text class="s" x="742" y="146">declarația și versiunea din XML</text>
+  </g>
+  <g>
+    <rect class="svc" x="730" y="172" width="230" height="70" rx="8"/>
+    <text class="t" x="742" y="194">Un class loader pe versiune</text>
+    <text class="s" x="742" y="212">D390 și D390_5 alături</text>
+    <text class="s" x="742" y="228">apelurile la fișiere → memio</text>
+  </g>
+  <g>
+    <rect class="svc" x="730" y="254" width="230" height="86" rx="8"/>
+    <text class="t" x="742" y="276">Fișiere doar în memorie</text>
+    <text class="s" x="742" y="294">/anaf-mem/…: XML, erori, PDF</text>
+    <text class="s" x="742" y="310">nimic pe disc, nimic păstrat</text>
+    <text class="s" x="742" y="326">semnare cu cardul (PKCS#11)</text>
+  </g>
+  <rect class="svc live" x="730" y="352" width="230" height="62" rx="8"/>
+  <text class="t" x="742" y="374">/upload, /forms/…, /pdf/…</text>
+  <text class="s" x="742" y="392">validare, PDF, semnare, fișiere</text>
+  <text class="s" x="742" y="406">token, HTTPS, origini permise</text>
+
+  <!-- flows between columns -->
+  <path class="flow-dash" d="M232 250 H 266" marker-end="url(#a)"/>
+  <path class="flow-dash" d="M462 250 H 496" marker-end="url(#a)"/>
+  <path class="flow-dash" d="M692 250 H 726" marker-end="url(#a)"/>
+
+  <!-- travelling files -->
+  <g>
+    <circle r="5" fill="#d18616"><animateMotion dur="2.4s" repeatCount="indefinite"><mpath href="#p-sync"/></animateMotion></circle>
+    <circle r="5" fill="#0969da"><animateMotion dur="2.4s" begin="0.8s" repeatCount="indefinite"><mpath href="#p-pack"/></animateMotion></circle>
+    <circle r="5" fill="#8250df"><animateMotion dur="2.4s" begin="1.6s" repeatCount="indefinite"><mpath href="#p-load"/></animateMotion></circle>
+  </g>
+
+  <!-- clients -->
+  <text class="h" x="40" y="466">5. Cine folosește serviciul</text>
+  <g>
+    <rect class="cli" x="40" y="490" width="190" height="56" rx="8"/>
+    <text class="t" x="52" y="512">Aplicații de contabilitate</text>
+    <text class="s" x="52" y="530">prin HTTP: /upload, /forms</text>
+  </g>
+  <g>
+    <rect class="cli" x="246" y="490" width="190" height="56" rx="8"/>
+    <text class="t" x="258" y="512">Pagina web</text>
+    <text class="s" x="258" y="530">validare, PDF, semnare</text>
+  </g>
+  <g>
+    <rect class="cli" x="452" y="490" width="190" height="56" rx="8"/>
+    <text class="t" x="464" y="512">curl, cron, batch</text>
+    <text class="s" x="464" y="530">bin/api batch pe un folder</text>
+  </g>
+  <g>
+    <rect class="cli" x="658" y="490" width="190" height="56" rx="8"/>
+    <text class="t" x="670" y="512">Card / token</text>
+    <text class="s" x="670" y="530">la calculatorul serviciului</text>
+  </g>
+
+  <!-- request / response between clients and the service -->
+  <path class="flow" d="M135 490 V 482 H 860 V 432" marker-end="url(#a)"/>
+  <path class="flow" d="M341 490 V 482 M547 490 V 482 M753 490 V 482"/>
+  <path class="flow" d="M940 432 V 600 H 135 V 548" marker-end="url(#a)"/>
+
+  <text class="s" x="540" y="592">PDF-ul sau motivul respingerii (JSON)</text>
+
+  <g>
+    <rect x="-17" y="-8" width="34" height="16" rx="8" fill="#1a7f37"/>
+    <text class="pill" x="0" y="4" text-anchor="middle">XML</text>
+    <animateMotion dur="3.6s" repeatCount="indefinite" path="M135 482 H 860 V 440"/>
+  </g>
+  <g>
+    <rect x="-17" y="-8" width="34" height="16" rx="8" fill="#cf222e"/>
+    <text class="pill" x="0" y="4" text-anchor="middle">PDF</text>
+    <animateMotion dur="3.6s" begin="1.8s" repeatCount="indefinite" path="M940 440 V 600 H 135 V 556"/>
+  </g>
+</svg>
